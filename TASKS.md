@@ -37,4 +37,4 @@
 - [x] 更新文档并实现 12 武将专属技能、统一伤害管线与一次性状态机（Antigravity）
 - [x] 更新新合法默认阵容、2D 编队/战场状态徽章与详细战斗日志（Antigravity）
 - [x] 完成 12 技能独立断言 + P2-01/P2-02 补齐 + MVP-1.3-R1/R2 整改（19/19 通过）与固定种子 `#20261212` 新基准实测（Antigravity）
-- [ ] 提交 Codex 审核放行并推送至 GitHub Pages 供手机试玩（Codex + Antigravity）
+- [x] 提交 Codex 审核放行并推送至 GitHub Pages 供手机试玩（Codex 放行基线 `e7c4f65`，19/19 通过，已推送 `origin/main`）
