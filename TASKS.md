@@ -1,16 +1,22 @@
 # TASKS.md — 项目任务看板
 
-## 阶段一：环境与双 Agent 协作基础设施
+## 阶段一：环境与双 Agent 协作基础设施（已完成）
 
 - [x] 基础系统、资源、权限与目录只读检查（Antigravity）
 - [x] 安装官方用户级 Git for Windows（Antigravity）
 - [x] 安装官方独立版 Codex CLI（Antigravity）
-- [x] 建立项目根目录与共享上下文文档（`AGENTS.md`、`GAME_DESIGN.md`、`ARCHITECTURE.md`、`TASKS.md`、`HANDOFF.md`、`.gitignore`）（Antigravity）
-- [x] 完成 `git --version`、`codex --version`、UTF-8 中文显示与本地 `127.0.0.1` 测试网页预览验证（Antigravity）
+- [x] 建立项目根目录与共享上下文文档（Antigravity）
+- [x] 完成工具版本、UTF-8 中文显示与本地 `127.0.0.1` 测试网页预览验证（Antigravity）
 - [x] 用户运行 `codex` 完成账号登录授权（User）
-- [x] 验收测试：Codex 读取 `AGENTS.md` 并执行一次只读代码审查，验证双 Agent 通过 Git 与 `HANDOFF.md` 完成串行交接（Codex + Antigravity）
+- [x] 验收测试：Codex 读取 `AGENTS.md` 执行只读审查，Antigravity 承接加固并通过回归（Codex + Antigravity）
 
-## 阶段二：三国自走棋需求确认与原型开发（待阶段一验收及用户确认设计后启动）
+## 阶段二：MVP 阶段一 — 2D 主副将回合制自动战斗闭环（进行中）
 
-- [ ] 与用户确认 `GAME_DESIGN.md` 核心玩法与 MVP 范围
-- [ ] 搭建 `src/core/` 与 `src/ui/` 最小可运行原型
+- [x] 由 Codex（`gpt-6.3-astra`）输出《MVP 阶段一规划与执行指令书》（Codex）
+- [x] 更新 `AGENTS.md`（新分工）、`GAME_DESIGN.md`、`ARCHITECTURE.md` 与 `TASKS.md`（Antigravity）
+- [x] 实现核心逻辑层 `src/core/`（`heroes.js`、`rules.js`、`rng.js`、`skills.js`、`battle.js`）（Antigravity）
+- [x] 实现本地存档模块 `src/storage/save.js`（Antigravity）
+- [x] 实现 2D 编队与自动战斗 UI（`index.html`、`styles/main.css`、`src/main.js`、`src/ui/*`）（Antigravity）
+- [x] 编写并运行浏览器自动化测试套件 `tests/test-runner.html`（12/12 全部通过）（Antigravity）
+- [x] 完成桌面与移动横屏浏览器端到端实测（编队、互斥、战斗、暂停、倍速、重播、刷新恢复）（Antigravity）
+- [ ] 提交 Codex 审核并根据审核意见完成整改验收（Codex + Antigravity）

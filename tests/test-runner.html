@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>三国主副将 · 自动化测试套件</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --card: #17233b;
+      --border: #314366;
+      --ok: #10b981;
+      --fail: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .summary {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .summary.all-pass { border-color: var(--ok); }
+    .summary.has-fail { border-color: var(--fail); }
+    .case-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .case-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--ok);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    .case-item.is-fail {
+      border-left-color: var(--fail);
+    }
+    .case-title {
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .case-error {
+      margin-top: 6px;
+      color: #fca5a5;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+    .sample-log {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: #cbd5e1;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    a { color: #fde68a; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="summary" class="summary">正在运行自动化测试...</div>
+    <div id="cases" class="case-list"></div>
+    <section>
+      <h2>固定种子 #20261212 默认阵容战报样本（供送审复核）</h2>
+      <pre id="sample-log" class="sample-log"></pre>
+    </section>
+  </main>
+
+  <script type="module">
+    import { runAllTests } from "./runner.js";
+    import "./rules.test.js";
+    import "./battle.test.js";
+    import "./storage.test.js";
+    import { DEFAULT_PLAYER_FORMATION, HERO_MAP, PRESET_ENEMY_FORMATION } from "../src/core/heroes.js";
+    import { runBattle } from "../src/core/battle.js";
+
+    const report = runAllTests();
+    const summaryEl = document.getElementById("summary");
+    const casesEl = document.getElementById("cases");
+    const sampleEl = document.getElementById("sample-log");
+
+    summaryEl.className = `summary ${report.allPassed ? "all-pass" : "has-fail"}`;
+    summaryEl.dataset.passed = String(report.passed);
+    summaryEl.dataset.failed = String(report.failed);
+    summaryEl.dataset.total = String(report.total);
+    summaryEl.innerHTML = `
+      <div>
+        <strong>${report.allPassed ? "✅ 全部自动化断言通过" : "❌ 存在失败用例"}</strong>
+        <span style="margin-left:12px;color:#94a3b8">通过 ${report.passed} / 总计 ${report.total}（失败 ${report.failed}）</span>
+      </div>
+      <a href="../index.html">返回游戏界面</a>
+    `;
+
+    for (const r of report.results) {
+      const div = document.createElement("div");
+      div.className = `case-item ${r.ok ? "is-pass" : "is-fail"}`;
+      div.innerHTML = `
+        <div class="case-title">${r.ok ? "✅" : "❌"} [${r.suiteName}] ${r.testName}</div>
+        ${r.error ? `<div class="case-error"></div>` : ""}
+      `;
+      if (r.error) {
+        div.querySelector(".case-error").textContent = r.error;
+      }
+      casesEl.appendChild(div);
+    }
+
+    const sample = runBattle({
+      playerFormation: DEFAULT_PLAYER_FORMATION,
+      enemyFormation: PRESET_ENEMY_FORMATION,
+      seed: 20261212,
+      heroMap: HERO_MAP
+    });
+    const lines = [
+      `Seed: ${sample.seed} | Winner: ${sample.winner} | Rounds: ${sample.rounds} | Events: ${sample.events.length}`,
+      ...sample.events.slice(0, 45).map((e, i) => `${String(i + 1).padStart(2, "0")}. ${JSON.stringify(e)}`)
+    ];
+    sampleEl.textContent = lines.join("\n");
+  </script>
+</body>
+</html>

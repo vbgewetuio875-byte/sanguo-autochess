@@ -1,0 +1,397 @@
+// 编队界面模块：武将池、2 组主副将席位、互斥实时高亮/禁用、4 技能槽与详情卡
+
+import {
+  HEROES,
+  HERO_MAP,
+  PRESET_ENEMY_FORMATION,
+  SKILL_TYPE_META,
+  SKILL_TYPE_ORDER,
+  getHeroById
+} from "../core/heroes.js";
+import {
+  MAX_DEPUTIES,
+  canAssignHeroToSlot,
+  getSquadBaseStats,
+  getSquadSkillSlots,
+  getTeamUsedHeroIds,
+  validateFormation
+} from "../core/rules.js";
+
+function getHeroPlacementLabel(formation, heroId) {
+  for (let i = 0; i < formation.length; i += 1) {
+    if (formation[i].mainId === heroId) return `第${i + 1}席主将`;
+    const depIdx = formation[i].deputyIds.indexOf(heroId);
+    if (depIdx >= 0) return `第${i + 1}席副${depIdx + 1}`;
+  }
+  return "";
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+export function createFormationView(container, callbacks) {
+  let state = {
+    formation: [],
+    selectedHeroId: HEROES[0].id,
+    activeFilter: "all",
+    seed: 20261212,
+    notice: "",
+    noticeType: "info"
+  };
+
+  function setState(partial) {
+    state = { ...state, ...partial };
+    render();
+  }
+
+  function renderRoster() {
+    const usedIds = getTeamUsedHeroIds(state.formation);
+    const filtered =
+      state.activeFilter === "all"
+        ? HEROES
+        : HEROES.filter((h) => h.skill.type === state.activeFilter);
+
+    const filterBtns = [
+      { id: "all", label: "全部" },
+      ...SKILL_TYPE_ORDER.map((t) => ({ id: t, label: SKILL_TYPE_META[t].name }))
+    ]
+      .map(
+        (f) =>
+          `<button type="button" class="filter-chip ${state.activeFilter === f.id ? "is-active" : ""}" data-action="filter" data-filter="${f.id}">${f.label}</button>`
+      )
+      .join("");
+
+    const cards = filtered
+      .map((hero) => {
+        const isSelected = state.selectedHeroId === hero.id;
+        const placement = getHeroPlacementLabel(state.formation, hero.id);
+        const typeMeta = SKILL_TYPE_META[hero.skill.type];
+        return `
+          <button
+            type="button"
+            class="hero-card ${isSelected ? "is-selected" : ""} ${usedIds.has(hero.id) ? "is-assigned" : ""}"
+            data-action="select-hero"
+            data-hero-id="${hero.id}"
+            aria-pressed="${isSelected ? "true" : "false"}"
+          >
+            <span class="hero-emblem" style="background:${hero.color}">${escapeHtml(hero.emblem)}</span>
+            <span class="hero-card-info">
+              <span class="hero-card-top">
+                <strong>${escapeHtml(hero.name)}</strong>
+                <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span>
+                <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.short)}</span>
+              </span>
+              <span class="hero-card-skill">${escapeHtml(hero.skill.name)}</span>
+              ${placement ? `<span class="placement-badge">${escapeHtml(placement)}</span>` : ""}
+            </span>
+          </button>
+        `;
+      })
+      .join("");
+
+    return `
+      <section class="panel panel-roster" aria-label="武将池">
+        <div class="panel-header">
+          <h2>武将池（12 名占位）</h2>
+          <span class="hint-text">点击武将后点选席位放入</span>
+        </div>
+        <div class="filter-bar">${filterBtns}</div>
+        <div class="roster-grid">${cards}</div>
+      </section>
+    `;
+  }
+
+  function renderSlotButton(squadIndex, role, slotIndex, occupiedHeroId) {
+    const selectedHero = getHeroById(state.selectedHeroId, HERO_MAP);
+    const occupiedHero = getHeroById(occupiedHeroId, HERO_MAP);
+    const check = selectedHero
+      ? canAssignHeroToSlot(
+          state.formation,
+          squadIndex,
+          role,
+          slotIndex,
+          selectedHero.id,
+          HERO_MAP
+        )
+      : { ok: false, reason: "请先在左侧选择一名武将" };
+
+    const isMain = role === "main";
+    const slotLabel = isMain ? "主将" : `副将 ${slotIndex + 1}`;
+    const stateClass = selectedHero
+      ? check.ok
+        ? "is-eligible"
+        : "is-blocked"
+      : "";
+
+    const content = occupiedHero
+      ? `
+        <span class="slot-hero-line">
+          <span class="mini-emblem" style="background:${occupiedHero.color}">${escapeHtml(occupiedHero.emblem)}</span>
+          <strong>${escapeHtml(occupiedHero.name)}</strong>
+          <span class="skill-pill type-${occupiedHero.skill.type}">${escapeHtml(SKILL_TYPE_META[occupiedHero.skill.type].short)}</span>
+        </span>
+        <span class="slot-skill-name">${escapeHtml(occupiedHero.skill.name)}</span>
+      `
+      : `<span class="slot-empty-text">空位（点此放入）</span>`;
+
+    const reasonHtml =
+      selectedHero && !check.ok
+        ? `<span class="slot-reason">${escapeHtml(check.reason)}</span>`
+        : selectedHero && check.ok
+          ? `<span class="slot-ok-tip">${occupiedHero ? `替换为 ${escapeHtml(selectedHero.name)}` : `放入 ${escapeHtml(selectedHero.name)}`}</span>`
+          : "";
+
+    const removeBtn = occupiedHero
+      ? `<button type="button" class="slot-remove-btn" data-action="remove-slot" data-squad="${squadIndex}" data-role="${role}" data-slot="${slotIndex}" aria-label="卸下${escapeHtml(occupiedHero.name)}" title="卸下">×</button>`
+      : "";
+
+    return `
+      <div class="slot-wrap ${isMain ? "slot-wrap-main" : "slot-wrap-deputy"}">
+        <button
+          type="button"
+          class="slot-btn ${isMain ? "slot-main" : "slot-deputy"} ${occupiedHero ? "is-filled" : ""} ${stateClass}"
+          data-action="assign-slot"
+          data-squad="${squadIndex}"
+          data-role="${role}"
+          data-slot="${slotIndex}"
+          ${selectedHero && !check.ok ? "disabled" : ""}
+        >
+          <span class="slot-role-label">${slotLabel}</span>
+          ${content}
+          ${reasonHtml}
+        </button>
+        ${removeBtn}
+      </div>
+    `;
+  }
+
+  function renderSquadCard(squad, squadIndex) {
+    const skillSlots = getSquadSkillSlots(squad, HERO_MAP);
+    const baseStats = getSquadBaseStats(squad, HERO_MAP);
+    const mainHero = getHeroById(squad.mainId, HERO_MAP);
+
+    const deputyHtml = Array.from({ length: MAX_DEPUTIES }, (_, idx) => {
+      const depId = squad.deputyIds[idx] || null;
+      return renderSlotButton(squadIndex, "deputy", idx, depId);
+    }).join("");
+
+    const fourSkillSlots = SKILL_TYPE_ORDER.map((type) => {
+      const meta = SKILL_TYPE_META[type];
+      const entry = skillSlots[type];
+      return `
+        <div class="effective-skill-slot type-${type} ${entry ? "is-active" : "is-empty"}">
+          <div class="effective-skill-head">
+            <span class="skill-pill type-${type}">${meta.name}</span>
+            ${entry ? `<span class="source-tag">${entry.isMain ? "主将" : "副将"}·${escapeHtml(entry.hero.name)}</span>` : `<span class="source-tag">未装配</span>`}
+          </div>
+          <div class="effective-skill-body">
+            ${entry ? `<strong>${escapeHtml(entry.skill.name)}</strong>` : "—"}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <article class="squad-card" data-squad-index="${squadIndex}">
+        <div class="squad-card-head">
+          <h3>第 ${squadIndex + 1} 战阵席位</h3>
+          <span class="squad-stats-inline">
+            ${
+              baseStats
+                ? `基础属性（仅主将 ${escapeHtml(mainHero.name)}）：血 ${baseStats.hp} / 攻 ${baseStats.atk} / 速 ${baseStats.speed}`
+                : "请配置主将（副将不提供属性加成）"
+            }
+          </span>
+        </div>
+        <div class="squad-slots-row">
+          ${renderSlotButton(squadIndex, "main", 0, squad.mainId)}
+          <div class="deputy-grid">${deputyHtml}</div>
+        </div>
+        <div class="effective-skills-grid" aria-label="生效四大技能槽">
+          ${fourSkillSlots}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderCenter() {
+    const check = validateFormation(state.formation, HERO_MAP, { requireMain: true });
+    const squadsHtml = state.formation
+      .map((squad, idx) => renderSquadCard(squad, idx))
+      .join("");
+
+    return `
+      <section class="panel panel-formation" aria-label="我方编队">
+        <div class="panel-header">
+          <h2>我方 2v2 编队（1 主将 + 最多 3 副将）</h2>
+          <div class="formation-toolbar">
+            <label class="seed-field">
+              <span>随机种子</span>
+              <input id="seed-input" type="number" value="${state.seed}" min="1" max="2147483647" />
+            </label>
+            <button type="button" class="btn-secondary" data-action="reset-default">恢复默认</button>
+            <button type="button" class="btn-secondary" data-action="clear-formation">清空</button>
+          </div>
+        </div>
+
+        ${
+          state.notice
+            ? `<div class="notice-banner notice-${state.noticeType}" role="status" aria-live="polite">${escapeHtml(state.notice)}</div>`
+            : ""
+        }
+
+        <div class="squad-list">${squadsHtml}</div>
+
+        <div class="formation-footer">
+          <div class="validation-summary ${check.ok ? "is-valid" : "is-invalid"}">
+            ${
+              check.ok
+                ? "✅ 编队合法，可随时进入 2D 自动战斗（已自动本地存档）"
+                : `⚠️ ${escapeHtml(check.errors[0])}`
+            }
+          </div>
+          <button
+            type="button"
+            id="start-battle-btn"
+            class="btn-primary"
+            data-action="start-battle"
+            ${check.ok ? "" : "disabled"}
+          >
+            开始 2D 自动战斗
+          </button>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderDetail() {
+    const hero = getHeroById(state.selectedHeroId, HERO_MAP) || HEROES[0];
+    const typeMeta = SKILL_TYPE_META[hero.skill.type];
+    const placement = getHeroPlacementLabel(state.formation, hero.id);
+
+    const enemyPreview = PRESET_ENEMY_FORMATION.map((sq, idx) => {
+      const main = getHeroById(sq.mainId, HERO_MAP);
+      const deps = sq.deputyIds
+        .map((id) => getHeroById(id, HERO_MAP))
+        .filter(Boolean)
+        .map((d) => `${d.name}(${SKILL_TYPE_META[d.skill.type].short})`)
+        .join("、");
+      return `<li><strong>敌第${idx + 1}席：</strong>主将 ${escapeHtml(main.name)}(${SKILL_TYPE_META[main.skill.type].short}) + 副将 ${escapeHtml(deps)}</li>`;
+    }).join("");
+
+    return `
+      <aside class="panel panel-detail" aria-label="武将详情与规则">
+        <div class="panel-header">
+          <h2>当前选中武将</h2>
+          ${placement ? `<span class="placement-badge">${escapeHtml(placement)}</span>` : `<span class="hint-text">未上阵</span>`}
+        </div>
+
+        <div class="detail-hero-box">
+          <div class="detail-hero-title">
+            <span class="hero-emblem hero-emblem-lg" style="background:${hero.color}">${escapeHtml(hero.emblem)}</span>
+            <div>
+              <h3>${escapeHtml(hero.name)} <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span></h3>
+              <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.name)}</span>
+            </div>
+          </div>
+
+          <div class="stat-pills">
+            <div><span>生命</span><strong>${hero.stats.hp}</strong></div>
+            <div><span>攻击</span><strong>${hero.stats.atk}</strong></div>
+            <div><span>速度</span><strong>${hero.stats.speed}</strong></div>
+          </div>
+
+          <div class="detail-skill-box">
+            <div class="detail-skill-name">${escapeHtml(hero.skill.name)}</div>
+            <p>${escapeHtml(hero.skill.description)}</p>
+            <p class="rule-micro-note">类型机制：${escapeHtml(typeMeta.summary)}</p>
+          </div>
+        </div>
+
+        <div class="detail-section">
+          <h3>主副将搭配核心规则</h3>
+          <ul class="rule-list">
+            <li>每名武将均可任主将或副将；副将<strong>不提供属性加成</strong>，仅提供技能。</li>
+            <li>每名主将最多携 3 名副将，且 4 大技能类型<strong>禁止同类冲突</strong>。</li>
+            <li>占位结算规则：攻击技替代普攻后不触发卖血技（待用户确认）。</li>
+          </ul>
+        </div>
+
+        <div class="detail-section">
+          <h3>敌方预设 2v2 阵容（占位）</h3>
+          <ul class="enemy-preview-list">${enemyPreview}</ul>
+        </div>
+      </aside>
+    `;
+  }
+
+  function render() {
+    container.innerHTML = `
+      <div class="formation-layout">
+        ${renderRoster()}
+        ${renderCenter()}
+        ${renderDetail()}
+      </div>
+    `;
+  }
+
+  container.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-action]");
+    if (!target || target.disabled) return;
+
+    const action = target.dataset.action;
+    if (action === "filter") {
+      setState({ activeFilter: target.dataset.filter });
+      return;
+    }
+    if (action === "select-hero") {
+      setState({ selectedHeroId: target.dataset.heroId, notice: "" });
+      return;
+    }
+    if (action === "assign-slot") {
+      callbacks.onAssign(
+        Number(target.dataset.squad),
+        target.dataset.role,
+        Number(target.dataset.slot),
+        state.selectedHeroId
+      );
+      return;
+    }
+    if (action === "remove-slot") {
+      event.stopPropagation();
+      callbacks.onRemove(
+        Number(target.dataset.squad),
+        target.dataset.role,
+        Number(target.dataset.slot)
+      );
+      return;
+    }
+    if (action === "reset-default") {
+      callbacks.onResetDefault();
+      return;
+    }
+    if (action === "clear-formation") {
+      callbacks.onClear();
+      return;
+    }
+    if (action === "start-battle") {
+      callbacks.onStartBattle();
+    }
+  });
+
+  container.addEventListener("change", (event) => {
+    if (event.target && event.target.id === "seed-input") {
+      const val = Number(event.target.value);
+      if (Number.isFinite(val) && val >= 1) {
+        callbacks.onSeedChange(Math.floor(val));
+      }
+    }
+  });
+
+  return { setState, render };
+}

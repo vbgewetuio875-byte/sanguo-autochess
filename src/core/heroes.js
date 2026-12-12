@@ -1,0 +1,299 @@
+// MVP 阶段一示例武将与技能数据（明确标注：数值与技能参数均为测试占位，待用户确认调整）
+
+export const SKILL_TYPES = Object.freeze({
+  ATTACK: "attack",
+  CONTROL: "control",
+  COUNTER: "counter",
+  PASSIVE: "passive"
+});
+
+export const SKILL_TYPE_ORDER = Object.freeze([
+  SKILL_TYPES.ATTACK,
+  SKILL_TYPES.CONTROL,
+  SKILL_TYPES.COUNTER,
+  SKILL_TYPES.PASSIVE
+]);
+
+export const SKILL_TYPE_META = Object.freeze({
+  [SKILL_TYPES.ATTACK]: {
+    id: SKILL_TYPES.ATTACK,
+    name: "攻击技",
+    short: "攻",
+    summary: "普攻时概率触发，替代普攻造成技能伤害"
+  },
+  [SKILL_TYPES.CONTROL]: {
+    id: SKILL_TYPES.CONTROL,
+    name: "控场技",
+    short: "控",
+    summary: "普攻前或普攻后概率触发控制效果"
+  },
+  [SKILL_TYPES.COUNTER]: {
+    id: SKILL_TYPES.COUNTER,
+    name: "卖血技",
+    short: "卖",
+    summary: "受到普攻实际伤害且存活时概率触发"
+  },
+  [SKILL_TYPES.PASSIVE]: {
+    id: SKILL_TYPES.PASSIVE,
+    name: "被动技",
+    short: "被",
+    summary: "开战初始化全局生效，不重复叠加"
+  }
+});
+
+// MVP 占位统一基础属性（暂不引入防御与暴击）
+export const BASE_STATS = Object.freeze({
+  hp: 1000,
+  atk: 100,
+  speed: 100
+});
+
+export const HEROES = Object.freeze([
+  // 攻击技（3 名）
+  Object.freeze({
+    id: "guanyu",
+    name: "关羽",
+    faction: "蜀",
+    emblem: "关",
+    color: "#15803d",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "qinglong_zhan",
+      name: "青龙斩",
+      type: SKILL_TYPES.ATTACK,
+      timing: "replace_attack",
+      chance: 0.35,
+      multiplier: 1.8,
+      description: "普攻时 35% 概率替代普攻，造成 180% 攻击伤害（占位）"
+    })
+  }),
+  Object.freeze({
+    id: "zhangfei",
+    name: "张飞",
+    faction: "蜀",
+    emblem: "张",
+    color: "#166534",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "nu_ji",
+      name: "怒击",
+      type: SKILL_TYPES.ATTACK,
+      timing: "replace_attack",
+      chance: 0.4,
+      multiplier: 1.6,
+      description: "普攻时 40% 概率替代普攻，造成 160% 攻击伤害（占位）"
+    })
+  }),
+  Object.freeze({
+    id: "zhaoyun",
+    name: "赵云",
+    faction: "蜀",
+    emblem: "赵",
+    color: "#0f766e",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "long_dan",
+      name: "龙胆",
+      type: SKILL_TYPES.ATTACK,
+      timing: "replace_attack",
+      chance: 0.3,
+      multiplier: 2.0,
+      description: "普攻时 30% 概率替代普攻，造成 200% 攻击伤害（占位）"
+    })
+  }),
+
+  // 控场技（3 名）
+  Object.freeze({
+    id: "zhugeliang",
+    name: "诸葛亮",
+    faction: "蜀",
+    emblem: "亮",
+    color: "#047857",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "ba_zhen",
+      name: "八阵",
+      type: SKILL_TYPES.CONTROL,
+      timing: "before",
+      chance: 0.25,
+      status: "stun",
+      description: "普攻前 25% 概率使目标眩晕（跳过下一次行动，占位）"
+    })
+  }),
+  Object.freeze({
+    id: "guojia",
+    name: "郭嘉",
+    faction: "魏",
+    emblem: "嘉",
+    color: "#1d4ed8",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "qi_mou",
+      name: "奇谋",
+      type: SKILL_TYPES.CONTROL,
+      timing: "after",
+      chance: 0.3,
+      status: "stun",
+      description: "普攻后 30% 概率使目标眩晕（跳过下一次行动，占位）"
+    })
+  }),
+  Object.freeze({
+    id: "zhouyu",
+    name: "周瑜",
+    faction: "吴",
+    emblem: "瑜",
+    color: "#b91c1c",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "huo_ji",
+      name: "火计",
+      type: SKILL_TYPES.CONTROL,
+      timing: "before",
+      chance: 0.2,
+      status: "stun",
+      description: "普攻前 20% 概率使目标眩晕（跳过下一次行动，占位）"
+    })
+  }),
+
+  // 卖血技（3 名）
+  Object.freeze({
+    id: "xiahoudun",
+    name: "夏侯惇",
+    faction: "魏",
+    emblem: "惇",
+    color: "#1e40af",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "gang_lie",
+      name: "刚烈",
+      type: SKILL_TYPES.COUNTER,
+      timing: "on_normal_damaged",
+      chance: 0.4,
+      effect: "damage",
+      multiplier: 0.8,
+      description: "受普攻伤害且存活时 40% 概率反击 80% 攻击伤害（占位）"
+    })
+  }),
+  Object.freeze({
+    id: "dianwei",
+    name: "典韦",
+    faction: "魏",
+    emblem: "韦",
+    color: "#312e81",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "e_lai",
+      name: "恶来",
+      type: SKILL_TYPES.COUNTER,
+      timing: "on_normal_damaged",
+      chance: 0.3,
+      effect: "damage",
+      multiplier: 1.2,
+      description: "受普攻伤害且存活时 30% 概率反击 120% 攻击伤害（占位）"
+    })
+  }),
+  Object.freeze({
+    id: "huanggai",
+    name: "黄盖",
+    faction: "吴",
+    emblem: "盖",
+    color: "#991b1b",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "ku_rou",
+      name: "苦肉",
+      type: SKILL_TYPES.COUNTER,
+      timing: "on_normal_damaged",
+      chance: 0.35,
+      effect: "heal",
+      healAmount: 100,
+      description: "受普攻伤害且存活时 35% 概率回复 100 生命（不溢出，占位）"
+    })
+  }),
+
+  // 被动技（3 名）
+  Object.freeze({
+    id: "caocao",
+    name: "曹操",
+    faction: "魏",
+    emblem: "曹",
+    color: "#2563eb",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "wei_wu",
+      name: "魏武",
+      type: SKILL_TYPES.PASSIVE,
+      timing: "battle_start",
+      stat: "atk",
+      bonusRatio: 0.15,
+      description: "全局生效：自身攻击 +15%（占位）"
+    })
+  }),
+  Object.freeze({
+    id: "liubei",
+    name: "刘备",
+    faction: "蜀",
+    emblem: "刘",
+    color: "#15803d",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "ren_de",
+      name: "仁德",
+      type: SKILL_TYPES.PASSIVE,
+      timing: "battle_start",
+      stat: "maxHp",
+      bonusRatio: 0.2,
+      description: "全局生效：自身生命上限 +20%（占位）"
+    })
+  }),
+  Object.freeze({
+    id: "sunquan",
+    name: "孙权",
+    faction: "吴",
+    emblem: "孙",
+    color: "#dc2626",
+    stats: Object.freeze({ ...BASE_STATS }),
+    skill: Object.freeze({
+      id: "zhi_heng",
+      name: "制衡",
+      type: SKILL_TYPES.PASSIVE,
+      timing: "battle_start",
+      stat: "speed",
+      bonusRatio: 0.2,
+      description: "全局生效：自身速度 +20%（占位）"
+    })
+  })
+]);
+
+export const HERO_MAP = Object.freeze(
+  Object.fromEntries(HEROES.map((hero) => [hero.id, hero]))
+);
+
+export function getHeroById(heroId, heroMap = HERO_MAP) {
+  if (!heroId || typeof heroId !== "string") return null;
+  return heroMap[heroId] || null;
+}
+
+// MVP 默认我方推荐编队（2v2，可直接一键开战）
+export const DEFAULT_PLAYER_FORMATION = Object.freeze([
+  Object.freeze({
+    mainId: "guanyu",
+    deputyIds: Object.freeze(["zhugeliang", "xiahoudun", "caocao"])
+  }),
+  Object.freeze({
+    mainId: "zhaoyun",
+    deputyIds: Object.freeze(["guojia", "huanggai", "liubei"])
+  })
+]);
+
+// MVP 敌方预设编队（独立选将，示范被动将做主将搭配攻击副将）
+export const PRESET_ENEMY_FORMATION = Object.freeze([
+  Object.freeze({
+    mainId: "zhangfei",
+    deputyIds: Object.freeze(["zhouyu", "dianwei", "sunquan"])
+  }),
+  Object.freeze({
+    mainId: "caocao",
+    deputyIds: Object.freeze(["guanyu", "guojia", "xiahoudun"])
+  })
+]);

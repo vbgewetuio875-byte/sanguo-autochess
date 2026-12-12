@@ -1,0 +1,284 @@
+// 2D 自动战斗舞台渲染：左右阵型 2D 立牌、血条、眩晕状态、攻击前移、飘字与阵亡表现
+
+import { SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
+
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+export function createBattlefieldView(stageEl) {
+  let unitStates = new Map();
+
+  function initUnits(units) {
+    unitStates = new Map();
+    for (const u of units) {
+      unitStates.set(u.id, {
+        ...u,
+        baseStats: { ...u.baseStats },
+        deputyNames: [...u.deputyNames],
+        skills: { ...u.skills }
+      });
+    }
+    renderStage();
+  }
+
+  function renderUnitCard(unit) {
+    const hpPercent = unit.maxHp > 0 ? Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100)) : 0;
+    const skillBadges = SKILL_TYPE_ORDER.map((type) => {
+      const s = unit.skills[type];
+      const meta = SKILL_TYPE_META[type];
+      return `
+        <span
+          class="unit-skill-chip type-${type} ${s ? "has-skill" : "no-skill"}"
+          data-skill-type="${type}"
+          title="${s ? `${meta.name}：${escapeHtml(s.name)}（${escapeHtml(s.heroName)}）` : `无${meta.name}`}"
+        >
+          ${meta.short}${s ? `·${escapeHtml(s.name)}` : ""}
+        </span>
+      `;
+    }).join("");
+
+    return `
+      <div
+        class="battle-unit side-${unit.side} ${unit.alive ? "" : "is-dead"} ${unit.stunned ? "is-stunned" : ""}"
+        data-unit-id="${unit.id}"
+      >
+        <div class="float-layer" data-float-layer="${unit.id}"></div>
+        <div class="unit-card-top">
+          <div class="unit-avatar" style="background:${unit.color}">
+            <span class="unit-emblem">${escapeHtml(unit.emblem)}</span>
+            <span class="unit-faction">${escapeHtml(unit.faction)}</span>
+          </div>
+          <div class="unit-identity">
+            <div class="unit-name-row">
+              <strong>${escapeHtml(unit.name)}</strong>
+              <span class="seat-tag">${unit.side === "player" ? "我" : "敌"}${unit.slotIndex + 1}</span>
+              <span class="stun-badge ${unit.stunned ? "is-visible" : ""}" data-stun-badge="${unit.id}">⚡眩晕</span>
+            </div>
+            <div class="unit-deputies">
+              副将：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join(" / ")) : "无"}
+            </div>
+            <div class="unit-metrics" data-metrics="${unit.id}">
+              攻 ${unit.atk} · 速 ${unit.speed}
+            </div>
+          </div>
+        </div>
+
+        <div class="hp-bar-wrap">
+          <div class="hp-bar-track">
+            <div class="hp-bar-fill" data-hp-fill="${unit.id}" style="width:${hpPercent}%"></div>
+          </div>
+          <span class="hp-text" data-hp-text="${unit.id}">${unit.hp} / ${unit.maxHp}</span>
+        </div>
+
+        <div class="unit-skills-row">${skillBadges}</div>
+        <div class="defeated-stamp">阵亡</div>
+      </div>
+    `;
+  }
+
+  function renderStage() {
+    const players = [...unitStates.values()]
+      .filter((u) => u.side === "player")
+      .sort((a, b) => a.slotIndex - b.slotIndex);
+    const enemies = [...unitStates.values()]
+      .filter((u) => u.side === "enemy")
+      .sort((a, b) => a.slotIndex - b.slotIndex);
+
+    stageEl.innerHTML = `
+      <div class="battle-arena">
+        <div class="arena-side arena-player">
+          <div class="side-banner side-banner-player">我方阵营</div>
+          <div class="arena-column">${players.map(renderUnitCard).join("")}</div>
+        </div>
+        <div class="arena-center">
+          <div class="round-banner" id="arena-round-banner">准备开战</div>
+          <div class="versus-emblem">VS</div>
+          <div class="arena-action-caption" id="arena-action-caption">按确定性事件流播放</div>
+        </div>
+        <div class="arena-side arena-enemy">
+          <div class="side-banner side-banner-enemy">敌方阵营（预设）</div>
+          <div class="arena-column">${enemies.map(renderUnitCard).join("")}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function getUnitEl(unitId) {
+    return stageEl.querySelector(`[data-unit-id="${unitId}"]`);
+  }
+
+  function updateUnitDom(unitId) {
+    const u = unitStates.get(unitId);
+    const el = getUnitEl(unitId);
+    if (!u || !el) return;
+
+    const fill = el.querySelector(`[data-hp-fill="${unitId}"]`);
+    const hpText = el.querySelector(`[data-hp-text="${unitId}"]`);
+    const metrics = el.querySelector(`[data-metrics="${unitId}"]`);
+    const stunBadge = el.querySelector(`[data-stun-badge="${unitId}"]`);
+
+    const pct = u.maxHp > 0 ? Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)) : 0;
+    if (fill) fill.style.width = `${pct}%`;
+    if (hpText) hpText.textContent = `${u.hp} / ${u.maxHp}`;
+    if (metrics) metrics.textContent = `攻 ${u.atk} · 速 ${u.speed}`;
+    if (stunBadge) stunBadge.classList.toggle("is-visible", Boolean(u.stunned));
+    el.classList.toggle("is-stunned", Boolean(u.stunned));
+    el.classList.toggle("is-dead", !u.alive);
+  }
+
+  function pulseClass(el, className, durationMs = 420) {
+    if (!el) return;
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    window.setTimeout(() => el.classList.remove(className), durationMs);
+  }
+
+  function spawnFloat(unitId, text, variant) {
+    const layer = stageEl.querySelector(`[data-float-layer="${unitId}"]`);
+    if (!layer) return;
+    const node = document.createElement("div");
+    node.className = `float-pop float-${variant}`;
+    node.textContent = text;
+    layer.appendChild(node);
+    window.setTimeout(() => node.remove(), 900);
+  }
+
+  function setCaption(roundText, actionText) {
+    const rEl = stageEl.querySelector("#arena-round-banner");
+    const cEl = stageEl.querySelector("#arena-action-caption");
+    if (rEl && roundText !== undefined) rEl.textContent = roundText;
+    if (cEl && actionText !== undefined) cEl.textContent = actionText;
+  }
+
+  function applyEvent(ev, speedMultiplier = 1) {
+    const animScale = Math.max(180, Math.round(460 / speedMultiplier));
+
+    switch (ev.type) {
+      case "battle_start":
+        initUnits(ev.units);
+        setCaption("开战初始化", `随机种子 #${ev.seed}`);
+        break;
+
+      case "passive_apply": {
+        const u = unitStates.get(ev.unitId);
+        if (u) {
+          u.hp = ev.hp;
+          u.maxHp = ev.maxHp;
+          u.atk = ev.atk;
+          u.speed = ev.speed;
+          updateUnitDom(ev.unitId);
+          spawnFloat(ev.unitId, `被动·${ev.skillName}`, "passive");
+        }
+        setCaption("开战被动", `${ev.unitName} 激活【${ev.skillName}】`);
+        break;
+      }
+
+      case "round_start":
+        setCaption(`第 ${ev.round} 回合`, "按速度顺序行动");
+        break;
+
+      case "stun_skip": {
+        const u = unitStates.get(ev.unitId);
+        if (u) {
+          u.stunned = false;
+          updateUnitDom(ev.unitId);
+          spawnFloat(ev.unitId, "眩晕跳过", "control");
+        }
+        setCaption(`第 ${ev.round} 回合`, `${ev.unitName} 处于眩晕，跳过行动`);
+        break;
+      }
+
+      case "skill_trigger": {
+        const el = getUnitEl(ev.actorId);
+        const chip = el?.querySelector(`[data-skill-type="${ev.skillType}"]`);
+        if (chip) pulseClass(chip, "is-triggered", animScale + 180);
+        spawnFloat(ev.actorId, `【${ev.skillName}】`, ev.skillType);
+        setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.skillName}】`);
+        break;
+      }
+
+      case "status_apply": {
+        const t = unitStates.get(ev.targetId);
+        if (t && ev.status === "stun") {
+          t.stunned = true;
+          updateUnitDom(ev.targetId);
+          spawnFloat(ev.targetId, ev.alreadyActive ? "已眩晕" : "⚡眩晕!", "control");
+        }
+        break;
+      }
+
+      case "attack_action": {
+        const actor = unitStates.get(ev.actorId);
+        const actorEl = getUnitEl(ev.actorId);
+        if (actor && actorEl) {
+          const lungeClass = actor.side === "player" ? "anim-lunge-right" : "anim-lunge-left";
+          pulseClass(actorEl, lungeClass, animScale);
+        }
+        setCaption(
+          `第 ${ev.round} 回合`,
+          `${ev.actorName} → ${ev.targetName}（${ev.actionName}）`
+        );
+        break;
+      }
+
+      case "damage": {
+        const target = unitStates.get(ev.targetId);
+        if (target) {
+          target.hp = ev.hp;
+          target.maxHp = ev.maxHp;
+          updateUnitDom(ev.targetId);
+          pulseClass(getUnitEl(ev.targetId), "anim-hit", animScale);
+          const tag = ev.source === "attack" ? "技能" : ev.source === "counter" ? "反击" : "";
+          spawnFloat(ev.targetId, `${tag}-${ev.amount}`, ev.source === "attack" ? "attack-dmg" : "damage");
+        }
+        break;
+      }
+
+      case "heal": {
+        const target = unitStates.get(ev.targetId);
+        if (target) {
+          target.hp = ev.hp;
+          target.maxHp = ev.maxHp;
+          updateUnitDom(ev.targetId);
+          spawnFloat(ev.targetId, `+${ev.amount}`, "heal");
+        }
+        break;
+      }
+
+      case "unit_defeated": {
+        const u = unitStates.get(ev.unitId);
+        if (u) {
+          u.alive = false;
+          u.stunned = false;
+          u.hp = 0;
+          updateUnitDom(ev.unitId);
+          spawnFloat(ev.unitId, "阵亡", "defeated");
+        }
+        setCaption(`第 ${ev.round} 回合`, `${ev.unitName} 阵亡！`);
+        break;
+      }
+
+      case "battle_end": {
+        const label =
+          ev.winner === "player"
+            ? "我方胜利！"
+            : ev.winner === "enemy"
+              ? "敌方胜利"
+              : "50 回合平局";
+        setCaption("战斗结束", label);
+        break;
+      }
+
+      default:
+        break;
+    }
+  }
+
+  return { initUnits, applyEvent };
+}

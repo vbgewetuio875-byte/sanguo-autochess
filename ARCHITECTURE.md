@@ -1,45 +1,58 @@
-# ARCHITECTURE.md — 轻量级 Web 架构设计
+# ARCHITECTURE.md — 轻量级 Web 分层架构（MVP 阶段一）
 
-## 1. 设计目标
+## 1. 设计原则
 
-1. **零重型构建依赖**：优先使用 HTML5 + CSS + 原生 JavaScript（ES Modules），在低磁盘占用的 Windows Server 环境中无需安装 Android 工具链或重量级打包器即可开发、测试与预览。
-2. **核心逻辑与界面解耦**：规则引擎独立于浏览器 DOM / Canvas，方便 Codex 进行自动化测试、代码审查与确定性战斗重放。
-3. **面向移动端与 Capacitor 封装**：从第一天起约束目录结构、横屏自适应布局、触控事件与纯静态离线资源，便于未来一键封装为 Android APK。
+1. **零重型依赖**：纯 HTML5 + CSS + 原生 JavaScript（ES Modules），无需 Node.js、打包器或任何外部 CDN。
+2. **核心逻辑与界面彻底解耦**：`src/core/` 严禁引用 `window`、`document`、`localStorage`、`Date.now()` 或 `Math.random()`，全部通过可注入种子的 PRNG（`src/core/rng.js`）运行，输出完整确定性战斗事件流。
+3. **事件流驱动播放**：战斗结果在开战瞬间确定性演算完毕并生成事件序列，UI 播放器仅按事件序列控制 1×/2×/4×、暂停、继续与重播，绝不影响战斗胜负与数值。
+4. **面向移动端与 Capacitor 封装**：采用横屏自适应布局、≥ 44px 触控热区、点击优先（无 hover 依赖）、纯离线资源与版本化 `localStorage` 存档。
 
 ---
 
-## 2. 规划目录结构
+## 2. 目录结构
 
 ```text
 sanguo-autochess/
-├── AGENTS.md               # 双 Agent 协作规范
-├── GAME_DESIGN.md          # 游戏设计文档（用户确认项）
-├── ARCHITECTURE.md         # 本架构文档
-├── TASKS.md                # 任务清单与进度
-├── HANDOFF.md              # 双 Agent 交接日志
-├── .gitignore              # Git 忽略规则（含敏感文件防护）
-├── index.html              # Web 入口页面（当前为环境验证预览页）
+├── AGENTS.md                 # 双 Agent 协作规范（Codex 规划指挥审核 / Antigravity 执行测试）
+├── GAME_DESIGN.md            # 游戏设计文档（硬规则 / MVP 占位 / 待确认）
+├── ARCHITECTURE.md           # 本架构文档
+├── TASKS.md                  # 任务看板
+├── HANDOFF.md                # 双 Agent 交接日志
+├── .gitignore                # 敏感文件与临时文件防护
+├── index.html                # 游戏主入口
+├── styles/
+│   └── main.css              # 2D 编队/战场样式、动效与移动横屏适配
 ├── scripts/
-│   └── serve-local.ps1     # 仅绑定 127.0.0.1 的零依赖本地静态服务器
-├── src/                    # （玩法设计确认后按需建立）
-│   ├── core/               # 纯 JS 游戏状态、规则与战斗引擎（无 DOM 依赖）
-│   ├── ui/                 # 界面渲染、横屏适配与触控/鼠标交互层
-│   └── storage/            # 本地存档抽象层（localStorage / IndexedDB）
-└── assets/                 # （按需建立）本地离线静态资源（不依赖外部 CDN）
+│   └── serve-local.ps1       # 仅绑定 127.0.0.1 的零依赖静态服务器（带白名单与链接防护）
+├── src/
+│   ├── main.js               # 应用入口：状态协调、视图切换与模块装配
+│   ├── core/
+│   │   ├── heroes.js         # 12 名 MVP 示例武将与四类技能定义
+│   │   ├── rules.js          # 技能类型常量、主副将编队合法性校验与槽位计算
+│   │   ├── rng.js            # 确定性种子随机数生成器（Mulberry32）
+│   │   ├── skills.js         # 被动/控场/攻击/卖血技能判定与结算辅助
+│   │   └── battle.js         # 2v2 回合制自动战斗引擎与完整事件流输出
+│   ├── ui/
+│   │   ├── formation.js      # 主副将编队面板、互斥禁用提示、4 技能槽与详情卡
+│   │   ├── battlefield.js    # 2D 战场舞台、武将立牌、血条、状态与动画表现
+│   │   └── playback.js       # 播放控制（开始/暂停/继续/1x/2x/4x/重播）与战斗日志
+│   └── storage/
+│       └── save.js           # 版本化本地存档读写、校验与损坏安全回退
+└── tests/
+    ├── test-runner.html      # 零 Node.js 浏览器端自动化测试页面
+    ├── runner.js             # 轻量断言库与测试汇总渲染
+    ├── rules.test.js         # 主副将搭配、互斥与属性不变断言测试
+    ├── battle.test.js        # 四类技能、结算顺序、边界与确定性复现测试
+    └── storage.test.js       # 存档恢复、损坏回退与版本异常测试
 ```
 
 ---
 
-## 3. 本地预览方案
+## 3. 本地运行与测试方式
 
-- 使用项目内置的 `scripts/serve-local.ps1` 启动仅监听 `http://127.0.0.1:<port>/` 的轻量级静态 HTTP 服务器（基于 Windows/PowerShell 内置 `.NET HttpListener`，无需额外安装 Node.js 或 Python）。
-- 明确禁止绑定 `0.0.0.0` 或开放防火墙入站端口。
-
----
-
-## 4. 移动端与未来 Android 打包预留
-
-- **屏幕与触控**：默认横屏视口（`viewport` 禁止误触缩放，核心交互区域按触控点击/拖拽友好尺寸设计，支持 `Pointer Events` 统一鼠标与触摸输入）。
-- **离线资源**：所有样式、脚本与素材采用相对路径本地存放，不强依赖外网 CDN。
-- **存档机制**：通过 `src/storage/` 封装版本化 JSON 存档（带 `schemaVersion` 字段），兼容浏览器与后续 Capacitor WebView。
-- **Android 封装（后期）**：当网页版核心玩法完成后，再在独立阶段按需引入 Node.js + Capacitor 将静态目录封装为 Android APK。
+- **启动本地预览**（仅绑定 `127.0.0.1`）：
+  ```powershell
+  pwsh -File .\scripts\serve-local.ps1 -Port 8080
+  ```
+- **游戏入口**：`http://127.0.0.1:8080/`
+- **浏览器自动化测试套件**：`http://127.0.0.1:8080/tests/test-runner.html`

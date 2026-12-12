@@ -3,130 +3,40 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>三国自走棋 — 轻量级 Web 开发环境验证页</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #111827;
-      --card: #1f2937;
-      --border: #374151;
-      --text: #f9fafb;
-      --muted: #9ca3af;
-      --accent: #f59e0b;
-      --ok: #10b981;
-    }
-    * {
-      box-sizing: border-box;
-      touch-action: manipulation;
-    }
-    html, body {
-      margin: 0;
-      padding: 12px;
-      width: 100%;
-      min-height: 100vh;
-      min-height: 100dvh;
-      font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 70%);
-      color: var(--text);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    @media (max-height: 480px) {
-      main {
-        padding: 14px 18px;
-      }
-      .grid {
-        margin-bottom: 12px;
-      }
-    }
-    main {
-      width: min(92vw, 760px);
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 24px 28px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-    }
-    h1 {
-      margin: 0 0 8px;
-      font-size: clamp(20px, 3vw, 28px);
-      color: var(--accent);
-    }
-    p.subtitle {
-      margin: 0 0 20px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-    .item {
-      background: rgba(17, 24, 39, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-    }
-    .label {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-    .value {
-      font-size: 15px;
-      font-weight: 600;
-    }
-    .ok {
-      color: var(--ok);
-    }
-    button {
-      appearance: none;
-      border: none;
-      border-radius: 10px;
-      padding: 12px 18px;
-      font-size: 15px;
-      font-weight: 600;
-      background: var(--accent);
-      color: #111827;
-      cursor: pointer;
-    }
-    button:active {
-      transform: scale(0.98);
-    }
-    .footer-note {
-      margin-top: 14px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-  </style>
+  <title>三国主副将 · 2D 回合制自动战斗（MVP 阶段一）</title>
+  <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
-  <main>
-    <h1>三国自走棋 — 本地 Web 预览环境就绪</h1>
-    <p class="subtitle">本页仅用于验证零构建工具下的 HTML5 + 原生 ES Modules + UTF-8 中文 + 触控交互与本地存档能力（不含未确认的游戏玩法）。</p>
-
-    <section class="grid" aria-label="环境自检项">
-      <div class="item">
-        <div class="label">原生 ES Module 加载</div>
-        <div class="value" id="esm-status" aria-live="polite">检测中...</div>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-group">
+        <h1>三国主副将 · 2D 回合制自动战斗</h1>
+        <span class="mvp-badge">MVP 阶段一（数值与武将为占位验证配置）</span>
       </div>
-      <div class="item">
-        <div class="label">视口与方向</div>
-        <div class="value" id="viewport-status" aria-live="polite">检测中...</div>
-      </div>
-      <div class="item">
-        <div class="label">本地存档（localStorage）</div>
-        <div class="value" id="storage-status" aria-live="polite">检测中...</div>
-      </div>
-    </section>
+      <nav class="header-links" aria-label="辅助入口">
+        <a class="header-link" href="./tests/test-runner.html" target="_blank" rel="noopener">运行自动化测试套件</a>
+      </nav>
+    </header>
 
-    <button id="ping-btn" type="button">点击 / 触控交互测试（0 次）</button>
-    <div class="footer-note">仅通过 <code>http://127.0.0.1</code> 本机静态服务预览，不开放公网端口。</div>
-  </main>
+    <main class="app-main">
+      <section id="formation-view" class="view-section" aria-label="主副将编队界面"></section>
 
-  <script type="module" src="./src/smoke-test.js"></script>
+      <section id="battle-view" class="view-section battle-view" aria-label="2D 自动战斗舞台" hidden>
+        <div id="battle-controls"></div>
+        <div class="battle-body">
+          <div id="battle-stage" class="battle-stage-wrap"></div>
+          <aside class="panel battle-log-panel" aria-label="战斗日志">
+            <div class="panel-header">
+              <h2>战斗日志</h2>
+              <span class="hint-text">确定性事件流</span>
+            </div>
+            <div id="battle-log" class="battle-log-list" aria-live="polite"></div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

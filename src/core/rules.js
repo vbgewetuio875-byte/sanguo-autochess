@@ -1,0 +1,344 @@
+// 编队规则常量与主副将搭配合法性校验（纯逻辑，零 DOM 依赖）
+
+import {
+  HERO_MAP,
+  SKILL_TYPES,
+  SKILL_TYPE_META,
+  SKILL_TYPE_ORDER,
+  getHeroById
+} from "./heroes.js";
+
+export const SQUAD_COUNT = 2;
+export const MAX_DEPUTIES = 3;
+export const MAX_ROUNDS = 50;
+
+export function createEmptyFormation() {
+  return Array.from({ length: SQUAD_COUNT }, () => ({
+    mainId: null,
+    deputyIds: []
+  }));
+}
+
+export function cloneFormation(formation) {
+  if (!Array.isArray(formation)) return createEmptyFormation();
+  return formation.map((squad) => ({
+    mainId: squad && typeof squad.mainId === "string" ? squad.mainId : null,
+    deputyIds: Array.isArray(squad?.deputyIds)
+      ? squad.deputyIds.filter((id) => typeof id === "string" && id.length > 0)
+      : []
+  }));
+}
+
+export function getSquadMemberIds(squad) {
+  const ids = [];
+  if (squad?.mainId) ids.push(squad.mainId);
+  if (Array.isArray(squad?.deputyIds)) {
+    for (const id of squad.deputyIds) {
+      if (id) ids.push(id);
+    }
+  }
+  return ids;
+}
+
+export function getTeamUsedHeroIds(formation) {
+  const used = new Set();
+  if (!Array.isArray(formation)) return used;
+  for (const squad of formation) {
+    for (const id of getSquadMemberIds(squad)) {
+      used.add(id);
+    }
+  }
+  return used;
+}
+
+/**
+ * 副将不提供任何基础属性加成：主将基础属性严格只取主将自身数据。
+ */
+export function getSquadBaseStats(squad, heroMap = HERO_MAP) {
+  const mainHero = getHeroById(squad?.mainId, heroMap);
+  if (!mainHero) return null;
+  return {
+    hp: mainHero.stats.hp,
+    atk: mainHero.stats.atk,
+    speed: mainHero.stats.speed
+  };
+}
+
+/**
+ * 返回主将+副将汇总后的四大技能槽映射。
+ */
+export function getSquadSkillSlots(squad, heroMap = HERO_MAP) {
+  const slots = {
+    [SKILL_TYPES.ATTACK]: null,
+    [SKILL_TYPES.CONTROL]: null,
+    [SKILL_TYPES.COUNTER]: null,
+    [SKILL_TYPES.PASSIVE]: null
+  };
+  if (!squad) return slots;
+
+  const entries = [];
+  if (squad.mainId) {
+    const mainHero = getHeroById(squad.mainId, heroMap);
+    if (mainHero) entries.push({ hero: mainHero, isMain: true });
+  }
+  if (Array.isArray(squad.deputyIds)) {
+    for (const deputyId of squad.deputyIds) {
+      const deputyHero = getHeroById(deputyId, heroMap);
+      if (deputyHero) entries.push({ hero: deputyHero, isMain: false });
+    }
+  }
+
+  for (const entry of entries) {
+    const type = entry.hero.skill.type;
+    if (!slots[type]) {
+      slots[type] = {
+        hero: entry.hero,
+        skill: entry.hero.skill,
+        isMain: entry.isMain
+      };
+    }
+  }
+  return slots;
+}
+
+export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
+  const { requireMain = false } = options;
+  const errors = [];
+
+  if (!squad || typeof squad !== "object") {
+    return { ok: false, errors: ["编组数据格式无效"] };
+  }
+
+  const deputyIds = Array.isArray(squad.deputyIds) ? squad.deputyIds : [];
+  if (deputyIds.length > MAX_DEPUTIES) {
+    errors.push(`每名主将最多携带 ${MAX_DEPUTIES} 名副将`);
+  }
+
+  if (requireMain && !squad.mainId) {
+    errors.push("该席位尚未配置主将");
+  }
+
+  const seenHeroes = new Set();
+  const seenSkillTypes = new Map();
+
+  const checkHero = (heroId, label) => {
+    const hero = getHeroById(heroId, heroMap);
+    if (!hero) {
+      errors.push(`${label}武将 ID 无效：${heroId}`);
+      return;
+    }
+    if (seenHeroes.has(hero.id)) {
+      errors.push(`同一编组内武将重复：${hero.name}`);
+      return;
+    }
+    seenHeroes.add(hero.id);
+
+    const skillType = hero.skill.type;
+    if (!SKILL_TYPE_ORDER.includes(skillType)) {
+      errors.push(`未知技能类型：${skillType}`);
+      return;
+    }
+    if (seenSkillTypes.has(skillType)) {
+      const prevHero = seenSkillTypes.get(skillType);
+      const typeName = SKILL_TYPE_META[skillType]?.name || skillType;
+      errors.push(
+        `技能类型冲突：${hero.name}与${prevHero.name}同为${typeName}`
+      );
+      return;
+    }
+    seenSkillTypes.set(skillType, hero);
+  };
+
+  if (squad.mainId) {
+    checkHero(squad.mainId, "主将");
+  }
+  for (let i = 0; i < deputyIds.length; i += 1) {
+    checkHero(deputyIds[i], `副将${i + 1}`);
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+export function validateFormation(formation, heroMap = HERO_MAP, options = {}) {
+  const { requireMain = false } = options;
+  const errors = [];
+
+  if (!Array.isArray(formation) || formation.length !== SQUAD_COUNT) {
+    return {
+      ok: false,
+      errors: [`编队必须包含 ${SQUAD_COUNT} 组主副将席位`]
+    };
+  }
+
+  const teamSeen = new Map();
+  for (let i = 0; i < formation.length; i += 1) {
+    const squad = formation[i];
+    const squadResult = validateSquad(squad, heroMap, { requireMain });
+    if (!squadResult.ok) {
+      for (const err of squadResult.errors) {
+        errors.push(`第 ${i + 1} 席：${err}`);
+      }
+    }
+
+    for (const heroId of getSquadMemberIds(squad)) {
+      const hero = getHeroById(heroId, heroMap);
+      if (!hero) continue;
+      if (teamSeen.has(heroId)) {
+        errors.push(
+          `同队武将不可重复上阵：${hero.name}（已存在于第 ${teamSeen.get(heroId) + 1} 席）`
+        );
+      } else {
+        teamSeen.set(heroId, i);
+      }
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+/**
+ * 判定将 heroId 放入指定席位的指定位置是否合法，返回精确原因供 UI 禁用与提示。
+ * role: "main" | "deputy"
+ * slotIndex: 当 role === "deputy" 时为 0..2（若传入等于当前 deputyIds.length 则表示追加）
+ */
+export function canAssignHeroToSlot(
+  formation,
+  squadIndex,
+  role,
+  slotIndex,
+  heroId,
+  heroMap = HERO_MAP
+) {
+  const hero = getHeroById(heroId, heroMap);
+  if (!hero) {
+    return { ok: false, reason: "武将不存在" };
+  }
+  if (
+    !Array.isArray(formation) ||
+    squadIndex < 0 ||
+    squadIndex >= formation.length
+  ) {
+    return { ok: false, reason: "席位索引无效" };
+  }
+  if (role !== "main" && role !== "deputy") {
+    return { ok: false, reason: "位置类型无效" };
+  }
+
+  const next = cloneFormation(formation);
+  const targetSquad = next[squadIndex];
+
+  if (role === "main") {
+    if (targetSquad.mainId === heroId) {
+      return { ok: false, reason: "该武将已是当前席位主将" };
+    }
+    // 允许替换当前主将：先清除旧主将再校验
+    targetSquad.mainId = null;
+  } else {
+    if (!Number.isInteger(slotIndex) || slotIndex < 0) {
+      return { ok: false, reason: "副将槽位无效" };
+    }
+    if (slotIndex >= MAX_DEPUTIES) {
+      return { ok: false, reason: `最多只能携带 ${MAX_DEPUTIES} 名副将` };
+    }
+    if (slotIndex < targetSquad.deputyIds.length) {
+      if (targetSquad.deputyIds[slotIndex] === heroId) {
+        return { ok: false, reason: "该武将已在此副将槽位" };
+      }
+      // 替换该槽位副将
+      targetSquad.deputyIds.splice(slotIndex, 1);
+    } else if (targetSquad.deputyIds.length >= MAX_DEPUTIES) {
+      return { ok: false, reason: `最多只能携带 ${MAX_DEPUTIES} 名副将` };
+    }
+  }
+
+  // 1. 检查全队是否重复
+  for (let i = 0; i < next.length; i += 1) {
+    const members = getSquadMemberIds(next[i]);
+    if (members.includes(heroId)) {
+      const where = i === squadIndex ? "当前席位" : `第 ${i + 1} 席`;
+      return { ok: false, reason: `同队不可重复：${hero.name}已在${where}` };
+    }
+  }
+
+  // 2. 检查当前席位技能类型互斥
+  const skillType = hero.skill.type;
+  const typeName = SKILL_TYPE_META[skillType]?.name || skillType;
+  for (const existingId of getSquadMemberIds(targetSquad)) {
+    const existingHero = getHeroById(existingId, heroMap);
+    if (existingHero && existingHero.skill.type === skillType) {
+      return {
+        ok: false,
+        reason: `技能冲突：与${existingHero.name}同为【${typeName}】`
+      };
+    }
+  }
+
+  return { ok: true, reason: "" };
+}
+
+export function assignHeroToSlot(
+  formation,
+  squadIndex,
+  role,
+  slotIndex,
+  heroId,
+  heroMap = HERO_MAP
+) {
+  const check = canAssignHeroToSlot(
+    formation,
+    squadIndex,
+    role,
+    slotIndex,
+    heroId,
+    heroMap
+  );
+  if (!check.ok) {
+    return {
+      ok: false,
+      reason: check.reason,
+      formation: cloneFormation(formation)
+    };
+  }
+
+  const next = cloneFormation(formation);
+  const squad = next[squadIndex];
+  if (role === "main") {
+    squad.mainId = heroId;
+  } else if (slotIndex < squad.deputyIds.length) {
+    squad.deputyIds[slotIndex] = heroId;
+  } else {
+    squad.deputyIds.push(heroId);
+  }
+
+  // 二次兜底校验
+  const finalCheck = validateFormation(next, heroMap, { requireMain: false });
+  if (!finalCheck.ok) {
+    return {
+      ok: false,
+      reason: finalCheck.errors[0] || "编队校验失败",
+      formation: cloneFormation(formation)
+    };
+  }
+
+  return { ok: true, reason: "", formation: next };
+}
+
+export function removeHeroFromSlot(formation, squadIndex, role, slotIndex = 0) {
+  const next = cloneFormation(formation);
+  if (squadIndex < 0 || squadIndex >= next.length) {
+    return { ok: false, reason: "席位索引无效", formation: next };
+  }
+  const squad = next[squadIndex];
+  if (role === "main") {
+    squad.mainId = null;
+    return { ok: true, reason: "", formation: next };
+  }
+  if (role === "deputy") {
+    if (slotIndex < 0 || slotIndex >= squad.deputyIds.length) {
+      return { ok: false, reason: "副将槽位为空", formation: next };
+    }
+    squad.deputyIds.splice(slotIndex, 1);
+    return { ok: true, reason: "", formation: next };
+  }
+  return { ok: false, reason: "位置类型无效", formation: next };
+}
