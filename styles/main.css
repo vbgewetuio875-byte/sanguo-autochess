@@ -89,8 +89,8 @@ input {
 .header-link {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 14px;
   border-radius: 8px;
   border: 1px solid var(--border);
   color: #cbd5e1;
@@ -155,8 +155,8 @@ input {
 }
 
 .filter-chip {
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: 44px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-soft);
@@ -422,8 +422,8 @@ input {
 
 .slot-btn {
   width: 100%;
-  min-height: 82px;
-  padding: 8px 10px;
+  min-height: 86px;
+  padding: 8px 48px 8px 10px;
   border-radius: 10px;
   border: 1px dashed var(--border);
   background: rgba(23, 35, 59, 0.72);
@@ -493,13 +493,15 @@ input {
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: #cbd5e1;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
@@ -550,6 +552,29 @@ input {
   flex-wrap: wrap;
   padding-top: 6px;
   border-top: 1px solid var(--border);
+}
+
+.footer-status-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.save-status-line {
+  font-size: 12px;
+}
+
+.save-saved {
+  color: #6ee7b7;
+}
+
+.save-warn,
+.save-failed {
+  color: #fdba74;
+}
+
+.save-unsaved {
+  color: var(--muted);
 }
 
 .validation-summary {

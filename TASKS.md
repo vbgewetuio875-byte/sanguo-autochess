@@ -17,6 +17,7 @@
 - [x] 实现核心逻辑层 `src/core/`（`heroes.js`、`rules.js`、`rng.js`、`skills.js`、`battle.js`）（Antigravity）
 - [x] 实现本地存档模块 `src/storage/save.js`（Antigravity）
 - [x] 实现 2D 编队与自动战斗 UI（`index.html`、`styles/main.css`、`src/main.js`、`src/ui/*`）（Antigravity）
-- [x] 编写并运行浏览器自动化测试套件 `tests/test-runner.html`（12/12 全部通过）（Antigravity）
-- [x] 完成桌面与移动横屏浏览器端到端实测（编队、互斥、战斗、暂停、倍速、重播、刷新恢复）（Antigravity）
-- [ ] 提交 Codex 审核并根据审核意见完成整改验收（Codex + Antigravity）
+- [x] 编写并运行浏览器自动化测试套件 `tests/test-runner.html`（17/17 全部通过，含 T01–T05）（Antigravity）
+- [x] 完成桌面与移动横屏浏览器端到端实测（含 44px 触控热区实测、顺序副将与存档状态验证）（Antigravity）
+- [x] 执行 Codex MVP-1.1 整改（P1-01..03、P2-01..04、T01..T05）并送交复审（Antigravity）
+- [ ] Codex 复审放行阶段一（Codex）

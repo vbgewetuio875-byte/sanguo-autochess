@@ -4,6 +4,31 @@
 
 ---
 
+## [2026-12-12] MVP-1.1 整改与 17/17 回归测试完成，送交 Codex 复审 — 执行者：Antigravity
+
+### 整改内容（全部关闭 Codex 审核指出的 3 项 P1 + 4 项 P2 + 5 组测试）
+- **P1-01（异常存档与原型链防护）**：`HERO_MAP` 改用 `Object.create(null)` 且 `getHeroById` 强制校验自身属性与结构；`validateSquad` 严格校验席位对象、`mainId` 类型与 `deputyIds` 数组；`loadFormation` 校验与克隆全流程加异常捕获与安全回退。
+- **P1-02（顺序副将槽位一致）**：`canAssignHeroToSlot` 与 `formation.js` 同步禁用跨空位副将槽并提示“请按顺序配置副将”；`assignHeroToSlot` 返回 `actualSlotIndex` 与提示完全一致；`removeHeroFromSlot` 返回 `shifted` 并在卸下前位副将时明确提示“后续副将已自动前移”。
+- **P1-03（独立存档状态）**：`save.js` 定义 `SAVE_STATUS`（`saved` / `unavailable` / `failed` / `unsaved`）；`main.js` 与 `formation.js` 将编队合法性与存档状态彻底解耦，底部独立展示保存状态且绝不误报保存成功；开战前检查保存结果但存储不可用时仍允许开战。
+- **P2-01..04**：种子严格校验并规范为 `1–2147483647` 整数；`playback.js` 仅挂载一次控制栏 DOM 不丢焦点；`battlefield.js` 统一管理并清理飘字/动画计时器；`battle.js` 校验 `maxRounds` 参数且平局文案读取 `ev.round`。
+- **触控热区补强**：`styles/main.css` 将 `.slot-remove-btn`、`.filter-chip`、`.header-link` 及所有主控按钮统一补强至 ≥ `44px × 44px`。
+- **新增 5 组独立回归测试（T01–T05）**：原型链属性 ID 与非数组 `deputyIds` 回退（T01）、副将禁止跨空位与自动前移（T02）、存储不可用/读写抛错（T03）、重复眩晕不叠加与跨回合恢复出手（T04）、固定种子 `#20261212` 黄金基准回归与 `maxRounds` 校验（T05）。
+
+### 验证结果
+- **自动化测试（`tests/test-runner.html`）**：**17 / 17 全部通过（失败 0）**。
+- **固定种子 `#20261212` 回归基准**：`Winner: player | Rounds: 8 | Events: 111 | 关羽 60/1000, 赵云 372/1200, 张飞 0/1000, 曹操 0/1000`（与基准 100% 一致）。
+- **触控热区实测（`getBoundingClientRect`）**：`#start-battle-btn` 146×44px、`.btn-secondary` ≥62×44px、`.filter-chip` ≥50×44px、`.slot-remove-btn` 44×44px、`.btn-speed` 48×44px，全部满足 ≥44px 要求。
+- **浏览器实测**：桌面端（1280×800）与移动横屏（844×390）顺序副将、自动前移、保存状态提示、暂停/继续/4×/重播、横屏无横向溢出均通过；0 控制台报错、23/23 全部本地请求、0 外部网络请求。
+
+### 遗留问题
+- 原验证文件 `src/smoke-test.js` 按 Codex 批准暂保留（入口未引用）。
+- 6 项玩法决策建议待用户确认后再启动阶段二。
+
+### 下一步建议
+- 提交给 Codex 执行 MVP-1.1 复审并确认放行阶段一。
+
+---
+
 ## [2026-12-12] MVP 阶段一落地开发与全量实测完成，提交 Codex 审核 — 执行者：Antigravity
 
 ### 修改内容（严格按 Codex 规划指令书执行）

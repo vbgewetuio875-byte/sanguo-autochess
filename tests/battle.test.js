@@ -363,3 +363,123 @@ test("战斗与技能", "相同阵容与固定种子产生 100% 一致的战斗�
   assertEqual(runA.rounds, runB.rounds, "相同种子回合数必须一致");
   assertDeepEqual(runA.events, runB.events, "相同阵容与种子事件流必须逐字一致");
 });
+
+test("战斗与技能", "[T04] 重复施加眩晕不叠加，跨回合仅跳过一次行动并正常恢复出手", () => {
+  // R1 顺序：enemyGlass(速120,血40) 攻 ctrlSecond 被反死 -> enemyTank(速115,攻100) 攻 ctrlSacrifice(血150剩50)
+  // -> ctrlSacrifice(速100) 对 enemyTank 挂眩晕#1(alreadyActive=false) 并普攻被反死
+  // -> ctrlSecond(速95) 转火 enemyTank 挂眩晕#2(alreadyActive=true)
+  // R2：enemyTank 跳过 1 次行动，ctrlSecond R2 未触发控场
+  // R3：enemyTank 必须正常恢复出手（绝不叠加跳过第 2 次）
+  const map = makeCustomHeroMap({
+    ctrlSacrifice: {
+      name: "献祭控",
+      stats: { hp: 150, atk: 50, speed: 100 },
+      skill: { id: "cs", name: "首控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 1, status: "stun" }
+    },
+    ctrlSecond: {
+      name: "续控将",
+      stats: { hp: 2000, atk: 50, speed: 95 },
+      skill: { id: "c2", name: "二控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 0.5, status: "stun" }
+    },
+    deputyCounter: {
+      name: "反击副将",
+      stats: { hp: 1000, atk: 100, speed: 100 },
+      skill: { id: "dc", name: "秒反", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 }
+    },
+    enemyTank: {
+      name: "反击靶",
+      stats: { hp: 2000, atk: 100, speed: 115 },
+      skill: { id: "et", name: "刚烈测试", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 }
+    },
+    enemyGlass: {
+      name: "送死靶",
+      stats: { hp: 40, atk: 10, speed: 120 },
+      skill: { id: "eg", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
+    }
+  });
+
+  let chosenSeed = 1;
+  let battleRes = null;
+  for (let s = 1; s <= 100; s += 1) {
+    const candidate = runBattle({
+      playerFormation: [
+        { mainId: "ctrlSacrifice", deputyIds: [] },
+        { mainId: "ctrlSecond", deputyIds: ["deputyCounter"] }
+      ],
+      enemyFormation: [
+        { mainId: "enemyTank", deputyIds: [] },
+        { mainId: "enemyGlass", deputyIds: [] }
+      ],
+      seed: s,
+      heroMap: map,
+      maxRounds: 3
+    });
+    const r1Stuns = candidate.events.filter(
+      (e) => e.round === 1 && e.type === "status_apply" && e.targetId === "enemy-0"
+    );
+    const r2Stuns = candidate.events.filter(
+      (e) => e.round === 2 && e.type === "status_apply" && e.targetId === "enemy-0"
+    );
+    if (r1Stuns.length === 2 && r2Stuns.length === 0) {
+      chosenSeed = s;
+      battleRes = candidate;
+      break;
+    }
+  }
+
+  assert(Boolean(battleRes), `应构造出第 1 回合重复眩晕且第 2 回合不再受控的场景（seed=${chosenSeed}）`);
+  const r1Stuns = battleRes.events.filter(
+    (e) => e.round === 1 && e.type === "status_apply" && e.targetId === "enemy-0"
+  );
+  assertEqual(r1Stuns.length, 2, "第 1 回合应对同一目标连续施加 2 次眩晕");
+  assertEqual(r1Stuns[0].alreadyActive, false, "第 1 次施加眩晕时目标未眩晕");
+  assertEqual(r1Stuns[1].alreadyActive, true, "第 2 次施加眩晕时应识别为已眩晕（不叠加）");
+
+  const r2Skips = battleRes.events.filter(
+    (e) => e.round === 2 && e.type === "stun_skip" && e.unitId === "enemy-0"
+  );
+  const r3Skips = battleRes.events.filter(
+    (e) => e.round === 3 && e.type === "stun_skip" && e.unitId === "enemy-0"
+  );
+  const r3Attacks = battleRes.events.filter(
+    (e) => e.round === 3 && e.type === "attack_action" && e.actorId === "enemy-0"
+  );
+  assertEqual(r2Skips.length, 1, "第 2 回合目标应跳过 1 次行动");
+  assertEqual(r3Skips.length, 0, "重复眩晕绝不叠加，第 3 回合不得再次跳过");
+  assertEqual(r3Attacks.length, 1, "第 3 回合目标必须正常恢复出手攻击");
+});
+
+test("战斗与技能", "[T05] 固定种子 #20261212 默认阵容战报黄金回归基准与回合参数校验", () => {
+  const baseline = runBattle({
+    playerFormation: DEFAULT_PLAYER_FORMATION,
+    enemyFormation: PRESET_ENEMY_FORMATION,
+    seed: 20261212,
+    heroMap: HERO_MAP
+  });
+
+  assertEqual(baseline.seed, 20261212, "种子基准");
+  assertEqual(baseline.winner, "player", "胜负基准应为 player");
+  assertEqual(baseline.rounds, 8, "回合数基准应为 8");
+  assertEqual(baseline.events.length, 111, "事件总数基准应为 111");
+
+  const hpById = Object.fromEntries(baseline.finalUnits.map((u) => [u.id, `${u.hp}/${u.maxHp}`]));
+  assertEqual(hpById["player-0"], "60/1000", "关羽最终生命基准");
+  assertEqual(hpById["player-1"], "372/1200", "赵云最终生命基准");
+  assertEqual(hpById["enemy-0"], "0/1000", "张飞最终生命基准");
+  assertEqual(hpById["enemy-1"], "0/1000", "曹操最终生命基准");
+
+  // 验证非法 maxRounds 参数被严格拒绝
+  let threw = false;
+  try {
+    runBattle({
+      playerFormation: DEFAULT_PLAYER_FORMATION,
+      enemyFormation: PRESET_ENEMY_FORMATION,
+      seed: 20261212,
+      heroMap: HERO_MAP,
+      maxRounds: 0
+    });
+  } catch {
+    threw = true;
+  }
+  assert(threw, "maxRounds <= 0 应抛出参数异常");
+});

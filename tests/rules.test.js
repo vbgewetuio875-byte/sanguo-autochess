@@ -103,3 +103,39 @@ test("编队规则", "四种不同技能合法共存，卸下后正确解除互�
   const afterRemove = assignHeroToSlot(formation, 0, "deputy", 2, "guojia", HERO_MAP);
   assert(afterRemove.ok, "卸下控场副将后应解除控场互斥，允许放入郭嘉");
 });
+
+test("编队规则", "[T02] 副将严禁跨空位放入，卸下前位副将时自动前移且实际槽位一致", () => {
+  let formation = [
+    { mainId: "guanyu", deputyIds: [] },
+    { mainId: "zhaoyun", deputyIds: [] }
+  ];
+
+  // 空副将时尝试跨空位放入副将 2 / 副将 3 必须被拒
+  const skipTo3 = canAssignHeroToSlot(formation, 0, "deputy", 2, "zhugeliang", HERO_MAP);
+  assert(!skipTo3.ok, "副将全空时直接放入副将 3 应被拒绝");
+  assertEqual(skipTo3.reason, "请按顺序配置副将", "应明确提示按顺序配置副将");
+
+  const skipAssign = assignHeroToSlot(formation, 0, "deputy", 1, "zhugeliang", HERO_MAP);
+  assert(!skipAssign.ok, "副将全空时 assign 到副将 2 应被拒绝");
+
+  // 依次放入副将 1（索引 0）与副将 2（索引 1）
+  let res = assignHeroToSlot(formation, 0, "deputy", 0, "zhugeliang", HERO_MAP);
+  assert(res.ok && res.actualSlotIndex === 0, "第 1 名副将应落在索引 0");
+  formation = res.formation;
+
+  res = assignHeroToSlot(formation, 0, "deputy", 1, "xiahoudun", HERO_MAP);
+  assert(res.ok && res.actualSlotIndex === 1, "第 2 名副将应落在索引 1");
+  formation = res.formation;
+
+  // 卸下索引 0（诸葛亮），夏侯惇应前移至索引 0，并标记 shifted = true
+  const rm = removeHeroFromSlot(formation, 0, "deputy", 0);
+  assert(rm.ok, "卸下副将 1 应成功");
+  assertEqual(rm.shifted, true, "卸下前位副将应标记 shifted=true");
+  formation = rm.formation;
+  assertDeepEqual(formation[0].deputyIds, ["xiahoudun"], "剩余副将应自动前移至索引 0");
+
+  // 此时索引 2 仍为跨空位应被拒，索引 1 为下一个合法空位应成功且 actualSlotIndex === 1
+  assert(!canAssignHeroToSlot(formation, 0, "deputy", 2, "zhouyu", HERO_MAP).ok, "前移后索引 2 仍为跨空位应被拒");
+  const reassign = assignHeroToSlot(formation, 0, "deputy", 1, "zhouyu", HERO_MAP);
+  assert(reassign.ok && reassign.actualSlotIndex === 1, "放入第一个可用空位索引 1 应成功且位置一致");
+});

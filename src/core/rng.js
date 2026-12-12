@@ -1,8 +1,37 @@
 // 确定性伪随机数生成器（Mulberry32），严禁使用 Math.random() 或真实时间
 
+export const MIN_SEED = 1;
+export const MAX_SEED = 2147483647;
+export const DEFAULT_SEED = 20261212;
+
+export function isValidSeedInt(value) {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= MIN_SEED &&
+    value <= MAX_SEED
+  );
+}
+
+export function sanitizeSeed(value, fallback = DEFAULT_SEED) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const floored = Math.floor(value);
+    if (floored < MIN_SEED) return MIN_SEED;
+    if (floored > MAX_SEED) return MAX_SEED;
+    return floored;
+  }
+  if (typeof value === "string" && /^\s*\d+\s*$/.test(value)) {
+    return sanitizeSeed(Number(value), fallback);
+  }
+  return fallback;
+}
+
 export function normalizeSeed(seed) {
+  if (isValidSeedInt(seed)) {
+    return seed;
+  }
   if (typeof seed === "number" && Number.isFinite(seed)) {
-    return (Math.floor(seed) >>> 0) || 1;
+    return sanitizeSeed(seed);
   }
   if (typeof seed === "string" && seed.length > 0) {
     let hash = 2166136261;
@@ -10,14 +39,15 @@ export function normalizeSeed(seed) {
       hash ^= seed.charCodeAt(i);
       hash = Math.imul(hash, 16777619);
     }
-    return (hash >>> 0) || 1;
+    const positive = (hash & MAX_SEED) || DEFAULT_SEED;
+    return positive;
   }
-  return 20261212;
+  return DEFAULT_SEED;
 }
 
-export function createRng(seed = 20261212) {
+export function createRng(seed = DEFAULT_SEED) {
   const normalized = normalizeSeed(seed);
-  let state = normalized;
+  let state = normalized >>> 0;
 
   function next() {
     state = (state + 0x6d2b79f5) | 0;

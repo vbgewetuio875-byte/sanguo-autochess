@@ -12,8 +12,40 @@ function escapeHtml(text) {
 
 export function createBattlefieldView(stageEl) {
   let unitStates = new Map();
+  const activeTimers = new Set();
+
+  function clearEffects() {
+    for (const id of activeTimers) {
+      window.clearTimeout(id);
+    }
+    activeTimers.clear();
+    stageEl.querySelectorAll(".float-pop").forEach((n) => n.remove());
+    stageEl
+      .querySelectorAll(".anim-lunge-right, .anim-lunge-left, .anim-hit, .is-triggered")
+      .forEach((n) => {
+        n.classList.remove("anim-lunge-right", "anim-lunge-left", "anim-hit", "is-triggered");
+      });
+  }
+
+  function scheduleEffect(fn, delayMs) {
+    const id = window.setTimeout(() => {
+      activeTimers.delete(id);
+      fn();
+    }, delayMs);
+    activeTimers.add(id);
+    return id;
+  }
+
+  function setPaused(paused) {
+    stageEl.classList.toggle("is-paused", Boolean(paused));
+    if (paused) {
+      clearEffects();
+    }
+  }
 
   function initUnits(units) {
+    clearEffects();
+    stageEl.classList.remove("is-paused");
     unitStates = new Map();
     for (const u of units) {
       unitStates.set(u.id, {
@@ -27,7 +59,8 @@ export function createBattlefieldView(stageEl) {
   }
 
   function renderUnitCard(unit) {
-    const hpPercent = unit.maxHp > 0 ? Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100)) : 0;
+    const hpPercent =
+      unit.maxHp > 0 ? Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100)) : 0;
     const skillBadges = SKILL_TYPE_ORDER.map((type) => {
       const s = unit.skills[type];
       const meta = SKILL_TYPE_META[type];
@@ -136,7 +169,7 @@ export function createBattlefieldView(stageEl) {
     el.classList.remove(className);
     void el.offsetWidth;
     el.classList.add(className);
-    window.setTimeout(() => el.classList.remove(className), durationMs);
+    scheduleEffect(() => el.classList.remove(className), durationMs);
   }
 
   function spawnFloat(unitId, text, variant) {
@@ -146,7 +179,7 @@ export function createBattlefieldView(stageEl) {
     node.className = `float-pop float-${variant}`;
     node.textContent = text;
     layer.appendChild(node);
-    window.setTimeout(() => node.remove(), 900);
+    scheduleEffect(() => node.remove(), 900);
   }
 
   function setCaption(roundText, actionText) {
@@ -235,7 +268,11 @@ export function createBattlefieldView(stageEl) {
           updateUnitDom(ev.targetId);
           pulseClass(getUnitEl(ev.targetId), "anim-hit", animScale);
           const tag = ev.source === "attack" ? "技能" : ev.source === "counter" ? "反击" : "";
-          spawnFloat(ev.targetId, `${tag}-${ev.amount}`, ev.source === "attack" ? "attack-dmg" : "damage");
+          spawnFloat(
+            ev.targetId,
+            `${tag}-${ev.amount}`,
+            ev.source === "attack" ? "attack-dmg" : "damage"
+          );
         }
         break;
       }
@@ -270,7 +307,7 @@ export function createBattlefieldView(stageEl) {
             ? "我方胜利！"
             : ev.winner === "enemy"
               ? "敌方胜利"
-              : "50 回合平局";
+              : `${ev.round} 回合平局`;
         setCaption("战斗结束", label);
         break;
       }
@@ -280,5 +317,5 @@ export function createBattlefieldView(stageEl) {
     }
   }
 
-  return { initUnits, applyEvent };
+  return { initUnits, applyEvent, clearEffects, setPaused };
 }

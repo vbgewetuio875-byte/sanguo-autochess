@@ -266,12 +266,24 @@ export const HEROES = Object.freeze([
 ]);
 
 export const HERO_MAP = Object.freeze(
-  Object.fromEntries(HEROES.map((hero) => [hero.id, hero]))
+  Object.assign(
+    Object.create(null),
+    Object.fromEntries(HEROES.map((hero) => [hero.id, hero]))
+  )
 );
 
 export function getHeroById(heroId, heroMap = HERO_MAP) {
-  if (!heroId || typeof heroId !== "string") return null;
-  return heroMap[heroId] || null;
+  if (!heroId || typeof heroId !== "string" || !heroMap || typeof heroMap !== "object") {
+    return null;
+  }
+  if (!Object.prototype.hasOwnProperty.call(heroMap, heroId)) {
+    return null;
+  }
+  const hero = heroMap[heroId];
+  if (!hero || typeof hero !== "object" || !hero.skill || typeof hero.skill !== "object") {
+    return null;
+  }
+  return hero;
 }
 
 // MVP 默认我方推荐编队（2v2，可直接一键开战）

@@ -40,6 +40,8 @@ export function createFormationView(container, callbacks) {
     selectedHeroId: HEROES[0].id,
     activeFilter: "all",
     seed: 20261212,
+    saveStatus: "unsaved",
+    saveDetail: "",
     notice: "",
     noticeType: "info"
   };
@@ -122,11 +124,17 @@ export function createFormationView(container, callbacks) {
 
     const isMain = role === "main";
     const slotLabel = isMain ? "主将" : `副将 ${slotIndex + 1}`;
+    const isSequentialBlocked =
+      !isMain &&
+      Array.isArray(state.formation[squadIndex]?.deputyIds) &&
+      slotIndex > state.formation[squadIndex].deputyIds.length;
     const stateClass = selectedHero
       ? check.ok
         ? "is-eligible"
         : "is-blocked"
-      : "";
+      : isSequentialBlocked
+        ? "is-blocked"
+        : "";
 
     const content = occupiedHero
       ? `
@@ -137,7 +145,7 @@ export function createFormationView(container, callbacks) {
         </span>
         <span class="slot-skill-name">${escapeHtml(occupiedHero.skill.name)}</span>
       `
-      : `<span class="slot-empty-text">空位（点此放入）</span>`;
+      : `<span class="slot-empty-text">${isSequentialBlocked ? "请按顺序配置副将" : "空位（点此放入）"}</span>`;
 
     const reasonHtml =
       selectedHero && !check.ok
@@ -159,7 +167,7 @@ export function createFormationView(container, callbacks) {
           data-squad="${squadIndex}"
           data-role="${role}"
           data-slot="${slotIndex}"
-          ${selectedHero && !check.ok ? "disabled" : ""}
+          ${(selectedHero && !check.ok) || isSequentialBlocked ? "disabled" : ""}
         >
           <span class="slot-role-label">${slotLabel}</span>
           ${content}
@@ -225,6 +233,13 @@ export function createFormationView(container, callbacks) {
       .map((squad, idx) => renderSquadCard(squad, idx))
       .join("");
 
+    const saveStatusMeta = {
+      saved: { cls: "save-saved", text: "💾 已自动保存" },
+      unavailable: { cls: "save-warn", text: "⚠️ 当前仅在本次会话生效" },
+      failed: { cls: "save-failed", text: "⚠️ 保存失败，刷新后可能丢失" },
+      unsaved: { cls: "save-unsaved", text: "○ 当前编队尚未保存" }
+    }[state.saveStatus] || { cls: "save-unsaved", text: "○ 当前编队尚未保存" };
+
     return `
       <section class="panel panel-formation" aria-label="我方编队">
         <div class="panel-header">
@@ -232,7 +247,7 @@ export function createFormationView(container, callbacks) {
           <div class="formation-toolbar">
             <label class="seed-field">
               <span>随机种子</span>
-              <input id="seed-input" type="number" value="${state.seed}" min="1" max="2147483647" />
+              <input id="seed-input" type="number" value="${state.seed}" min="1" max="2147483647" step="1" />
             </label>
             <button type="button" class="btn-secondary" data-action="reset-default">恢复默认</button>
             <button type="button" class="btn-secondary" data-action="clear-formation">清空</button>
@@ -248,12 +263,17 @@ export function createFormationView(container, callbacks) {
         <div class="squad-list">${squadsHtml}</div>
 
         <div class="formation-footer">
-          <div class="validation-summary ${check.ok ? "is-valid" : "is-invalid"}">
-            ${
-              check.ok
-                ? "✅ 编队合法，可随时进入 2D 自动战斗（已自动本地存档）"
-                : `⚠️ ${escapeHtml(check.errors[0])}`
-            }
+          <div class="footer-status-stack">
+            <div class="validation-summary ${check.ok ? "is-valid" : "is-invalid"}">
+              ${
+                check.ok
+                  ? "✅ 编队合法，可进入 2D 自动战斗"
+                  : `⚠️ ${escapeHtml(check.errors[0])}`
+              }
+            </div>
+            <div id="save-status-indicator" class="save-status-line ${saveStatusMeta.cls}" title="${escapeHtml(state.saveDetail || saveStatusMeta.text)}">
+              ${saveStatusMeta.text}
+            </div>
           </div>
           <button
             type="button"
@@ -386,10 +406,7 @@ export function createFormationView(container, callbacks) {
 
   container.addEventListener("change", (event) => {
     if (event.target && event.target.id === "seed-input") {
-      const val = Number(event.target.value);
-      if (Number.isFinite(val) && val >= 1) {
-        callbacks.onSeedChange(Math.floor(val));
-      }
+      callbacks.onSeedChange(event.target.value);
     }
   });
 

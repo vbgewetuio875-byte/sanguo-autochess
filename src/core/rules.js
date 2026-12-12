@@ -31,10 +31,14 @@ export function cloneFormation(formation) {
 
 export function getSquadMemberIds(squad) {
   const ids = [];
-  if (squad?.mainId) ids.push(squad.mainId);
-  if (Array.isArray(squad?.deputyIds)) {
+  if (squad && typeof squad.mainId === "string" && squad.mainId.length > 0) {
+    ids.push(squad.mainId);
+  }
+  if (squad && Array.isArray(squad.deputyIds)) {
     for (const id of squad.deputyIds) {
-      if (id) ids.push(id);
+      if (typeof id === "string" && id.length > 0) {
+        ids.push(id);
+      }
     }
   }
   return ids;
@@ -74,10 +78,10 @@ export function getSquadSkillSlots(squad, heroMap = HERO_MAP) {
     [SKILL_TYPES.COUNTER]: null,
     [SKILL_TYPES.PASSIVE]: null
   };
-  if (!squad) return slots;
+  if (!squad || typeof squad !== "object") return slots;
 
   const entries = [];
-  if (squad.mainId) {
+  if (typeof squad.mainId === "string") {
     const mainHero = getHeroById(squad.mainId, heroMap);
     if (mainHero) entries.push({ hero: mainHero, isMain: true });
   }
@@ -105,16 +109,25 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
   const { requireMain = false } = options;
   const errors = [];
 
-  if (!squad || typeof squad !== "object") {
+  if (!squad || typeof squad !== "object" || Array.isArray(squad)) {
     return { ok: false, errors: ["编组数据格式无效"] };
   }
 
-  const deputyIds = Array.isArray(squad.deputyIds) ? squad.deputyIds : [];
+  if (squad.mainId !== null && squad.mainId !== undefined && typeof squad.mainId !== "string") {
+    errors.push("主将 ID 类型无效");
+  }
+
+  if (!Array.isArray(squad.deputyIds)) {
+    errors.push("副将列表必须为数组");
+    return { ok: false, errors };
+  }
+
+  const deputyIds = squad.deputyIds;
   if (deputyIds.length > MAX_DEPUTIES) {
     errors.push(`每名主将最多携带 ${MAX_DEPUTIES} 名副将`);
   }
 
-  if (requireMain && !squad.mainId) {
+  if (requireMain && (!squad.mainId || typeof squad.mainId !== "string")) {
     errors.push("该席位尚未配置主将");
   }
 
@@ -122,6 +135,10 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
   const seenSkillTypes = new Map();
 
   const checkHero = (heroId, label) => {
+    if (typeof heroId !== "string" || heroId.length === 0) {
+      errors.push(`${label}武将 ID 类型无效`);
+      return;
+    }
     const hero = getHeroById(heroId, heroMap);
     if (!hero) {
       errors.push(`${label}武将 ID 无效：${heroId}`);
@@ -149,7 +166,7 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
     seenSkillTypes.set(skillType, hero);
   };
 
-  if (squad.mainId) {
+  if (typeof squad.mainId === "string" && squad.mainId.length > 0) {
     checkHero(squad.mainId, "主将");
   }
   for (let i = 0; i < deputyIds.length; i += 1) {
@@ -178,6 +195,7 @@ export function validateFormation(formation, heroMap = HERO_MAP, options = {}) {
       for (const err of squadResult.errors) {
         errors.push(`第 ${i + 1} 席：${err}`);
       }
+      continue;
     }
 
     for (const heroId of getSquadMemberIds(squad)) {
@@ -198,8 +216,8 @@ export function validateFormation(formation, heroMap = HERO_MAP, options = {}) {
 
 /**
  * 判定将 heroId 放入指定席位的指定位置是否合法，返回精确原因供 UI 禁用与提示。
- * role: "main" | "deputy"
- * slotIndex: 当 role === "deputy" 时为 0..2（若传入等于当前 deputyIds.length 则表示追加）
+ * P1-02 约束：副将采用紧凑数组，仅允许操作已有副将槽位（0..length-1）及第一个可用空位（length）；
+ * 严禁跨空位操作，避免用户点击位置与实际落位不一致。
  */
 export function canAssignHeroToSlot(
   formation,
@@ -215,6 +233,7 @@ export function canAssignHeroToSlot(
   }
   if (
     !Array.isArray(formation) ||
+    !Number.isInteger(squadIndex) ||
     squadIndex < 0 ||
     squadIndex >= formation.length
   ) {
@@ -231,7 +250,6 @@ export function canAssignHeroToSlot(
     if (targetSquad.mainId === heroId) {
       return { ok: false, reason: "该武将已是当前席位主将" };
     }
-    // 允许替换当前主将：先清除旧主将再校验
     targetSquad.mainId = null;
   } else {
     if (!Number.isInteger(slotIndex) || slotIndex < 0) {
@@ -240,11 +258,13 @@ export function canAssignHeroToSlot(
     if (slotIndex >= MAX_DEPUTIES) {
       return { ok: false, reason: `最多只能携带 ${MAX_DEPUTIES} 名副将` };
     }
+    if (slotIndex > targetSquad.deputyIds.length) {
+      return { ok: false, reason: "请按顺序配置副将" };
+    }
     if (slotIndex < targetSquad.deputyIds.length) {
       if (targetSquad.deputyIds[slotIndex] === heroId) {
         return { ok: false, reason: "该武将已在此副将槽位" };
       }
-      // 替换该槽位副将
       targetSquad.deputyIds.splice(slotIndex, 1);
     } else if (targetSquad.deputyIds.length >= MAX_DEPUTIES) {
       return { ok: false, reason: `最多只能携带 ${MAX_DEPUTIES} 名副将` };
@@ -296,49 +316,56 @@ export function assignHeroToSlot(
     return {
       ok: false,
       reason: check.reason,
+      actualSlotIndex: -1,
       formation: cloneFormation(formation)
     };
   }
 
   const next = cloneFormation(formation);
   const squad = next[squadIndex];
+  let actualSlotIndex = 0;
+
   if (role === "main") {
     squad.mainId = heroId;
+    actualSlotIndex = 0;
   } else if (slotIndex < squad.deputyIds.length) {
     squad.deputyIds[slotIndex] = heroId;
+    actualSlotIndex = slotIndex;
   } else {
     squad.deputyIds.push(heroId);
+    actualSlotIndex = squad.deputyIds.length - 1;
   }
 
-  // 二次兜底校验
   const finalCheck = validateFormation(next, heroMap, { requireMain: false });
   if (!finalCheck.ok) {
     return {
       ok: false,
       reason: finalCheck.errors[0] || "编队校验失败",
+      actualSlotIndex: -1,
       formation: cloneFormation(formation)
     };
   }
 
-  return { ok: true, reason: "", formation: next };
+  return { ok: true, reason: "", actualSlotIndex, formation: next };
 }
 
 export function removeHeroFromSlot(formation, squadIndex, role, slotIndex = 0) {
   const next = cloneFormation(formation);
-  if (squadIndex < 0 || squadIndex >= next.length) {
-    return { ok: false, reason: "席位索引无效", formation: next };
+  if (!Number.isInteger(squadIndex) || squadIndex < 0 || squadIndex >= next.length) {
+    return { ok: false, reason: "席位索引无效", shifted: false, formation: next };
   }
   const squad = next[squadIndex];
   if (role === "main") {
     squad.mainId = null;
-    return { ok: true, reason: "", formation: next };
+    return { ok: true, reason: "", shifted: false, formation: next };
   }
   if (role === "deputy") {
-    if (slotIndex < 0 || slotIndex >= squad.deputyIds.length) {
-      return { ok: false, reason: "副将槽位为空", formation: next };
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= squad.deputyIds.length) {
+      return { ok: false, reason: "副将槽位为空", shifted: false, formation: next };
     }
+    const shifted = slotIndex < squad.deputyIds.length - 1;
     squad.deputyIds.splice(slotIndex, 1);
-    return { ok: true, reason: "", formation: next };
+    return { ok: true, reason: "", shifted, formation: next };
   }
-  return { ok: false, reason: "位置类型无效", formation: next };
+  return { ok: false, reason: "位置类型无效", shifted: false, formation: next };
 }

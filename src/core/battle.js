@@ -123,6 +123,9 @@ export function runBattle({
   heroMap = HERO_MAP,
   maxRounds = MAX_ROUNDS
 }) {
+  if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > 1000) {
+    throw new Error(`最大回合数参数非法：${maxRounds}（须为 1–1000 的整数）`);
+  }
   const playerCheck = validateFormation(playerFormation, heroMap, {
     requireMain: true
   });

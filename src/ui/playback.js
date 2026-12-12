@@ -1,4 +1,4 @@
-// 事件流播放器与战斗日志（倍速、暂停、继续、重播严禁改变战斗核心结果）
+// 事件流播放器与战斗日志（P2-02：复用控制栏 DOM 节点不丢失焦点；倍速/暂停绝不影响战斗结果）
 
 function formatEventLog(ev) {
   switch (ev.type) {
@@ -67,7 +67,7 @@ function formatEventLog(ev) {
           ? "我方胜利"
           : ev.winner === "enemy"
             ? "敌方胜利"
-            : "达到回合上限，双方平局";
+            : `达到 ${ev.round} 回合上限，双方平局`;
       return {
         cls: "log-result",
         text: `【战报结算】共 ${ev.round} 回合 — ${resultText}`
@@ -84,6 +84,36 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
   let speed = 1;
   let status = "idle"; // idle | playing | paused | finished
   let timerId = null;
+
+  // 仅初始化挂载一次控制栏 DOM，避免每个事件销毁重建丢失焦点或点击
+  controlsEl.innerHTML = `
+    <div class="battle-controls-bar">
+      <div class="battle-status-group">
+        <span class="battle-status-badge badge-neutral" id="battle-status-badge">待开始</span>
+        <span class="battle-meta-text" id="battle-meta-text">种子 #- · 事件 0/0</span>
+      </div>
+
+      <div class="battle-buttons-group">
+        <button type="button" class="btn-primary" id="btn-play" data-pb="play" hidden>开始</button>
+        <button type="button" class="btn-secondary" id="btn-pause" data-pb="pause" hidden>暂停</button>
+        <button type="button" class="btn-primary" id="btn-resume" data-pb="resume" hidden>继续</button>
+        <div class="speed-group" role="group" aria-label="倍速切换">
+          <button type="button" class="btn-speed is-active" data-pb="speed" data-speed="1">1×</button>
+          <button type="button" class="btn-speed" data-pb="speed" data-speed="2">2×</button>
+          <button type="button" class="btn-speed" data-pb="speed" data-speed="4">4×</button>
+        </div>
+        <button type="button" class="btn-secondary" id="btn-replay" data-pb="replay">重播</button>
+        <button type="button" class="btn-secondary" id="btn-back-formation" data-pb="back">返回编队</button>
+      </div>
+    </div>
+  `;
+
+  const badgeEl = controlsEl.querySelector("#battle-status-badge");
+  const metaEl = controlsEl.querySelector("#battle-meta-text");
+  const btnPlay = controlsEl.querySelector("#btn-play");
+  const btnPause = controlsEl.querySelector("#btn-pause");
+  const btnResume = controlsEl.querySelector("#btn-resume");
+  const speedBtns = [...controlsEl.querySelectorAll("[data-pb='speed']")];
 
   function clearTimer() {
     if (timerId !== null) {
@@ -114,7 +144,7 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  function renderControls() {
+  function syncControls() {
     const winnerLabel =
       status === "finished" && battleResult
         ? battleResult.winner === "player"
@@ -133,45 +163,24 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
         ? `badge-${battleResult.winner}`
         : "badge-neutral";
 
-    controlsEl.innerHTML = `
-      <div class="battle-controls-bar">
-        <div class="battle-status-group">
-          <span class="battle-status-badge ${statusBadgeClass}" id="battle-status-badge">${winnerLabel}</span>
-          <span class="battle-meta-text" id="battle-meta-text">
-            种子 #${battleResult ? battleResult.seed : "-"} · 事件 ${cursor}/${battleResult ? battleResult.events.length : 0}
-          </span>
-        </div>
+    badgeEl.textContent = winnerLabel;
+    badgeEl.className = `battle-status-badge ${statusBadgeClass}`;
+    metaEl.textContent = `种子 #${battleResult ? battleResult.seed : "-"} · 事件 ${cursor}/${battleResult ? battleResult.events.length : 0}`;
 
-        <div class="battle-buttons-group">
-          ${
-            status === "playing"
-              ? `<button type="button" class="btn-secondary" id="btn-pause" data-pb="pause">暂停</button>`
-              : status === "paused"
-                ? `<button type="button" class="btn-primary" id="btn-resume" data-pb="resume">继续</button>`
-                : status === "idle"
-                  ? `<button type="button" class="btn-primary" id="btn-play" data-pb="play">开始</button>`
-                  : ""
-          }
-          <div class="speed-group" role="group" aria-label="倍速切换">
-            ${[1, 2, 4]
-              .map(
-                (s) =>
-                  `<button type="button" class="btn-speed ${speed === s ? "is-active" : ""}" data-pb="speed" data-speed="${s}">${s}×</button>`
-              )
-              .join("")}
-          </div>
-          <button type="button" class="btn-secondary" id="btn-replay" data-pb="replay">重播</button>
-          <button type="button" class="btn-secondary" id="btn-back-formation" data-pb="back">返回编队</button>
-        </div>
-      </div>
-    `;
+    btnPlay.hidden = status !== "idle";
+    btnPause.hidden = status !== "playing";
+    btnResume.hidden = status !== "paused";
+
+    for (const btn of speedBtns) {
+      btn.classList.toggle("is-active", Number(btn.dataset.speed) === speed);
+    }
   }
 
   function stepNext() {
     if (!battleResult || status !== "playing") return;
     if (cursor >= battleResult.events.length) {
       status = "finished";
-      renderControls();
+      syncControls();
       return;
     }
 
@@ -182,16 +191,18 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
 
     if (cursor >= battleResult.events.length) {
       status = "finished";
-      renderControls();
+      syncControls();
       return;
     }
 
-    renderControls();
+    syncControls();
     timerId = window.setTimeout(stepNext, getStepDelay(ev));
   }
 
   function loadBattle(result, autoStart = true) {
     clearTimer();
+    battlefieldView.clearEffects?.();
+    battlefieldView.setPaused?.(false);
     battleResult = result;
     cursor = 0;
     logEl.innerHTML = "";
@@ -201,7 +212,7 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
       appendLog(result.events[0]);
       cursor = 1;
     }
-    renderControls();
+    syncControls();
     if (autoStart) {
       play();
     }
@@ -214,22 +225,25 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
       return;
     }
     clearTimer();
+    battlefieldView.setPaused?.(false);
     status = "playing";
-    renderControls();
+    syncControls();
     timerId = window.setTimeout(stepNext, 120);
   }
 
   function pause() {
     if (status !== "playing") return;
     clearTimer();
+    battlefieldView.setPaused?.(true);
     status = "paused";
-    renderControls();
+    syncControls();
   }
 
   function resume() {
     if (status !== "paused") return;
+    battlefieldView.setPaused?.(false);
     status = "playing";
-    renderControls();
+    syncControls();
     timerId = window.setTimeout(stepNext, 80);
   }
 
@@ -240,17 +254,19 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
 
   function setSpeed(nextSpeed) {
     speed = nextSpeed;
-    renderControls();
+    syncControls();
   }
 
   function stop() {
     clearTimer();
+    battlefieldView.clearEffects?.();
     status = "idle";
+    syncControls();
   }
 
   controlsEl.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-pb]");
-    if (!btn) return;
+    if (!btn || btn.hidden) return;
     const action = btn.dataset.pb;
     if (action === "play") play();
     else if (action === "pause") pause();
@@ -262,6 +278,8 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
       onBackToFormation();
     }
   });
+
+  syncControls();
 
   return {
     loadBattle,
