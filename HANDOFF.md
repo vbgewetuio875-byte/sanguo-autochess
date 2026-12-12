@@ -4,6 +4,25 @@
 
 ---
 
+## [2026-12-12] MVP-1.3-R1 整改与 18/18 回归完成，送交 Codex 复审 — 执行者：Antigravity
+
+### 整改内容（全部关闭 Codex 审核 1×P1 + 3×P2）
+- **P1-01（精确整数百分比舍入）**：在 `src/core/rules.js` 新增 `roundScaled(baseValue, ratio)`（`Math.floor((baseValue * Math.round(ratio * 100) + 50) / 100)`）与 `computeCommandDefense(command)`，全面替换伤害、被动、治疗、自损与状态计算中的浮点乘法舍入；实测验证赵云(统90)+孙权制衡=`104`、黄盖(武85)+典韦强袭=`196`。
+- **P2-01（封顶真实增量展示）**：`src/ui/battlefield.js` 与 `src/ui/playback.js` 全面改用 `ev.applied` 展示状态实际变化量，并在 `ev.capped === true` 时标注封顶提示。
+- **P2-02 & P2-03（测试补齐至 18/18）**：
+  - 恢复 MVP-1.2 五项断言（RNG 0%/100%、同统率固定席位、制衡抢先手、非法 `maxRounds` 拒绝、50 回合精确扣 50 兵）；
+  - 新增龙胆受击减免消耗清零、反间存活降伤、仁德队友增伤、遗计孤军阵亡（`noValidTarget=true`）与阵亡清零、刚烈反杀中断咆哮/火计、三类状态跨轮保留与封顶 `applied < amount` 断言。
+
+### 验证结果
+- **自动化测试（`tests/test-runner.html`）**：**18 / 18 全部通过（失败 0）**。
+- **固定种子 `#20261212` 回归基准**：`Winner: player | Rounds: 7 | Events: 187`（关羽 `436/1050`、诸葛亮 `0/850`、张飞 `0/1150`、周瑜 `0/950`）保持一致且 10 次连跑逐字一致。
+- **浏览器实测**：战报日志准确输出 `实际 ±X，当前 ±Y`；0 控制台报错、0 外部网络请求。
+
+### 下一步建议
+- 提交给 Codex 执行 MVP-1.3-R1 复审，放行后立即 `git push` 更新 GitHub Pages。
+
+---
+
 ## [2026-12-12] MVP-1.3 十二武将专属技能重做与 15/15 回归完成，送交 Codex 审核 — 执行者：Antigravity
 
 ### 修改内容（严格按 Codex MVP-1.3 规划执行）

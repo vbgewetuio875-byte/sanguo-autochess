@@ -47,12 +47,14 @@ function formatEventLog(ev) {
       }
       return null;
     case "status_apply": {
+      const actual = typeof ev.applied === "number" ? ev.applied : ev.amount;
+      const capText = ev.capped ? "，已达 300 封顶" : "";
       const label =
         ev.field === "nextDealBonus"
-          ? `下一次输出增加 +${ev.amount}（当前 +${ev.value}）`
+          ? `下一次输出增加（实际 +${actual}，当前 +${ev.value}${capText}）`
           : ev.field === "nextDealPenalty"
-            ? `下一次输出降低 -${ev.amount}（当前 -${ev.value}）`
-            : `下一次受击减免 +${ev.amount}（当前 ${ev.value}）`;
+            ? `下一次输出降低（实际 -${actual}，当前 -${ev.value}${capText}）`
+            : `下一次受击减免（实际 +${actual}，当前 ${ev.value}${capText}）`;
       return {
         cls: "log-control",
         text: `[R${ev.round}] ${ev.targetName} 因【${ev.skillName}】获得${label}`

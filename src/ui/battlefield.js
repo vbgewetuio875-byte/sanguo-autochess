@@ -276,12 +276,14 @@ export function createBattlefieldView(stageEl) {
           t.nextDealPenalty = ev.statuses.nextDealPenalty;
           t.nextTakenReduction = ev.statuses.nextTakenReduction;
           updateUnitDom(ev.targetId);
+          const actual = typeof ev.applied === "number" ? ev.applied : ev.amount;
+          const capMark = ev.capped ? "·封顶" : "";
           if (ev.field === "nextDealBonus") {
-            spawnFloat(ev.targetId, `↑增伤+${ev.amount}`, "buff");
+            spawnFloat(ev.targetId, actual > 0 ? `↑增伤+${actual}${capMark}` : "↑增伤已封顶", "buff");
           } else if (ev.field === "nextDealPenalty") {
-            spawnFloat(ev.targetId, `↓输出-${ev.amount}`, "debuff");
+            spawnFloat(ev.targetId, actual > 0 ? `↓输出-${actual}${capMark}` : "↓降伤已封顶", "debuff");
           } else if (ev.field === "nextTakenReduction") {
-            spawnFloat(ev.targetId, `🛡减免+${ev.amount}`, "shield");
+            spawnFloat(ev.targetId, actual > 0 ? `🛡减免+${actual}${capMark}` : "🛡减免已封顶", "shield");
           }
         }
         break;

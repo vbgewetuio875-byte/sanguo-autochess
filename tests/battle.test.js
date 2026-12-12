@@ -480,6 +480,7 @@ test("回归与边界", "状态上限 300 封顶、50 回合平局上限与固�
   });
   assertEqual(drawRes.winner, "draw");
   assertEqual(drawRes.rounds, 50);
+  assertEqual(drawRes.finalUnits[0].hp, 950, "[P2-02] 极高统率下 50 回合保底 1 伤精确扣 50 兵");
 
   // 3) 固定种子 #20261212 默认阵容连跑 10 次逐字一致 + 黄金回归基准
   const first = runBattle({
@@ -510,4 +511,201 @@ test("回归与边界", "状态上限 300 封顶、50 回合平局上限与固�
     assertDeepEqual(again.finalUnits, first.finalUnits);
     assertDeepEqual(again.events, first.events);
   }
+});
+
+test("MVP-1.3-R1 补强", "[P1-01] 真实武将组合精确舍入（赵云+孙权制衡=104，黄盖+典韦强袭=196）", () => {
+  const exactMap = makeCustomHeroMap({
+    sunquan100: { ...HERO_MAP.sunquan, id: "sunquan100", skill: { ...HERO_MAP.sunquan.skill, chance: 1 } },
+    dianwei100: { ...HERO_MAP.dianwei, id: "dianwei100", skill: { ...HERO_MAP.dianwei.skill, chance: 1 } },
+    e0: { name: "木桩甲", stats: { might: 50, intellect: 50, command: 10, troops: 1000 }, skill: NOOP_PASSIVE },
+    e1: { name: "木桩乙", stats: { might: 50, intellect: 50, command: 10, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+
+  const res = runBattle({
+    playerFormation: [
+      { mainId: "zhaoyun", deputyIds: ["sunquan100"] },
+      { mainId: "huanggai", deputyIds: ["dianwei100"] }
+    ],
+    enemyFormation: [
+      { mainId: "e0", deputyIds: [] },
+      { mainId: "e1", deputyIds: [] }
+    ],
+    seed: 1,
+    heroMap: exactMap,
+    maxRounds: 1
+  });
+
+  const zyInit = res.initialUnits.find((u) => u.id === "player-0");
+  assertEqual(zyInit.command, 104, "赵云(统90)+孙权制衡(+15%)精确统率必须为 104");
+
+  const hgDmg = res.events.find((e) => e.type === "damage" && e.actorId === "player-1" && e.skillName === "强袭");
+  assert(Boolean(hgDmg), "黄盖携典韦应发动强袭");
+  assertEqual(hgDmg.rawDamage, 196, "黄盖(武85)+典韦强袭(2.30x)原始伤害必须为 196");
+});
+
+test("MVP-1.3-R1 补强", "[P2-02] RNG 0%/100%边界、同统率固定席位、制衡抢先手与非法回合参数拒绝", () => {
+  // 1) RNG 0% 与 100% 边界
+  const rng = createRng(42);
+  for (let i = 0; i < 100; i += 1) {
+    assertEqual(rng.roll(0), false, "0% 绝不触发");
+    assertEqual(rng.roll(1), true, "100% 必触发");
+  }
+
+  // 2) 同统率固定席位顺序：player-0 → enemy-0 → player-1 → enemy-1
+  const tieMap = makeCustomHeroMap({
+    s1: { name: "甲", stats: { might: 50, intellect: 50, command: 80, troops: 1000 }, skill: NOOP_PASSIVE },
+    s2: { name: "乙", stats: { might: 50, intellect: 50, command: 80, troops: 1000 }, skill: NOOP_PASSIVE },
+    s3: { name: "丙", stats: { might: 50, intellect: 50, command: 80, troops: 1000 }, skill: NOOP_PASSIVE },
+    s4: { name: "丁", stats: { might: 50, intellect: 50, command: 80, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+  const tieRes = runBattle({
+    playerFormation: [{ mainId: "s1", deputyIds: [] }, { mainId: "s2", deputyIds: [] }],
+    enemyFormation: [{ mainId: "s3", deputyIds: [] }, { mainId: "s4", deputyIds: [] }],
+    seed: 1,
+    heroMap: tieMap,
+    maxRounds: 1
+  });
+  assertDeepEqual(
+    tieRes.events.filter((e) => e.type === "attack_action").map((e) => e.actorId),
+    ["player-0", "enemy-0", "player-1", "enemy-1"],
+    "同统率必须按固定席位顺序行动"
+  );
+
+  // 3) 制衡提升统率后抢占先手（90→104 超越 98）
+  const fastMap = makeCustomHeroMap({
+    sq100: { ...HERO_MAP.sunquan, id: "sq100", skill: { ...HERO_MAP.sunquan.skill, chance: 1 } },
+    slowUnit: { name: "统90", stats: { might: 50, intellect: 50, command: 90, troops: 1000 }, skill: { ...HERO_MAP.guanyu.skill, chance: 0 } },
+    fastUnit: { name: "统98", stats: { might: 50, intellect: 50, command: 98, troops: 1000 }, skill: NOOP_PASSIVE },
+    d1: { name: "配1", stats: { might: 50, intellect: 50, command: 50, troops: 1000 }, skill: NOOP_PASSIVE },
+    d2: { name: "配2", stats: { might: 50, intellect: 50, command: 50, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+  const fastRes = runBattle({
+    playerFormation: [{ mainId: "slowUnit", deputyIds: ["sq100"] }, { mainId: "d1", deputyIds: [] }],
+    enemyFormation: [{ mainId: "fastUnit", deputyIds: [] }, { mainId: "d2", deputyIds: [] }],
+    seed: 1,
+    heroMap: fastMap,
+    maxRounds: 1
+  });
+  assertEqual(fastRes.events.find((e) => e.type === "attack_action")?.actorId, "player-0", "制衡提升统率至 104 应先于 98 行动");
+
+  // 4) 非法 maxRounds 拒绝
+  for (const badMax of [0, -5, 1.5, 1001]) {
+    let threw = false;
+    try {
+      runBattle({
+        playerFormation: DEFAULT_PLAYER_FORMATION,
+        enemyFormation: PRESET_ENEMY_FORMATION,
+        seed: 1,
+        heroMap: HERO_MAP,
+        maxRounds: badMax
+      });
+    } catch {
+      threw = true;
+    }
+    assert(threw, `非法 maxRounds=${badMax} 必须抛出异常`);
+  }
+});
+
+test("MVP-1.3-R1 补强", "[P2-03] 龙胆减免消耗、反间降伤、仁德队友增伤、遗计孤军阵亡、刚烈反杀中断与状态跨轮/封顶/阵亡清零", () => {
+  // 1) 龙胆受击减免消耗清零 + 反间存活降伤消耗 + 仁德给存活队友增伤消耗
+  const comboMap = makeCustomHeroMap({
+    zy: { name: "龙胆主", stats: { might: 100, intellect: 50, command: 120, troops: 1000 }, skill: { ...HERO_MAP.zhaoyun.skill, chance: 1 } },
+    lb: { name: "仁德主", stats: { might: 50, intellect: 50, command: 110, troops: 1000 }, skill: { ...HERO_MAP.liubei.skill, chance: 1 } },
+    fj: { name: "反间敌", stats: { might: 50, intellect: 100, command: 100, troops: 1000 }, skill: { ...HERO_MAP.zhouyu.skill, chance: 1 } },
+    e2: { name: "木桩敌", stats: { might: 100, intellect: 50, command: 90, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+  const cRes = runBattle({
+    playerFormation: [{ mainId: "zy", deputyIds: [] }, { mainId: "lb", deputyIds: [] }],
+    enemyFormation: [{ mainId: "fj", deputyIds: [] }, { mainId: "e2", deputyIds: [] }],
+    seed: 1,
+    heroMap: comboMap,
+    maxRounds: 2
+  });
+  // R1：zy(统120) 触发龙胆获得 45 减免 -> lb(统110) 触发仁德给 zy 增伤 61 -> fj(统100) 反间直伤命中 zy，消耗 zy 的 45 减免并施加 45 降伤 -> R2 zy 出手同时消费 仁德+龙胆增伤与反间降伤！
+  const shieldConsume = cRes.events.find(
+    (e) => e.type === "status_consume" && e.unitId === "player-0" && e.consumed.nextTakenReduction === 45
+  );
+  assert(Boolean(shieldConsume), "龙胆受击减免 45 应在受击时实际消耗并清零");
+  assertEqual(shieldConsume.statuses.nextTakenReduction, 0);
+
+  const fjPenalty = cRes.events.find(
+    (e) => e.type === "status_apply" && e.skillName === "反间" && e.targetId === "player-0" && e.field === "nextDealPenalty"
+  );
+  assert(Boolean(fjPenalty) && fjPenalty.applied === 45, "反间应对存活目标施加 45 降伤");
+
+  const rdBuff = cRes.events.find(
+    (e) => e.type === "status_apply" && e.skillName === "仁德" && e.targetId === "player-0" && e.field === "nextDealBonus"
+  );
+  assert(Boolean(rdBuff) && rdBuff.applied === 61, "仁德应对存活队友施加 统率110×0.55=61 增伤");
+
+  // 跨回合验证：R1 获得的仁德增伤(61)与反间降伤(45)均跨回合保留并在 R2 zy 首次伤害消费
+  const r2ZyDmg = cRes.events.find((e) => e.round === 2 && e.type === "damage" && e.actorId === "player-0");
+  assert(Boolean(r2ZyDmg) && r2ZyDmg.dealPenalty === 45 && r2ZyDmg.dealBonus >= 61, "增/降伤状态应跨回合保留并于 R2 消费");
+
+  // 2) 遗计孤军阵亡必发（noValidTarget === true）+ 阵亡清除未消耗状态
+  const soloMap = makeCustomHeroMap({
+    killer: { name: "一击杀", stats: { might: 500, intellect: 50, command: 150, troops: 1000 }, skill: NOOP_PASSIVE },
+    ally: { name: "友二高统", stats: { might: 50, intellect: 50, command: 200, troops: 1000 }, skill: NOOP_PASSIVE },
+    gjSolo: { name: "孤军郭嘉", stats: { might: 30, intellect: 100, command: 100, troops: 100 }, skill: { ...HERO_MAP.guojia.skill, chance: 0 } },
+    gjDeadFirst: { name: "先死队友", stats: { might: 30, intellect: 50, command: 220, troops: 10 }, skill: NOOP_PASSIVE },
+    xhdKill: { name: "反杀副", stats: { might: 50, intellect: 50, command: 50, troops: 1000 }, skill: { ...HERO_MAP.xiahoudun.skill, chance: 1 } }
+  });
+  const soloRes = runBattle({
+    playerFormation: [{ mainId: "killer", deputyIds: [] }, { mainId: "ally", deputyIds: ["xhdKill"] }],
+    enemyFormation: [{ mainId: "gjSolo", deputyIds: [] }, { mainId: "gjDeadFirst", deputyIds: [] }],
+    seed: 1,
+    heroMap: soloMap,
+    maxRounds: 1
+  });
+  const soloYj = soloRes.events.find((e) => e.type === "skill_trigger" && e.skillId === "yi_ji" && e.isDeathTrigger === true);
+  assert(Boolean(soloYj) && soloYj.noValidTarget === true, "遗计孤军阵亡时仍必发且标记 noValidTarget=true");
+  const deadGj = soloRes.finalUnits.find((u) => u.id === "enemy-0");
+  assertEqual(deadGj.nextDealBonus + deadGj.nextDealPenalty + deadGj.nextTakenReduction, 0, "阵亡后所有一次性状态必须清零");
+
+  // 3) 刚烈反杀中断张飞咆哮剩余段数与诸葛亮火计剩余目标 + 封顶 applied < amount
+  const stopMap = makeCustomHeroMap({
+    zfGlass: { name: "残血张飞", stats: { might: 100, intellect: 40, command: 120, troops: 50 }, skill: { ...HERO_MAP.zhangfei.skill, chance: 1 } },
+    zglGlass: { name: "残血诸葛", stats: { might: 40, intellect: 100, command: 115, troops: 50 }, skill: { ...HERO_MAP.zhugeliang.skill, chance: 1 } },
+    eGangLie: { name: "高统刚烈", stats: { might: 50, intellect: 50, command: 100, troops: 1000 }, skill: { ...HERO_MAP.xiahoudun.skill, chance: 1 } },
+    eAlive: { name: "未受击敌二", stats: { might: 50, intellect: 50, command: 10, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+  const stopRes = runBattle({
+    playerFormation: [{ mainId: "zfGlass", deputyIds: [] }, { mainId: "zglGlass", deputyIds: [] }],
+    enemyFormation: [{ mainId: "eGangLie", deputyIds: [] }, { mainId: "eAlive", deputyIds: [] }],
+    seed: 1,
+    heroMap: stopMap,
+    maxRounds: 1
+  });
+  assertEqual(
+    stopRes.events.filter((e) => e.type === "damage" && e.actorId === "player-0").length,
+    1,
+    "张飞第 1 段被刚烈反杀后必须中止第 2/3 段"
+  );
+  assertEqual(
+    stopRes.events.filter((e) => e.type === "damage" && e.actorId === "player-1").length,
+    1,
+    "诸葛亮火计命中敌一被刚烈反杀后必须中止对敌二结算"
+  );
+
+  // 4) 封顶时 status_apply 精确记录 applied < amount 与 capped=true
+  const capEvMap = makeCustomHeroMap({
+    krBig: { name: "封顶苦肉", stats: { might: 250, intellect: 50, command: 100, troops: 1000 }, skill: { ...HERO_MAP.huanggai.skill, chance: 1, chainChance: 1, maxTriggers: 3 } },
+    ally: { name: "友二", stats: { might: 10, intellect: 10, command: 10, troops: 1000 }, skill: NOOP_PASSIVE },
+    e0: { name: "木桩1", stats: { might: 10, intellect: 10, command: 10, troops: 1000 }, skill: NOOP_PASSIVE },
+    e1: { name: "木桩2", stats: { might: 10, intellect: 10, command: 10, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+  const capEvRes = runBattle({
+    playerFormation: [{ mainId: "krBig", deputyIds: [] }, { mainId: "ally", deputyIds: [] }],
+    enemyFormation: [{ mainId: "e0", deputyIds: [] }, { mainId: "e1", deputyIds: [] }],
+    seed: 1,
+    heroMap: capEvMap,
+    maxRounds: 1
+  });
+  const statusEvs = capEvRes.events.filter((e) => e.type === "status_apply" && e.targetId === "player-0");
+  assertEqual(statusEvs.length, 3);
+  assertEqual(statusEvs[0].applied, 163);
+  assertEqual(statusEvs[1].applied, 137, "第 2 次苦肉触发封顶：300 - 163 = 137");
+  assertEqual(statusEvs[1].capped, true);
+  assertEqual(statusEvs[2].applied, 0, "第 3 次已满 300 实际增量为 0");
+  assertEqual(statusEvs[2].capped, true);
 });

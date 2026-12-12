@@ -1,7 +1,7 @@
 // MVP-1.3 十二武将专属技能结算与一次性状态管理（纯逻辑，零 DOM 依赖）
 
 import { SKILL_TYPES } from "./heroes.js";
-import { STATUS_CAP, computeSafeSelfCost } from "./rules.js";
+import { STATUS_CAP, computeSafeSelfCost, roundScaled } from "./rules.js";
 
 const COUNTER_ALLOWED_SOURCES = new Set(["normal", "attack", "control"]);
 
@@ -88,8 +88,8 @@ export function applyPassiveSkill(unit, rng, events) {
   if (skill.stat === "command_intellect") {
     const prevCmd = unit.command;
     const prevInt = unit.intellect;
-    unit.command = Math.round(unit.baseStats.command * (1 + skill.bonusRatio));
-    unit.intellect = Math.round(unit.baseStats.intellect * (1 + skill.bonusRatio));
+    unit.command = roundScaled(unit.baseStats.command, 1 + skill.bonusRatio);
+    unit.intellect = roundScaled(unit.baseStats.intellect, 1 + skill.bonusRatio);
     detail = `统率 ${prevCmd} → ${unit.command}，智力 ${prevInt} → ${unit.intellect}`;
   }
 
@@ -165,7 +165,7 @@ export function executePreAttackControl({
       });
 
       applySelfCost(actor, skill.selfCostRatio, skill.name, events, round, count);
-      const bonus = Math.round(actor.might * skill.dealBonusRatio);
+      const bonus = roundScaled(actor.might, skill.dealBonusRatio);
       addOneShotStatus({
         actor,
         target: actor,
@@ -198,7 +198,7 @@ export function executePreAttackControl({
       actor,
       target: actor,
       field: "nextDealBonus",
-      amount: Math.round(actor.might * skill.dealBonusRatio),
+      amount: roundScaled(actor.might, skill.dealBonusRatio),
       skillName: skill.name,
       events,
       round
@@ -207,7 +207,7 @@ export function executePreAttackControl({
       actor,
       target: actor,
       field: "nextTakenReduction",
-      amount: Math.round(actor.might * skill.takenReductionRatio),
+      amount: roundScaled(actor.might, skill.takenReductionRatio),
       skillName: skill.name,
       events,
       round
@@ -245,7 +245,7 @@ export function executePreAttackControl({
         actor,
         target,
         field: "nextDealPenalty",
-        amount: Math.round(actor.intellect * skill.dealPenaltyRatio),
+        amount: roundScaled(actor.intellect, skill.dealPenaltyRatio),
         skillName: skill.name,
         events,
         round
@@ -268,7 +268,7 @@ export function executePreAttackControl({
       sourceHeroName: hero.name
     });
 
-    const healTargetAmount = Math.round(actor.command * skill.healRatio);
+    const healTargetAmount = roundScaled(actor.command, skill.healRatio);
     const missing = Math.max(0, actor.maxHp - actor.hp);
     const actualHeal = Math.min(healTargetAmount, missing);
     actor.hp += actualHeal;
@@ -302,7 +302,7 @@ export function executePreAttackControl({
         actor,
         target: ally,
         field: "nextDealBonus",
-        amount: Math.round(actor.command * skill.allyDealBonusRatio),
+        amount: roundScaled(actor.command, skill.allyDealBonusRatio),
         skillName: skill.name,
         events,
         round
@@ -358,7 +358,7 @@ export function executeYiJi({ defender, entry, units, events, round, isDeathTrig
 
   if (otherAllies.length === 0) return true;
 
-  const reductionAmount = Math.round(defender.intellect * skill.takenReductionRatio);
+  const reductionAmount = roundScaled(defender.intellect, skill.takenReductionRatio);
   for (const ally of otherAllies) {
     addOneShotStatus({
       actor: defender,
@@ -452,7 +452,7 @@ export function tryTriggerCounterOnDamaged({
         actor: defender,
         target: attacker,
         field: "nextDealPenalty",
-        amount: Math.round(defender.command * skill.enemyDealPenaltyRatio),
+        amount: roundScaled(defender.command, skill.enemyDealPenaltyRatio),
         skillName: skill.name,
         events,
         round
@@ -462,7 +462,7 @@ export function tryTriggerCounterOnDamaged({
       actor: defender,
       target: defender,
       field: "nextDealBonus",
-      amount: Math.round(defender.command * skill.selfDealBonusRatio),
+      amount: roundScaled(defender.command, skill.selfDealBonusRatio),
       skillName: skill.name,
       events,
       round

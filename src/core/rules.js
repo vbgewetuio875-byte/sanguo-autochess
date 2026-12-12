@@ -11,8 +11,24 @@ import {
 export const SQUAD_COUNT = 2;
 export const MAX_DEPUTIES = 3;
 export const MAX_ROUNDS = 50;
-export const COMMAND_DEFENSE_RATIO = 0.3;
+export const COMMAND_DEFENSE_PCT = 30;
 export const STATUS_CAP = 300;
+
+/**
+ * 精确整数百分比四舍五入，消除 JS 二进制浮点误差（如 90*1.15=103.49999999999999 → 104）。
+ */
+export function roundScaled(baseValue, ratio) {
+  if (!Number.isFinite(baseValue) || !Number.isFinite(ratio) || baseValue <= 0 || ratio <= 0) {
+    return 0;
+  }
+  const pct = Math.round(ratio * 100);
+  return Math.floor((baseValue * pct + 50) / 100);
+}
+
+export function computeCommandDefense(command) {
+  if (!Number.isFinite(command) || command <= 0) return 0;
+  return Math.floor((command * COMMAND_DEFENSE_PCT) / 100);
+}
 
 export const STAT_LABELS = Object.freeze({
   might: "武力",
@@ -67,15 +83,15 @@ export function getSpecifiedStatInfo(stats, statKey) {
 }
 
 /**
- * 计算自损兵力安全值：至少保留 1 兵，绝不致死。
+ * 计算自损兵力安全值：至少保留 1 兵，绝不致死（采用精确整数百分比舍入）。
  */
 export function computeSafeSelfCost(hp, maxHp, ratio) {
   if (hp <= 1 || maxHp <= 0 || ratio <= 0) return 0;
-  return Math.max(0, Math.min(hp - 1, Math.round(maxHp * ratio)));
+  return Math.max(0, Math.min(hp - 1, roundScaled(maxHp, ratio)));
 }
 
 /**
- * 统一伤害管线（严格按 Codex MVP-1.3 顺序）：
+ * 统一伤害管线（严格按 Codex MVP-1.3 顺序，全程整数精确计算）：
  * 原始伤害 → +nextDealBonus → -nextDealPenalty → 非负截断
  * → 统率减伤一次 → -nextTakenReduction → 最低保底 1 伤
  */
@@ -91,13 +107,13 @@ export function calculateDamage(attackerStats, defenderStats, multiplier = 1, op
     ? getSpecifiedStatInfo(attackerStats, statKey)
     : getEffectivePowerInfo(attackerStats);
 
-  const rawDamage = Math.max(1, Math.round(powerInfo.power * multiplier));
+  const rawDamage = Math.max(1, roundScaled(powerInfo.power, multiplier));
   const safeDealBonus = Math.max(0, Math.round(dealBonus));
   const safeDealPenalty = Math.max(0, Math.round(dealPenalty));
   const safeTakenReduction = Math.max(0, Math.round(takenReduction));
 
   const afterDealMods = Math.max(0, rawDamage + safeDealBonus - safeDealPenalty);
-  const defense = Math.floor(defenderStats.command * COMMAND_DEFENSE_RATIO);
+  const defense = computeCommandDefense(defenderStats.command);
   const afterCommand = Math.max(0, afterDealMods - defense);
   const damage = Math.max(1, afterCommand - safeTakenReduction);
 

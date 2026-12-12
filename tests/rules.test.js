@@ -18,6 +18,7 @@ import {
   getSquadSkillSlots,
   isValidFourStats,
   removeHeroFromSlot,
+  roundScaled,
   validateFormation,
   validateSquad
 } from "../src/core/rules.js";
@@ -72,6 +73,10 @@ test("四维与公式", "普攻武智取高（相等标武/智仅结算一次）
   assertEqual(computeSafeSelfCost(1, 1000, 0.04), 0, "1 兵时禁止自损");
   assertEqual(computeSafeSelfCost(20, 1000, 0.04), 19, "自损最多扣至保留 1 兵");
   assertEqual(computeSafeSelfCost(1000, 1000, 0.04), 40, "满兵 4% 自损应为 40");
+
+  // [P1-01] 整数百分比精确舍入，消除 IEEE-754 浮点误差
+  assertEqual(roundScaled(90, 1.15), 104, "90 × 1.15 精确舍入必须为 104（避免浮点 103.4999→103）");
+  assertEqual(roundScaled(85, 2.3), 196, "85 × 2.30 精确舍入必须为 196（避免浮点 195.4999→195）");
 });
 
 test("编队规则", "技能分布严格为 攻击4/控场4/卖血3/被动1，新默认双方 2v2 编队完全合法且副将零属性加成", () => {
