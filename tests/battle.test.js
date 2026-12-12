@@ -709,3 +709,68 @@ test("MVP-1.3-R1 补强", "[P2-03] 龙胆减免消耗、反间降伤、仁德队
   assertEqual(statusEvs[2].applied, 0, "第 3 次已满 300 实际增量为 0");
   assertEqual(statusEvs[2].capped, true);
 });
+
+test("MVP-1.3-R2 补强", "[P2-03 闭环] 受击减免跨回合保留并在次回合抵扣清零；阵亡前明确持有非零增伤状态于阵亡后清零", () => {
+  // 1) 受击减免跨回合保留：R1 eFast(统120) 先攻打 zySlow(统50)，随后 zySlow 触发龙胆获得 45 受击减免（R1 未被消耗）；
+  //    R2 eFast 先攻打 zySlow，验证该 45 减免跨回合保留、在 R2 实际抵扣伤害并清零。
+  const shieldCarryMap = makeCustomHeroMap({
+    zySlow: { name: "后手龙胆", stats: { might: 100, intellect: 50, command: 50, troops: 1000 }, skill: { ...HERO_MAP.zhaoyun.skill, chance: 1 } },
+    ally: { name: "友桩", stats: { might: 10, intellect: 10, command: 10, troops: 1000 }, skill: NOOP_PASSIVE },
+    eFast: { name: "先手普攻", stats: { might: 100, intellect: 50, command: 120, troops: 1000 }, skill: NOOP_PASSIVE },
+    e2: { name: "敌桩", stats: { might: 10, intellect: 10, command: 20, troops: 1000 }, skill: NOOP_PASSIVE }
+  });
+  const scRes = runBattle({
+    playerFormation: [{ mainId: "zySlow", deputyIds: [] }, { mainId: "ally", deputyIds: [] }],
+    enemyFormation: [{ mainId: "eFast", deputyIds: [] }, { mainId: "e2", deputyIds: [] }],
+    seed: 1,
+    heroMap: shieldCarryMap,
+    maxRounds: 2
+  });
+  const r1ShieldGain = scRes.events.find(
+    (e) => e.round === 1 && e.type === "status_apply" && e.targetId === "player-0" && e.field === "nextTakenReduction"
+  );
+  const r1ShieldConsumes = scRes.events.filter(
+    (e) => e.round === 1 && e.type === "status_consume" && e.unitId === "player-0" && e.consumed.nextTakenReduction > 0
+  );
+  assert(Boolean(r1ShieldGain) && r1ShieldGain.applied === 45, "R1 龙胆应为后手单位挂上 45 受击减免");
+  assertEqual(r1ShieldConsumes.length, 0, "R1 结束前该 45 受击减免不应被消耗");
+
+  const r2HitOnZy = scRes.events.find((e) => e.round === 2 && e.type === "damage" && e.targetId === "player-0");
+  const r2ShieldConsume = scRes.events.find(
+    (e) => e.round === 2 && e.type === "status_consume" && e.unitId === "player-0" && e.consumed.nextTakenReduction === 45
+  );
+  // eFast(武100) 打 zySlow(统50 减伤15 -> 85，再扣跨回合减免45 -> 实际伤害 40)
+  assert(Boolean(r2HitOnZy) && r2HitOnZy.takenReduction === 45 && r2HitOnZy.amount === 40, "R2 必须实际抵扣跨回合保留的 45 受击减免（100-15-45=40）");
+  assert(Boolean(r2ShieldConsume) && r2ShieldConsume.statuses.nextTakenReduction === 0, "R2 抵扣后受击减免必须清零");
+
+  // 2) 阵亡前明确持有非零未消耗增伤状态，阵亡后强制清零（而非通过攻击消费）
+  const deathClearMap = makeCustomHeroMap({
+    killer: { name: "中速斩杀", stats: { might: 500, intellect: 50, command: 120, troops: 1000 }, skill: NOOP_PASSIVE },
+    ally: { name: "友桩", stats: { might: 10, intellect: 10, command: 10, troops: 1000 }, skill: NOOP_PASSIVE },
+    buffedVictim: { name: "带增伤靶", stats: { might: 50, intellect: 50, command: 80, troops: 100 }, skill: NOOP_PASSIVE },
+    lbFaster: { name: "高速仁德", stats: { might: 50, intellect: 50, command: 140, troops: 1000 }, skill: { ...HERO_MAP.liubei.skill, chance: 1 } }
+  });
+  const dcRes = runBattle({
+    playerFormation: [{ mainId: "killer", deputyIds: [] }, { mainId: "ally", deputyIds: [] }],
+    enemyFormation: [{ mainId: "buffedVictim", deputyIds: [] }, { mainId: "lbFaster", deputyIds: [] }],
+    seed: 1,
+    heroMap: deathClearMap,
+    maxRounds: 1
+  });
+  const victimGain = dcRes.events.find(
+    (e) => e.type === "status_apply" && e.targetId === "enemy-0" && e.field === "nextDealBonus"
+  );
+  const victimConsumes = dcRes.events.filter(
+    (e) => e.type === "status_consume" && e.unitId === "enemy-0"
+  );
+  const victimDefeat = dcRes.events.find((e) => e.type === "unit_defeated" && e.unitId === "enemy-0");
+  assert(Boolean(victimGain) && victimGain.value === 77, "阵亡前 enemy-0 必须明确获得非零增伤 77（统140×0.55）");
+  assertEqual(victimConsumes.length, 0, "enemy-0 阵亡前未曾出手消费该增伤");
+  assert(Boolean(victimDefeat), "enemy-0 应在获得增伤后被中速斩杀击杀");
+
+  const victimFinal = dcRes.finalUnits.find((u) => u.id === "enemy-0");
+  assertEqual(victimFinal.alive, false);
+  assertEqual(victimFinal.nextDealBonus, 0, "阵亡前持有的 77 增伤必须在阵亡后被清零");
+  assertEqual(victimFinal.nextDealPenalty, 0);
+  assertEqual(victimFinal.nextTakenReduction, 0);
+});
