@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>三国自走棋 — 轻量级 Web 开发环境验证页</title>
   <style>
     :root {
@@ -21,15 +21,24 @@
     }
     html, body {
       margin: 0;
-      padding: 0;
+      padding: 12px;
       width: 100%;
       min-height: 100vh;
+      min-height: 100dvh;
       font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
       background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 70%);
       color: var(--text);
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+    @media (max-height: 480px) {
+      main {
+        padding: 14px 18px;
+      }
+      .grid {
+        margin-bottom: 12px;
+      }
     }
     main {
       width: min(92vw, 760px);
@@ -102,15 +111,15 @@
     <section class="grid" aria-label="环境自检项">
       <div class="item">
         <div class="label">原生 ES Module 加载</div>
-        <div class="value" id="esm-status">检测中...</div>
+        <div class="value" id="esm-status" aria-live="polite">检测中...</div>
       </div>
       <div class="item">
         <div class="label">视口与方向</div>
-        <div class="value" id="viewport-status">检测中...</div>
+        <div class="value" id="viewport-status" aria-live="polite">检测中...</div>
       </div>
       <div class="item">
         <div class="label">本地存档（localStorage）</div>
-        <div class="value" id="storage-status">检测中...</div>
+        <div class="value" id="storage-status" aria-live="polite">检测中...</div>
       </div>
     </section>
 

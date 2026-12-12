@@ -4,6 +4,34 @@
 
 ---
 
+## [2026-12-12] 双 Agent 串行协作验收闭环（修复 Codex 审查意见） — 执行者：Antigravity（承接 Codex 只读审查）
+
+### Codex 只读审查摘要（执行者：Codex CLI `0.177.3`，沙箱：`read-only`）
+- **规范读取确认**：Codex 在未由输入附带 `AGENTS.md` 的情况下，自动从项目根目录加载了 `AGENTS.md`，准确复述了双 Agent 串行协作、轻量化 Web 技术栈（禁止提前安装 Android 工具链）以及 `127.0.0.1` 预览与安全红线。
+- **审查统计**：高危 0 项、中危 3 项、低危 9 项、建议 5 项，综合结论“有条件通过”，建议优先加固静态服务器资源白名单、重解析点（符号链接/目录联接）越界防护与 `.gitignore` 凭据规则。
+
+### Antigravity 承接修复内容
+- **`scripts/serve-local.ps1`**：
+  - 仅允许前端静态白名单扩展名（拒绝 `.ps1`、`.md` 及未知文件类型下载），并禁止访问 `scripts/` 与 `.git/`；
+  - 新增 `Test-HasReparsePointInSubpath` 逐级检查重解析点，拦截符号链接与 NTFS 目录联接越界读取；
+  - 改为流式输出文件内容（`HEAD` 请求仅读取文件长度）、405 响应补充 `Allow: GET, HEAD`、异常记录脱敏警告。
+- **`.gitignore`**：补充 `id_rsa*`、`id_ed25519*`、`.npmrc`、`.pypirc`、`*.secret`、`*.secrets`、`credentials.json`，精简宽泛/重复通配规则。
+- **`index.html` 与 `src/smoke-test.js`**：移除禁用无障碍缩放限制，补充 `100dvh` 与低高度横屏适配、添加 `aria-live="polite"`；`localStorage` 探测改用随机临时键 + `try/finally` 清理 + 原文一致校验；按钮改用 `click` 兼容触控与键盘激活。
+- 更新 `TASKS.md` 完成阶段一全部验收项。
+
+### 验证结果
+- PowerShell AST 语法解析校验 `scripts/serve-local.ps1` 通过，零语法错误。
+- `git status` 与 `git diff --cached` 核查无任何敏感凭据或无关文件，已提交本次协作修复基线。
+
+### 遗留问题
+- `GAME_DESIGN.md` 中的游戏核心玩法尚未由用户确认，继续严格遵守“不得虚构未确认需求”红线。
+- 在 Windows Server 2022 上，`codex exec` 非交互模式默认因 `sandbox backend: disabled` 会拒绝子 shell 命令执行；若在交互式 `codex` TUI 中使用，首次进入项目目录按提示信任并确认审批即可，非交互只读审查则可通过标准输入安全传入文件内容或 `git diff`。
+
+### 下一步建议
+- 等待用户在 `GAME_DESIGN.md` 中确认三国自走棋的核心玩法、棋盘规格、棋子羁绊与 MVP 范围后，由 Antigravity 开启阶段二最小原型开发，再交由 Codex 进行代码审查与测试。
+
+---
+
 ## [2026-12-12] 初始化项目骨架与环境配置 — 执行者：Antigravity
 
 ### 修改内容
