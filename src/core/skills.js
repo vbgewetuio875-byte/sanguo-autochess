@@ -1,34 +1,96 @@
-// 四大技能类型判定与四维属性结算逻辑（纯逻辑，零 DOM 依赖）
+// MVP-1.3 十二武将专属技能结算与一次性状态管理（纯逻辑，零 DOM 依赖）
 
 import { SKILL_TYPES } from "./heroes.js";
+import { STATUS_CAP, computeSafeSelfCost } from "./rules.js";
+
+const COUNTER_ALLOWED_SOURCES = new Set(["normal", "attack", "control"]);
+
+export function getStatusSnapshot(unit) {
+  return {
+    nextDealBonus: unit.nextDealBonus,
+    nextDealPenalty: unit.nextDealPenalty,
+    nextTakenReduction: unit.nextTakenReduction
+  };
+}
+
+export function addOneShotStatus({
+  actor,
+  target,
+  field,
+  amount,
+  skillName,
+  events,
+  round
+}) {
+  if (!target || !target.alive) return 0;
+  const delta = Math.max(0, Math.round(amount));
+  if (delta <= 0) return 0;
+
+  const before = target[field] || 0;
+  const after = Math.min(STATUS_CAP, before + delta);
+  const applied = after - before;
+  target[field] = after;
+
+  events.push({
+    type: "status_apply",
+    round,
+    actorId: actor.id,
+    actorName: actor.name,
+    targetId: target.id,
+    targetName: target.name,
+    field,
+    amount: delta,
+    applied,
+    value: after,
+    capped: after >= STATUS_CAP && before + delta > STATUS_CAP,
+    skillName,
+    statuses: getStatusSnapshot(target)
+  });
+
+  return applied;
+}
+
+export function applySelfCost(unit, ratio, skillName, events, round, triggerIndex = 1) {
+  const cost = computeSafeSelfCost(unit.hp, unit.maxHp, ratio);
+  if (cost <= 0) return 0;
+  unit.hp -= cost;
+  events.push({
+    type: "self_cost",
+    round,
+    unitId: unit.id,
+    unitName: unit.name,
+    skillName,
+    amount: cost,
+    triggerIndex,
+    hp: unit.hp,
+    maxHp: unit.maxHp
+  });
+  return cost;
+}
 
 /**
- * 开战被动技初始化：严格基于主将基础四维按 Math.round(base * (1 + ratio)) 计算，绝不重复叠加。
+ * 开战被动技（孙权·制衡）：仅判定一次，成功后按基础统率与智力分别提高 15%，幂等防叠加。
  */
-export function applyPassiveSkill(unit, events) {
-  if (!unit || unit.passiveApplied) return false;
+export function applyPassiveSkill(unit, rng, events) {
+  if (!unit || unit.passiveEvaluated || unit.passiveApplied) return false;
   const entry = unit.skills[SKILL_TYPES.PASSIVE];
   if (!entry) return false;
 
+  unit.passiveEvaluated = true;
   const { skill, hero } = entry;
-  unit.passiveApplied = true;
+  const chance = typeof skill.chance === "number" ? skill.chance : 1;
+  if (rng && !rng.roll(chance)) {
+    return false;
+  }
 
+  unit.passiveApplied = true;
   let detail = "";
-  if (skill.stat === "might_intellect") {
-    const prevMight = unit.might;
-    const prevInt = unit.intellect;
-    unit.might = Math.round(unit.baseStats.might * (1 + skill.bonusRatio));
-    unit.intellect = Math.round(unit.baseStats.intellect * (1 + skill.bonusRatio));
-    detail = `武力 ${prevMight} → ${unit.might}，智力 ${prevInt} → ${unit.intellect}`;
-  } else if (skill.stat === "troops") {
-    const prevMax = unit.maxHp;
-    unit.maxHp = Math.round(unit.baseStats.troops * (1 + skill.bonusRatio));
-    unit.hp = unit.maxHp;
-    detail = `兵力上限 ${prevMax} → ${unit.maxHp}`;
-  } else if (skill.stat === "command") {
+  if (skill.stat === "command_intellect") {
     const prevCmd = unit.command;
+    const prevInt = unit.intellect;
     unit.command = Math.round(unit.baseStats.command * (1 + skill.bonusRatio));
-    detail = `统率 ${prevCmd} → ${unit.command}`;
+    unit.intellect = Math.round(unit.baseStats.intellect * (1 + skill.bonusRatio));
+    detail = `统率 ${prevCmd} → ${unit.command}，智力 ${prevInt} → ${unit.intellect}`;
   }
 
   events.push({
@@ -53,76 +115,279 @@ export function applyPassiveSkill(unit, events) {
 }
 
 /**
- * 控场技判定（前置 timing === "before" / 后置 timing === "after"）。
- * 眩晕跳过目标下一次行动，不叠加。
+ * 攻击前控场技（赵云·龙胆、周瑜·反间、黄盖·苦肉、刘备·仁德）。
  */
-export function tryTriggerControlSkill(actor, target, timing, rng, events, round) {
-  if (!actor.alive || !target.alive) return false;
-  const entry = actor.skills[SKILL_TYPES.CONTROL];
-  if (!entry || entry.skill.timing !== timing) return false;
-
-  const { skill, hero } = entry;
-  if (!rng.roll(skill.chance)) return false;
-
-  const alreadyStunned = target.stunned;
-  target.stunned = true;
-
-  events.push({
-    type: "skill_trigger",
-    round,
-    actorId: actor.id,
-    actorName: actor.name,
-    targetId: target.id,
-    targetName: target.name,
-    skillId: skill.id,
-    skillName: skill.name,
-    skillType: SKILL_TYPES.CONTROL,
-    timing,
-    sourceHeroName: hero.name
-  });
-
-  events.push({
-    type: "status_apply",
-    round,
-    actorId: actor.id,
-    actorName: actor.name,
-    targetId: target.id,
-    targetName: target.name,
-    status: "stun",
-    alreadyActive: alreadyStunned,
-    skillName: skill.name
-  });
-
-  return true;
-}
-
-/**
- * 攻击技判定：普攻时概率触发，若命中则返回技能条目以替代普攻。
- */
-export function tryRollAttackSkill(actor, rng) {
-  if (!actor.alive) return null;
-  const entry = actor.skills[SKILL_TYPES.ATTACK];
-  if (!entry) return null;
-  if (!rng.roll(entry.skill.chance)) return null;
-  return entry;
-}
-
-/**
- * 卖血技判定：
- * 仅当 damageSource === "normal"、实际造成伤害 > 0 且受击者仍存活时判定。
- * 卖血反击走统一四维减伤公式且来源为 "counter"，绝不递归触发卖血技；治疗不溢出兵力上限。
- */
-export function tryTriggerCounterSkill({
-  defender,
-  attacker,
-  damageSource,
-  actualDamage,
+export function executePreAttackControl({
+  actor,
+  target,
+  units,
   rng,
   events,
   round,
   applyDamage
 }) {
-  if (damageSource !== "normal") return false;
+  if (!actor.alive || !target || !target.alive) return false;
+  const entry = actor.skills[SKILL_TYPES.CONTROL];
+  if (!entry || entry.skill.timing !== "before") return false;
+
+  const { skill, hero } = entry;
+
+  // 黄盖·苦肉：自损至少留 1 兵，cost <= 0 时禁止发动
+  if (skill.kind === "ku_rou") {
+    const firstCost = computeSafeSelfCost(actor.hp, actor.maxHp, skill.selfCostRatio);
+    if (firstCost <= 0) return false;
+    if (!rng.roll(skill.chance)) return false;
+
+    let count = 0;
+    const maxTriggers = skill.maxTriggers || 3;
+    while (count < maxTriggers && actor.alive) {
+      const nextCost = computeSafeSelfCost(actor.hp, actor.maxHp, skill.selfCostRatio);
+      if (nextCost <= 0) break;
+
+      if (count > 0 && !rng.roll(skill.chainChance)) {
+        break;
+      }
+
+      count += 1;
+      events.push({
+        type: "skill_trigger",
+        round,
+        actorId: actor.id,
+        actorName: actor.name,
+        targetId: actor.id,
+        targetName: actor.name,
+        skillId: skill.id,
+        skillName: skill.name,
+        skillType: SKILL_TYPES.CONTROL,
+        sourceHeroName: hero.name,
+        triggerIndex: count,
+        isChain: count > 1
+      });
+
+      applySelfCost(actor, skill.selfCostRatio, skill.name, events, round, count);
+      const bonus = Math.round(actor.might * skill.dealBonusRatio);
+      addOneShotStatus({
+        actor,
+        target: actor,
+        field: "nextDealBonus",
+        amount: bonus,
+        skillName: skill.name,
+        events,
+        round
+      });
+    }
+    return count > 0;
+  }
+
+  if (!rng.roll(skill.chance)) return false;
+
+  if (skill.kind === "long_dan") {
+    events.push({
+      type: "skill_trigger",
+      round,
+      actorId: actor.id,
+      actorName: actor.name,
+      targetId: actor.id,
+      targetName: actor.name,
+      skillId: skill.id,
+      skillName: skill.name,
+      skillType: SKILL_TYPES.CONTROL,
+      sourceHeroName: hero.name
+    });
+    addOneShotStatus({
+      actor,
+      target: actor,
+      field: "nextDealBonus",
+      amount: Math.round(actor.might * skill.dealBonusRatio),
+      skillName: skill.name,
+      events,
+      round
+    });
+    addOneShotStatus({
+      actor,
+      target: actor,
+      field: "nextTakenReduction",
+      amount: Math.round(actor.might * skill.takenReductionRatio),
+      skillName: skill.name,
+      events,
+      round
+    });
+    return true;
+  }
+
+  if (skill.kind === "fan_jian") {
+    events.push({
+      type: "skill_trigger",
+      round,
+      actorId: actor.id,
+      actorName: actor.name,
+      targetId: target.id,
+      targetName: target.name,
+      skillId: skill.id,
+      skillName: skill.name,
+      skillType: SKILL_TYPES.CONTROL,
+      sourceHeroName: hero.name
+    });
+
+    // 先造成智力直伤（触发卖血与阵亡判定），再仅对仍存活的原目标施加降伤
+    applyDamage({
+      attacker: actor,
+      target,
+      multiplier: skill.damageMultiplier,
+      statKey: "intellect",
+      source: "control",
+      skillName: skill.name,
+      round
+    });
+
+    if (actor.alive && target.alive) {
+      addOneShotStatus({
+        actor,
+        target,
+        field: "nextDealPenalty",
+        amount: Math.round(actor.intellect * skill.dealPenaltyRatio),
+        skillName: skill.name,
+        events,
+        round
+      });
+    }
+    return true;
+  }
+
+  if (skill.kind === "ren_de") {
+    events.push({
+      type: "skill_trigger",
+      round,
+      actorId: actor.id,
+      actorName: actor.name,
+      targetId: actor.id,
+      targetName: actor.name,
+      skillId: skill.id,
+      skillName: skill.name,
+      skillType: SKILL_TYPES.CONTROL,
+      sourceHeroName: hero.name
+    });
+
+    const healTargetAmount = Math.round(actor.command * skill.healRatio);
+    const missing = Math.max(0, actor.maxHp - actor.hp);
+    const actualHeal = Math.min(healTargetAmount, missing);
+    actor.hp += actualHeal;
+
+    events.push({
+      type: "heal",
+      round,
+      actorId: actor.id,
+      actorName: actor.name,
+      targetId: actor.id,
+      targetName: actor.name,
+      source: "control",
+      skillName: skill.name,
+      amount: actualHeal,
+      hp: actor.hp,
+      maxHp: actor.maxHp
+    });
+
+    // 随机选一名其他存活队友（不含自身）
+    const otherAllies = units
+      .filter((u) => u.side === actor.side && u.id !== actor.id && u.alive)
+      .sort((a, b) => a.slotIndex - b.slotIndex);
+
+    if (otherAllies.length > 0) {
+      const pickedIndex =
+        otherAllies.length === 1
+          ? 0
+          : Math.min(otherAllies.length - 1, Math.floor(rng.next() * otherAllies.length));
+      const ally = otherAllies[pickedIndex];
+      addOneShotStatus({
+        actor,
+        target: ally,
+        field: "nextDealBonus",
+        amount: Math.round(actor.command * skill.allyDealBonusRatio),
+        skillName: skill.name,
+        events,
+        round
+      });
+    }
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * 攻击技替代普攻判定（典韦·强袭在 1 兵无法自损时禁止发动并回退普攻）。
+ */
+export function tryRollAttackSkill(actor, rng) {
+  if (!actor.alive) return null;
+  const entry = actor.skills[SKILL_TYPES.ATTACK];
+  if (!entry) return null;
+
+  if (entry.skill.kind === "qiang_xi") {
+    const cost = computeSafeSelfCost(actor.hp, actor.maxHp, entry.skill.selfCostRatio);
+    if (cost <= 0) return null;
+  }
+
+  if (!rng.roll(entry.skill.chance)) return null;
+  return entry;
+}
+
+/**
+ * 郭嘉·遗计（受伤概率触发 / 阵亡独立必发），按席位顺序最多选 2 名其他存活队友。
+ */
+export function executeYiJi({ defender, entry, units, events, round, isDeathTrigger }) {
+  const { skill, hero } = entry;
+  const otherAllies = units
+    .filter((u) => u.side === defender.side && u.id !== defender.id && u.alive)
+    .sort((a, b) => a.slotIndex - b.slotIndex)
+    .slice(0, skill.maxTargets || 2);
+
+  events.push({
+    type: "skill_trigger",
+    round,
+    actorId: defender.id,
+    actorName: defender.name,
+    targetId: otherAllies[0]?.id || null,
+    targetName: otherAllies.map((a) => a.name).join("、") || "无有效队友",
+    skillId: skill.id,
+    skillName: skill.name,
+    skillType: SKILL_TYPES.COUNTER,
+    sourceHeroName: hero.name,
+    isDeathTrigger: Boolean(isDeathTrigger),
+    noValidTarget: otherAllies.length === 0
+  });
+
+  if (otherAllies.length === 0) return true;
+
+  const reductionAmount = Math.round(defender.intellect * skill.takenReductionRatio);
+  for (const ally of otherAllies) {
+    addOneShotStatus({
+      actor: defender,
+      target: ally,
+      field: "nextTakenReduction",
+      amount: reductionAmount,
+      skillName: skill.name,
+      events,
+      round
+    });
+  }
+  return true;
+}
+
+/**
+ * 存活卖血技判定（仅 normal / attack / control 有效伤害且受击者仍存活时判定；严禁 counter 与 self_cost 触发）。
+ */
+export function tryTriggerCounterOnDamaged({
+  defender,
+  attacker,
+  damageSource,
+  actualDamage,
+  units,
+  rng,
+  events,
+  round,
+  applyDamage
+}) {
+  if (!COUNTER_ALLOWED_SOURCES.has(damageSource)) return false;
   if (actualDamage <= 0) return false;
   if (!defender.alive) return false;
 
@@ -131,43 +396,97 @@ export function tryTriggerCounterSkill({
   if (!rng.roll(entry.skill.chance)) return false;
 
   const { skill, hero } = entry;
-  events.push({
-    type: "skill_trigger",
-    round,
-    actorId: defender.id,
-    actorName: defender.name,
-    targetId: skill.effect === "heal" ? defender.id : attacker.id,
-    targetName: skill.effect === "heal" ? defender.name : attacker.name,
-    skillId: skill.id,
-    skillName: skill.name,
-    skillType: SKILL_TYPES.COUNTER,
-    sourceHeroName: hero.name
-  });
 
-  if (skill.effect === "heal") {
-    const missing = Math.max(0, defender.maxHp - defender.hp);
-    const actualHeal = Math.min(skill.healAmount, missing);
-    defender.hp += actualHeal;
+  if (skill.kind === "yi_ji") {
+    return executeYiJi({
+      defender,
+      entry,
+      units,
+      events,
+      round,
+      isDeathTrigger: false
+    });
+  }
+
+  if (skill.kind === "gang_lie") {
+    if (!attacker || !attacker.alive) return false;
     events.push({
-      type: "heal",
+      type: "skill_trigger",
       round,
       actorId: defender.id,
       actorName: defender.name,
-      targetId: defender.id,
-      targetName: defender.name,
+      targetId: attacker.id,
+      targetName: attacker.name,
+      skillId: skill.id,
+      skillName: skill.name,
+      skillType: SKILL_TYPES.COUNTER,
+      sourceHeroName: hero.name
+    });
+    applyDamage({
+      attacker: defender,
+      target: attacker,
+      multiplier: skill.damageMultiplier,
+      statKey: "command",
       source: "counter",
       skillName: skill.name,
-      amount: actualHeal,
-      hp: defender.hp,
-      maxHp: defender.maxHp
+      round
     });
     return true;
   }
 
-  if (skill.effect === "damage" && attacker.alive) {
-    applyDamage(defender, attacker, skill.multiplier, "counter", skill.name);
+  if (skill.kind === "jian_xiong") {
+    events.push({
+      type: "skill_trigger",
+      round,
+      actorId: defender.id,
+      actorName: defender.name,
+      targetId: attacker?.id || defender.id,
+      targetName: attacker?.name || defender.name,
+      skillId: skill.id,
+      skillName: skill.name,
+      skillType: SKILL_TYPES.COUNTER,
+      sourceHeroName: hero.name
+    });
+    if (attacker && attacker.alive) {
+      addOneShotStatus({
+        actor: defender,
+        target: attacker,
+        field: "nextDealPenalty",
+        amount: Math.round(defender.command * skill.enemyDealPenaltyRatio),
+        skillName: skill.name,
+        events,
+        round
+      });
+    }
+    addOneShotStatus({
+      actor: defender,
+      target: defender,
+      field: "nextDealBonus",
+      amount: Math.round(defender.command * skill.selfDealBonusRatio),
+      skillName: skill.name,
+      events,
+      round
+    });
     return true;
   }
 
   return false;
+}
+
+/**
+ * 阵亡独立必发卖血（仅郭嘉·遗计，含被刚烈击杀；不消耗概率、不产生反击递归）。
+ */
+export function triggerDeathCounterIfApplicable({ defender, units, events, round }) {
+  const entry = defender?.skills?.[SKILL_TYPES.COUNTER];
+  if (!entry || !entry.skill.triggerOnDeath || entry.skill.kind !== "yi_ji") {
+    return false;
+  }
+  return executeYiJi({
+    defender,
+    entry,
+    units,
+    events,
+    round,
+    isDeathTrigger: true
+  });
 }

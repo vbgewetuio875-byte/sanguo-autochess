@@ -362,11 +362,11 @@ export function createFormationView(container, callbacks) {
         </div>
 
         <div class="detail-section">
-          <h3>四维与主副将核心规则</h3>
+          <h3>四维与专属技能核心规则</h3>
           <ul class="rule-list">
-            <li><strong>武力 / 智力只取较高一项</strong>参与伤害结算，严禁相加或双重加成。</li>
-            <li><strong>统率</strong>提供防御减伤（⌊统率×0.3⌋，占位）并决定行动先手；<strong>兵力</strong>为血量上限。</li>
-            <li>副将<strong>不提供任何基础属性加成</strong>，仅提供技能，且 4 大类型禁止同类冲突。</li>
+            <li><strong>普攻取武/智较高项</strong>；各专属技能严格按自身指定的<strong>武力 / 智力 / 统率</strong>计算。</li>
+            <li><strong>统率</strong>提供线性减伤（⌊统率×0.3⌋）并决定先手；一次性增伤/降伤/减免在单次实际伤害时消耗。</li>
+            <li>副将<strong>不提供基础属性加成</strong>，仅提供技能，四大类型禁止同类冲突（攻4/控4/卖3/被1）。</li>
           </ul>
         </div>
 

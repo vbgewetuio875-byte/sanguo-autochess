@@ -1,4 +1,4 @@
-// 编队规则常量、四维校验、武智取高与统率减伤公式（纯逻辑，零 DOM 依赖）
+// 编队规则常量、四维校验、武智取高与统一一次性状态/统率伤害管线（纯逻辑，零 DOM 依赖）
 
 import {
   HERO_MAP,
@@ -12,6 +12,14 @@ export const SQUAD_COUNT = 2;
 export const MAX_DEPUTIES = 3;
 export const MAX_ROUNDS = 50;
 export const COMMAND_DEFENSE_RATIO = 0.3;
+export const STATUS_CAP = 300;
+
+export const STAT_LABELS = Object.freeze({
+  might: "武力",
+  intellect: "智力",
+  command: "统率",
+  hybrid: "武/智"
+});
 
 export function isValidFourStats(stats) {
   if (!stats || typeof stats !== "object") return false;
@@ -28,7 +36,7 @@ export function isValidFourStats(stats) {
 }
 
 /**
- * 武力与智力只结算较高一方，严禁相加、平均或双重加成。
+ * 普攻：武力与智力只结算较高一方，严禁相加、平均或双重加成。
  */
 export function getEffectivePowerInfo(stats) {
   const might = stats.might;
@@ -43,23 +51,74 @@ export function getEffectivePowerInfo(stats) {
 }
 
 /**
- * 统一伤害公式（普攻/攻击技/反击技均仅经一次统率减伤，最低保底 1 点伤害）。
+ * 获取技能指定的单一计算属性，禁止自动取武智较高项。
  */
-export function calculateDamage(attackerStats, defenderStats, multiplier = 1) {
-  const { power, powerType, powerLabel } = getEffectivePowerInfo(attackerStats);
-  const rawDamage = Math.max(1, Math.round(power * multiplier));
+export function getSpecifiedStatInfo(stats, statKey) {
+  if (statKey === "might") {
+    return { power: stats.might, powerType: "might", powerLabel: "武力" };
+  }
+  if (statKey === "intellect") {
+    return { power: stats.intellect, powerType: "intellect", powerLabel: "智力" };
+  }
+  if (statKey === "command") {
+    return { power: stats.command, powerType: "command", powerLabel: "统率" };
+  }
+  return getEffectivePowerInfo(stats);
+}
+
+/**
+ * 计算自损兵力安全值：至少保留 1 兵，绝不致死。
+ */
+export function computeSafeSelfCost(hp, maxHp, ratio) {
+  if (hp <= 1 || maxHp <= 0 || ratio <= 0) return 0;
+  return Math.max(0, Math.min(hp - 1, Math.round(maxHp * ratio)));
+}
+
+/**
+ * 统一伤害管线（严格按 Codex MVP-1.3 顺序）：
+ * 原始伤害 → +nextDealBonus → -nextDealPenalty → 非负截断
+ * → 统率减伤一次 → -nextTakenReduction → 最低保底 1 伤
+ */
+export function calculateDamage(attackerStats, defenderStats, multiplier = 1, options = {}) {
+  const {
+    statKey = null,
+    dealBonus = 0,
+    dealPenalty = 0,
+    takenReduction = 0
+  } = options;
+
+  const powerInfo = statKey
+    ? getSpecifiedStatInfo(attackerStats, statKey)
+    : getEffectivePowerInfo(attackerStats);
+
+  const rawDamage = Math.max(1, Math.round(powerInfo.power * multiplier));
+  const safeDealBonus = Math.max(0, Math.round(dealBonus));
+  const safeDealPenalty = Math.max(0, Math.round(dealPenalty));
+  const safeTakenReduction = Math.max(0, Math.round(takenReduction));
+
+  const afterDealMods = Math.max(0, rawDamage + safeDealBonus - safeDealPenalty);
   const defense = Math.floor(defenderStats.command * COMMAND_DEFENSE_RATIO);
-  const damage = Math.max(1, rawDamage - defense);
-  const reduction = Math.max(0, rawDamage - damage);
+  const afterCommand = Math.max(0, afterDealMods - defense);
+  const damage = Math.max(1, afterCommand - safeTakenReduction);
+
+  // 统率实际减伤口径：不含保底和溢出，兼容旧字段 reduction
+  const commandReduction = Math.max(0, afterDealMods - Math.max(1, afterCommand));
+  const totalReduction = Math.max(0, afterDealMods - damage);
 
   return {
-    effectivePower: power,
-    powerType,
-    powerLabel,
+    effectivePower: powerInfo.power,
+    powerType: powerInfo.powerType,
+    powerLabel: powerInfo.powerLabel,
     rawDamage,
+    dealBonus: safeDealBonus,
+    dealPenalty: safeDealPenalty,
+    afterDealMods,
     command: defenderStats.command,
     defense,
-    reduction,
+    commandReduction,
+    takenReduction: safeTakenReduction,
+    reduction: commandReduction,
+    totalReduction,
     damage
   };
 }
@@ -121,9 +180,6 @@ export function getSquadBaseStats(squad, heroMap = HERO_MAP) {
   };
 }
 
-/**
- * 返回主将+副将汇总后的四大技能槽映射。
- */
 export function getSquadSkillSlots(squad, heroMap = HERO_MAP) {
   const slots = {
     [SKILL_TYPES.ATTACK]: null,

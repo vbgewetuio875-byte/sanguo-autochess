@@ -11,45 +11,89 @@ function formatEventLog(ev) {
       };
     case "round_start":
       return { cls: "log-round", text: `—— 第 ${ev.round} 回合 ——` };
-    case "stun_skip":
-      return { cls: "log-control", text: `[R${ev.round}] ${ev.unitName} 处于眩晕状态，跳过本次行动` };
+    case "self_cost":
+      return {
+        cls: "log-self-cost",
+        text: `[R${ev.round}] ${ev.unitName} 发动【${ev.skillName}】${ev.triggerIndex > 1 ? `（第 ${ev.triggerIndex} 次连触）` : ""}自损 ${ev.amount} 兵力（剩余兵力 ${ev.hp}/${ev.maxHp}）`
+      };
     case "skill_trigger":
       if (ev.skillType === "control") {
-        const timingLabel = ev.timing === "before" ? "普攻前" : "普攻后";
+        const chainText = ev.isChain ? `（第 ${ev.triggerIndex} 次连续触发）` : "";
         return {
           cls: "log-control",
-          text: `[R${ev.round}] ${ev.actorName} ${timingLabel}触发控场技【${ev.skillName}】`
+          text: `[R${ev.round}] ${ev.actorName} 攻击前触发控场技【${ev.skillName}】${chainText}`
         };
       }
       if (ev.skillType === "attack") {
+        const extra = ev.bonusActive
+          ? "（目标武力较低，触发强化！）"
+          : ev.totalHits
+            ? `（连续 ${ev.totalHits} 段）`
+            : ev.isAoe
+              ? "（敌方全体）"
+              : "";
         return {
           cls: "log-attack",
-          text: `[R${ev.round}] ${ev.actorName} 触发攻击技【${ev.skillName}】（替代普攻）`
+          text: `[R${ev.round}] ${ev.actorName} 触发攻击技【${ev.skillName}】${extra}`
         };
       }
       if (ev.skillType === "counter") {
+        const deathTag = ev.isDeathTrigger ? "阵亡必定触发" : "受伤触发";
+        const noTargetTag = ev.noValidTarget ? "（无存活队友目标）" : "";
         return {
           cls: "log-counter",
-          text: `[R${ev.round}] ${ev.actorName} 受普攻触发卖血技【${ev.skillName}】`
+          text: `[R${ev.round}] ${ev.actorName} ${deathTag}卖血技【${ev.skillName}】${noTargetTag}`
         };
       }
       return null;
-    case "status_apply":
+    case "status_apply": {
+      const label =
+        ev.field === "nextDealBonus"
+          ? `下一次输出增加 +${ev.amount}（当前 +${ev.value}）`
+          : ev.field === "nextDealPenalty"
+            ? `下一次输出降低 -${ev.amount}（当前 -${ev.value}）`
+            : `下一次受击减免 +${ev.amount}（当前 ${ev.value}）`;
       return {
         cls: "log-control",
-        text: `[R${ev.round}] ${ev.targetName} ${ev.alreadyActive ? "已处于眩晕（不叠加）" : "陷入眩晕（跳过下次行动）"}`
+        text: `[R${ev.round}] ${ev.targetName} 因【${ev.skillName}】获得${label}`
       };
+    }
+    case "status_consume": {
+      const parts = [];
+      if (ev.consumed.nextDealBonus > 0) parts.push(`增伤+${ev.consumed.nextDealBonus}`);
+      if (ev.consumed.nextDealPenalty > 0) parts.push(`降伤-${ev.consumed.nextDealPenalty}`);
+      if (ev.consumed.nextTakenReduction > 0) parts.push(`受击减免${ev.consumed.nextTakenReduction}`);
+      return {
+        cls: "log-system",
+        text: `[R${ev.round}] ${ev.unitName} 消耗一次性状态（${parts.join(" / ")}）`
+      };
+    }
     case "damage": {
       const sourceText =
         ev.source === "attack"
           ? `发动攻击技【${ev.skillName}】`
           : ev.source === "counter"
             ? `发动卖血反击【${ev.skillName}】`
-            : "发起普攻";
+            : ev.source === "control"
+              ? `发动控场直伤【${ev.skillName}】`
+              : "发起普攻";
+      const hitText = ev.hitIndex ? `（第 ${ev.hitIndex}/${ev.totalHits} 段）` : "";
       const powerTag = ev.powerLabel ? `【${ev.powerLabel}结算】` : "";
+      const modParts = [`原始 ${ev.rawDamage}`];
+      if (ev.dealBonus > 0) modParts.push(`增伤 +${ev.dealBonus}`);
+      if (ev.dealPenalty > 0) modParts.push(`降伤 -${ev.dealPenalty}`);
+      modParts.push(`统率减伤 ${ev.reduction}`);
+      if (ev.takenReduction > 0) modParts.push(`状态减免 ${ev.takenReduction}`);
       return {
-        cls: ev.source === "attack" ? "log-attack" : ev.source === "counter" ? "log-counter" : "log-normal",
-        text: `[R${ev.round}] ${ev.actorName}${powerTag}${sourceText}命中 ${ev.targetName}，原始伤害 ${ev.rawDamage}，统率减伤 ${ev.reduction}，实际伤害 ${ev.amount}（剩余兵力 ${ev.hp}/${ev.maxHp}）`
+        cls:
+          ev.source === "attack"
+            ? "log-attack"
+            : ev.source === "counter"
+              ? "log-counter"
+              : ev.source === "control"
+                ? "log-control"
+                : "log-normal",
+        text: `[R${ev.round}] ${ev.actorName}${powerTag}${sourceText}${hitText}命中 ${ev.targetName}（${modParts.join("，")}），实际伤害 ${ev.amount}（剩余兵力 ${ev.hp}/${ev.maxHp}）`
       };
     }
     case "heal":

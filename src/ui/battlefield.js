@@ -1,4 +1,4 @@
-// 2D 自动战斗舞台渲染：左右阵型 2D 立牌、血条、眩晕状态、攻击前移、飘字与阵亡表现
+// 2D 自动战斗舞台渲染：左右阵型立牌、四维属性、一次性攻防状态徽章、飘字与动效
 
 import { SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
 import { getEffectivePowerInfo } from "../core/rules.js";
@@ -53,7 +53,10 @@ export function createBattlefieldView(stageEl) {
         ...u,
         baseStats: { ...u.baseStats },
         deputyNames: [...u.deputyNames],
-        skills: { ...u.skills }
+        skills: { ...u.skills },
+        nextDealBonus: u.nextDealBonus || 0,
+        nextDealPenalty: u.nextDealPenalty || 0,
+        nextTakenReduction: u.nextTakenReduction || 0
       });
     }
     renderStage();
@@ -64,6 +67,20 @@ export function createBattlefieldView(stageEl) {
     const mMark = info.powerType === "might" || info.powerType === "hybrid" ? "★" : "";
     const iMark = info.powerType === "intellect" || info.powerType === "hybrid" ? "★" : "";
     return `武 ${unit.might}${mMark} · 智 ${unit.intellect}${iMark} · 统 ${unit.command}`;
+  }
+
+  function renderStatusChips(unit) {
+    const chips = [];
+    if (unit.nextDealBonus > 0) {
+      chips.push(`<span class="status-chip status-chip-bonus">↑增伤+${unit.nextDealBonus}</span>`);
+    }
+    if (unit.nextDealPenalty > 0) {
+      chips.push(`<span class="status-chip status-chip-penalty">↓输出-${unit.nextDealPenalty}</span>`);
+    }
+    if (unit.nextTakenReduction > 0) {
+      chips.push(`<span class="status-chip status-chip-shield">🛡减免${unit.nextTakenReduction}</span>`);
+    }
+    return chips.join("");
   }
 
   function renderUnitCard(unit) {
@@ -85,7 +102,7 @@ export function createBattlefieldView(stageEl) {
 
     return `
       <div
-        class="battle-unit side-${unit.side} ${unit.alive ? "" : "is-dead"} ${unit.stunned ? "is-stunned" : ""}"
+        class="battle-unit side-${unit.side} ${unit.alive ? "" : "is-dead"}"
         data-unit-id="${unit.id}"
       >
         <div class="float-layer" data-float-layer="${unit.id}"></div>
@@ -98,7 +115,6 @@ export function createBattlefieldView(stageEl) {
             <div class="unit-name-row">
               <strong>${escapeHtml(unit.name)}</strong>
               <span class="seat-tag">${unit.side === "player" ? "我" : "敌"}${unit.slotIndex + 1}</span>
-              <span class="stun-badge ${unit.stunned ? "is-visible" : ""}" data-stun-badge="${unit.id}">⚡眩晕</span>
             </div>
             <div class="unit-deputies">
               副将：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join(" / ")) : "无"}
@@ -108,6 +124,8 @@ export function createBattlefieldView(stageEl) {
             </div>
           </div>
         </div>
+
+        <div class="unit-status-row" data-status-row="${unit.id}">${renderStatusChips(unit)}</div>
 
         <div class="hp-bar-wrap">
           <div class="hp-bar-track">
@@ -161,14 +179,13 @@ export function createBattlefieldView(stageEl) {
     const fill = el.querySelector(`[data-hp-fill="${unitId}"]`);
     const hpText = el.querySelector(`[data-hp-text="${unitId}"]`);
     const metrics = el.querySelector(`[data-metrics="${unitId}"]`);
-    const stunBadge = el.querySelector(`[data-stun-badge="${unitId}"]`);
+    const statusRow = el.querySelector(`[data-status-row="${unitId}"]`);
 
     const pct = u.maxHp > 0 ? Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)) : 0;
     if (fill) fill.style.width = `${pct}%`;
     if (hpText) hpText.textContent = `兵 ${u.hp} / ${u.maxHp}`;
     if (metrics) metrics.textContent = formatUnitMetrics(u);
-    if (stunBadge) stunBadge.classList.toggle("is-visible", Boolean(u.stunned));
-    el.classList.toggle("is-stunned", Boolean(u.stunned));
+    if (statusRow) statusRow.innerHTML = renderStatusChips(u);
     el.classList.toggle("is-dead", !u.alive);
   }
 
@@ -225,32 +242,58 @@ export function createBattlefieldView(stageEl) {
         setCaption(`第 ${ev.round} 回合`, "按统率顺序行动");
         break;
 
-      case "stun_skip": {
-        const u = unitStates.get(ev.unitId);
-        if (u) {
-          u.stunned = false;
-          updateUnitDom(ev.unitId);
-          spawnFloat(ev.unitId, "眩晕跳过", "control");
-        }
-        setCaption(`第 ${ev.round} 回合`, `${ev.unitName} 处于眩晕，跳过行动`);
-        break;
-      }
-
       case "skill_trigger": {
         const el = getUnitEl(ev.actorId);
         const chip = el?.querySelector(`[data-skill-type="${ev.skillType}"]`);
         if (chip) pulseClass(chip, "is-triggered", animScale + 180);
-        spawnFloat(ev.actorId, `【${ev.skillName}】`, ev.skillType);
-        setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.skillName}】`);
+        const suffix = ev.isDeathTrigger
+          ? "·阵亡必发"
+          : ev.isChain
+            ? `×${ev.triggerIndex}`
+            : ev.bonusActive
+              ? "·破武"
+              : "";
+        spawnFloat(ev.actorId, `【${ev.skillName}${suffix}】`, ev.skillType);
+        setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.skillName}${suffix}】`);
+        break;
+      }
+
+      case "self_cost": {
+        const u = unitStates.get(ev.unitId);
+        if (u) {
+          u.hp = ev.hp;
+          u.maxHp = ev.maxHp;
+          updateUnitDom(ev.unitId);
+          spawnFloat(ev.unitId, `自损-${ev.amount}`, "self-cost");
+        }
         break;
       }
 
       case "status_apply": {
         const t = unitStates.get(ev.targetId);
-        if (t && ev.status === "stun") {
-          t.stunned = true;
+        if (t && ev.statuses) {
+          t.nextDealBonus = ev.statuses.nextDealBonus;
+          t.nextDealPenalty = ev.statuses.nextDealPenalty;
+          t.nextTakenReduction = ev.statuses.nextTakenReduction;
           updateUnitDom(ev.targetId);
-          spawnFloat(ev.targetId, ev.alreadyActive ? "已眩晕" : "⚡眩晕!", "control");
+          if (ev.field === "nextDealBonus") {
+            spawnFloat(ev.targetId, `↑增伤+${ev.amount}`, "buff");
+          } else if (ev.field === "nextDealPenalty") {
+            spawnFloat(ev.targetId, `↓输出-${ev.amount}`, "debuff");
+          } else if (ev.field === "nextTakenReduction") {
+            spawnFloat(ev.targetId, `🛡减免+${ev.amount}`, "shield");
+          }
+        }
+        break;
+      }
+
+      case "status_consume": {
+        const u = unitStates.get(ev.unitId);
+        if (u && ev.statuses) {
+          u.nextDealBonus = ev.statuses.nextDealBonus;
+          u.nextDealPenalty = ev.statuses.nextDealPenalty;
+          u.nextTakenReduction = ev.statuses.nextTakenReduction;
+          updateUnitDom(ev.unitId);
         }
         break;
       }
@@ -276,10 +319,18 @@ export function createBattlefieldView(stageEl) {
           target.maxHp = ev.maxHp;
           updateUnitDom(ev.targetId);
           pulseClass(getUnitEl(ev.targetId), "anim-hit", animScale);
-          const tag = ev.source === "attack" ? "技能" : ev.source === "counter" ? "反击" : "";
+          const hitPrefix = ev.hitIndex ? `第${ev.hitIndex}段 ` : "";
+          const tag =
+            ev.source === "attack"
+              ? "技能"
+              : ev.source === "counter"
+                ? "反击"
+                : ev.source === "control"
+                  ? "直伤"
+                  : "";
           spawnFloat(
             ev.targetId,
-            `${tag}-${ev.amount}`,
+            `${hitPrefix}${tag}-${ev.amount}`,
             ev.source === "attack" ? "attack-dmg" : "damage"
           );
         }
@@ -301,8 +352,10 @@ export function createBattlefieldView(stageEl) {
         const u = unitStates.get(ev.unitId);
         if (u) {
           u.alive = false;
-          u.stunned = false;
           u.hp = 0;
+          u.nextDealBonus = 0;
+          u.nextDealPenalty = 0;
+          u.nextTakenReduction = 0;
           updateUnitDom(ev.unitId);
           spawnFloat(ev.unitId, "阵亡", "defeated");
         }

@@ -1,4 +1,4 @@
-// 2v2 回合制自动战斗核心引擎（四维属性：武力/智力取高、统率减伤与先手、确定性事件流）
+// 2v2 回合制自动战斗核心引擎（MVP-1.3 十二武将专属技能、统一伤害管线、一次性状态、确定性事件流）
 
 import { HERO_MAP, SKILL_TYPES, getHeroById } from "./heroes.js";
 import {
@@ -12,9 +12,12 @@ import {
 import { createRng } from "./rng.js";
 import {
   applyPassiveSkill,
+  applySelfCost,
+  executePreAttackControl,
+  getStatusSnapshot,
+  triggerDeathCounterIfApplicable,
   tryRollAttackSkill,
-  tryTriggerControlSkill,
-  tryTriggerCounterSkill
+  tryTriggerCounterOnDamaged
 } from "./skills.js";
 
 function buildUnit(side, slotIndex, squad, heroMap) {
@@ -46,7 +49,10 @@ function buildUnit(side, slotIndex, squad, heroMap) {
     maxHp: baseStats.troops,
     hp: baseStats.troops,
     alive: true,
-    stunned: false,
+    nextDealBonus: 0,
+    nextDealPenalty: 0,
+    nextTakenReduction: 0,
+    passiveEvaluated: false,
     passiveApplied: false,
     skills
   };
@@ -74,7 +80,9 @@ function snapshotUnit(unit) {
     hp: unit.hp,
     maxHp: unit.maxHp,
     alive: unit.alive,
-    stunned: unit.stunned,
+    nextDealBonus: unit.nextDealBonus,
+    nextDealPenalty: unit.nextDealPenalty,
+    nextTakenReduction: unit.nextTakenReduction,
     skills: {
       [SKILL_TYPES.ATTACK]: unit.skills[SKILL_TYPES.ATTACK]
         ? {
@@ -85,8 +93,7 @@ function snapshotUnit(unit) {
       [SKILL_TYPES.CONTROL]: unit.skills[SKILL_TYPES.CONTROL]
         ? {
             name: unit.skills[SKILL_TYPES.CONTROL].skill.name,
-            heroName: unit.skills[SKILL_TYPES.CONTROL].hero.name,
-            timing: unit.skills[SKILL_TYPES.CONTROL].skill.timing
+            heroName: unit.skills[SKILL_TYPES.CONTROL].hero.name
           }
         : null,
       [SKILL_TYPES.COUNTER]: unit.skills[SKILL_TYPES.COUNTER]
@@ -113,6 +120,12 @@ function selectTarget(actor, units) {
 
   const opposite = enemies.find((e) => e.slotIndex === actor.slotIndex);
   return opposite || enemies[0];
+}
+
+function getLivingEnemiesSorted(actor, units) {
+  return units
+    .filter((u) => u.side !== actor.side && u.alive)
+    .sort((a, b) => a.slotIndex - b.slotIndex);
 }
 
 function getWinner(units) {
@@ -162,10 +175,10 @@ export function runBattle({
     units: units.map(snapshotUnit)
   });
 
-  // 开战被动技初始化（按固定席位顺序，绝不重复叠加，且先于首回合统率排序生效）
+  // 开战被动初始化（按固定席位顺序，先于首回合统率排序生效，禁止重复叠加）
   const initOrder = [...units].sort((a, b) => a.seatOrder - b.seatOrder);
   for (const unit of initOrder) {
-    applyPassiveSkill(unit, events);
+    applyPassiveSkill(unit, rng, events);
   }
 
   const initialUnits = units.map(snapshotUnit);
@@ -173,10 +186,70 @@ export function runBattle({
   let winner = getWinner(units);
   let lastRound = 0;
 
-  // 统一伤害结算入口：普攻 / 攻击技 / 卖血反击均仅经过一次统率减伤
-  const applyDamage = (attacker, target, multiplier, source, skillName, round) => {
-    if (!target.alive) return 0;
-    const calc = calculateDamage(attacker, target, multiplier);
+  /**
+   * 统一伤害入口：
+   * 1) 消耗攻防双方当前一次性状态
+   * 2) 经过一次统率减伤与保底 1 伤
+   * 3) 若致死：清除阵亡者状态、发 unit_defeated、独立触发遗计阵亡必发、再检查胜负
+   * 4) 若存活：对允许的敌方伤害来源立即判定存活卖血技、再检查胜负
+   */
+  const applyDamage = ({
+    attacker,
+    target,
+    multiplier = 1.0,
+    statKey = null,
+    source = "normal",
+    skillName = "普攻",
+    round,
+    hitIndex = null,
+    totalHits = null
+  }) => {
+    if (!attacker || !target || !target.alive) return 0;
+
+    const usedDealBonus = attacker.nextDealBonus;
+    const usedDealPenalty = attacker.nextDealPenalty;
+    const usedTakenReduction = target.nextTakenReduction;
+
+    const calc = calculateDamage(attacker, target, multiplier, {
+      statKey,
+      dealBonus: usedDealBonus,
+      dealPenalty: usedDealPenalty,
+      takenReduction: usedTakenReduction
+    });
+
+    // 状态参与本次单次伤害计算后立即清零
+    if (usedDealBonus > 0 || usedDealPenalty > 0) {
+      attacker.nextDealBonus = 0;
+      attacker.nextDealPenalty = 0;
+      events.push({
+        type: "status_consume",
+        round,
+        unitId: attacker.id,
+        unitName: attacker.name,
+        consumed: {
+          nextDealBonus: usedDealBonus,
+          nextDealPenalty: usedDealPenalty,
+          nextTakenReduction: 0
+        },
+        statuses: getStatusSnapshot(attacker)
+      });
+    }
+    if (usedTakenReduction > 0) {
+      target.nextTakenReduction = 0;
+      events.push({
+        type: "status_consume",
+        round,
+        unitId: target.id,
+        unitName: target.name,
+        consumed: {
+          nextDealBonus: 0,
+          nextDealPenalty: 0,
+          nextTakenReduction: usedTakenReduction
+        },
+        statuses: getStatusSnapshot(target)
+      });
+    }
+
     const actualDamage = Math.min(target.hp, calc.damage);
     target.hp = Math.max(0, target.hp - actualDamage);
 
@@ -189,12 +262,17 @@ export function runBattle({
       targetName: target.name,
       source,
       skillName: skillName || "普攻",
+      hitIndex,
+      totalHits,
       effectivePower: calc.effectivePower,
       powerType: calc.powerType,
       powerLabel: calc.powerLabel,
       rawDamage: calc.rawDamage,
+      dealBonus: calc.dealBonus,
+      dealPenalty: calc.dealPenalty,
       command: calc.command,
-      reduction: calc.reduction,
+      reduction: calc.commandReduction,
+      takenReduction: calc.takenReduction,
       amount: actualDamage,
       hp: target.hp,
       maxHp: target.maxHp
@@ -203,7 +281,9 @@ export function runBattle({
     if (target.hp <= 0) {
       target.hp = 0;
       target.alive = false;
-      target.stunned = false;
+      target.nextDealBonus = 0;
+      target.nextDealPenalty = 0;
+      target.nextTakenReduction = 0;
       events.push({
         type: "unit_defeated",
         round,
@@ -214,7 +294,26 @@ export function runBattle({
         byName: attacker.name,
         source
       });
+      // 阵亡事件后独立触发郭嘉·遗计必发，随后再检查胜负
+      triggerDeathCounterIfApplicable({ defender: target, units, events, round });
+      winner = getWinner(units);
+      return actualDamage;
     }
+
+    // 受击者存活：判定允许来源的卖血技
+    tryTriggerCounterOnDamaged({
+      defender: target,
+      attacker,
+      damageSource: source,
+      actualDamage,
+      units,
+      rng,
+      events,
+      round,
+      applyDamage
+    });
+
+    winner = getWinner(units);
     return actualDamage;
   };
 
@@ -222,7 +321,7 @@ export function runBattle({
     lastRound = round;
     events.push({ type: "round_start", round });
 
-    // 按生效统率降序排列，同统率按固定席位：我方1 → 敌方1 → 我方2 → 敌方2
+    // 按生效统率降序，同统率按固定席位：我方1 → 敌方1 → 我方2 → 敌方2
     const turnOrder = units
       .filter((u) => u.alive)
       .sort((a, b) => {
@@ -231,39 +330,71 @@ export function runBattle({
       });
 
     for (const actor of turnOrder) {
-      if (!actor.alive) continue;
+      if (!actor.alive || winner) continue;
 
-      if (actor.stunned) {
-        actor.stunned = false;
-        events.push({
-          type: "stun_skip",
-          round,
-          unitId: actor.id,
-          unitName: actor.name,
-          side: actor.side
-        });
-        continue;
-      }
-
-      const target = selectTarget(actor, units);
+      let target = selectTarget(actor, units);
       if (!target) {
         winner = getWinner(units);
         break;
       }
 
-      // 1. 前置控场技
-      tryTriggerControlSkill(actor, target, "before", rng, events, round);
+      // 1. 攻击前控场技（赵云龙胆 / 周瑜反间 / 黄盖苦肉 / 刘备仁德）
+      executePreAttackControl({
+        actor,
+        target,
+        units,
+        rng,
+        events,
+        round,
+        applyDamage
+      });
 
-      // 2. 攻击技替代普攻判定
+      if (!actor.alive || winner) {
+        if (winner) break;
+        continue;
+      }
+
+      // 反间可能击杀原目标，需重新选择合法目标
+      if (!target.alive) {
+        target = selectTarget(actor, units);
+        if (!target) {
+          winner = getWinner(units);
+          break;
+        }
+      }
+
+      // 2. 攻击技替代普攻判定（关羽武圣 / 张飞咆哮 / 诸葛亮火计 / 典韦强袭）
       const attackEntry = tryRollAttackSkill(actor, rng);
-      let damageSource = "normal";
-      let multiplier = 1.0;
-      let actionName = "普攻";
 
-      if (attackEntry) {
-        damageSource = "attack";
-        multiplier = attackEntry.skill.multiplier;
-        actionName = attackEntry.skill.name;
+      if (!attackEntry) {
+        events.push({
+          type: "attack_action",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: target.id,
+          targetName: target.name,
+          source: "normal",
+          actionName: "普攻"
+        });
+        applyDamage({
+          attacker: actor,
+          target,
+          multiplier: 1.0,
+          statKey: null,
+          source: "normal",
+          skillName: "普攻",
+          round
+        });
+        if (winner) break;
+        continue;
+      }
+
+      const { skill, hero } = attackEntry;
+
+      if (skill.kind === "wu_sheng") {
+        const bonusActive = actor.might > target.might;
+        const mult = bonusActive ? skill.bonusMultiplier : skill.baseMultiplier;
         events.push({
           type: "skill_trigger",
           round,
@@ -271,57 +402,143 @@ export function runBattle({
           actorName: actor.name,
           targetId: target.id,
           targetName: target.name,
-          skillId: attackEntry.skill.id,
-          skillName: attackEntry.skill.name,
+          skillId: skill.id,
+          skillName: skill.name,
           skillType: SKILL_TYPES.ATTACK,
-          sourceHeroName: attackEntry.hero.name
+          sourceHeroName: hero.name,
+          bonusActive
+        });
+        events.push({
+          type: "attack_action",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: target.id,
+          targetName: target.name,
+          source: "attack",
+          actionName: skill.name
+        });
+        applyDamage({
+          attacker: actor,
+          target,
+          multiplier: mult,
+          statKey: "might",
+          source: "attack",
+          skillName: skill.name,
+          round
+        });
+      } else if (skill.kind === "pao_xiao") {
+        const totalHits = skill.hits || 3;
+        events.push({
+          type: "skill_trigger",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: target.id,
+          targetName: target.name,
+          skillId: skill.id,
+          skillName: skill.name,
+          skillType: SKILL_TYPES.ATTACK,
+          sourceHeroName: hero.name,
+          totalHits
+        });
+        events.push({
+          type: "attack_action",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: target.id,
+          targetName: target.name,
+          source: "attack",
+          actionName: skill.name
+        });
+        for (let hit = 1; hit <= totalHits; hit += 1) {
+          if (!actor.alive || !target.alive || winner) break;
+          applyDamage({
+            attacker: actor,
+            target,
+            multiplier: skill.multiplier,
+            statKey: "might",
+            source: "attack",
+            skillName: skill.name,
+            round,
+            hitIndex: hit,
+            totalHits
+          });
+        }
+      } else if (skill.kind === "huo_ji") {
+        const enemies = getLivingEnemiesSorted(actor, units);
+        events.push({
+          type: "skill_trigger",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: enemies[0]?.id || target.id,
+          targetName: enemies.map((e) => e.name).join("、"),
+          skillId: skill.id,
+          skillName: skill.name,
+          skillType: SKILL_TYPES.ATTACK,
+          sourceHeroName: hero.name,
+          isAoe: true
+        });
+        events.push({
+          type: "attack_action",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: enemies[0]?.id || target.id,
+          targetName: enemies.map((e) => e.name).join("、"),
+          source: "attack",
+          actionName: skill.name
+        });
+        for (const enemyTarget of enemies) {
+          if (!actor.alive || !enemyTarget.alive || winner) break;
+          applyDamage({
+            attacker: actor,
+            target: enemyTarget,
+            multiplier: skill.multiplier,
+            statKey: "intellect",
+            source: "attack",
+            skillName: skill.name,
+            round
+          });
+        }
+      } else if (skill.kind === "qiang_xi") {
+        events.push({
+          type: "skill_trigger",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: target.id,
+          targetName: target.name,
+          skillId: skill.id,
+          skillName: skill.name,
+          skillType: SKILL_TYPES.ATTACK,
+          sourceHeroName: hero.name
+        });
+        applySelfCost(actor, skill.selfCostRatio, skill.name, events, round, 1);
+        events.push({
+          type: "attack_action",
+          round,
+          actorId: actor.id,
+          actorName: actor.name,
+          targetId: target.id,
+          targetName: target.name,
+          source: "attack",
+          actionName: skill.name
+        });
+        applyDamage({
+          attacker: actor,
+          target,
+          multiplier: skill.multiplier,
+          statKey: "might",
+          source: "attack",
+          skillName: skill.name,
+          round
         });
       }
 
-      events.push({
-        type: "attack_action",
-        round,
-        actorId: actor.id,
-        actorName: actor.name,
-        targetId: target.id,
-        targetName: target.name,
-        source: damageSource,
-        actionName
-      });
-
-      // 3. 结算伤害并立即检查死亡与胜负
-      const actualDamage = applyDamage(
-        actor,
-        target,
-        multiplier,
-        damageSource,
-        actionName,
-        round
-      );
-
-      winner = getWinner(units);
       if (winner) break;
-
-      // 4. 卖血技判定（仅普攻造成实际伤害且受击者存活时触发）
-      tryTriggerCounterSkill({
-        defender: target,
-        attacker: actor,
-        damageSource,
-        actualDamage,
-        rng,
-        events,
-        round,
-        applyDamage: (d, a, mult, src, sName) =>
-          applyDamage(d, a, mult, src, sName, round)
-      });
-
-      winner = getWinner(units);
-      if (winner) break;
-
-      // 5. 后置控场技（行动者未因反击阵亡且目标存活时判定）
-      if (actor.alive && target.alive) {
-        tryTriggerControlSkill(actor, target, "after", rng, events, round);
-      }
     }
 
     events.push({ type: "round_end", round });

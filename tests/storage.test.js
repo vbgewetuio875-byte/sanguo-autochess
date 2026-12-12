@@ -21,11 +21,11 @@ function createMemoryStorage() {
   };
 }
 
-test("本地存档", "正常保存并完整恢复自定义主副将编队与随机种子", () => {
+test("本地存档", "正常保存并完整恢复自定义主副将编队与随机种子，且旧版冲突编队自动回退新默认", () => {
   const storage = createMemoryStorage();
   const customFormation = [
-    { mainId: "caocao", deputyIds: ["guanyu", "zhugeliang", "xiahoudun"] },
-    { mainId: "sunquan", deputyIds: ["zhangfei", "guojia", "huanggai"] }
+    { mainId: "guanyu", deputyIds: ["zhaoyun", "caocao", "sunquan"] },
+    { mainId: "zhugeliang", deputyIds: ["zhouyu", "guojia"] }
   ];
 
   const saved = saveFormation(customFormation, { storage, seed: 998877, heroMap: HERO_MAP });
@@ -35,6 +35,23 @@ test("本地存档", "正常保存并完整恢复自定义主副将编队与随�
   assertEqual(loaded.restored, true, "应成功从存档恢复");
   assertEqual(loaded.seed, 998877, "随机种子应完整恢复");
   assertDeepEqual(loaded.formation, customFormation, "编队内容应完整一致");
+
+  // 模拟 MVP-1.2 旧默认存档（关羽+诸葛亮现同为攻击技）：版本仍为 1，应自动判定冲突并安全回退新默认编队
+  storage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      version: SAVE_VERSION,
+      seed: 20261212,
+      formation: [
+        { mainId: "guanyu", deputyIds: ["zhugeliang", "xiahoudun", "caocao"] },
+        { mainId: "zhaoyun", deputyIds: ["guojia", "huanggai", "liubei"] }
+      ]
+    })
+  );
+  const legacyConflict = loadFormation({ storage, heroMap: HERO_MAP });
+  assertEqual(legacyConflict.restored, false, "含旧版类型冲突的存档应被拦截");
+  assertEqual(legacyConflict.fallbackReason, "invalid_formation");
+  assertDeepEqual(legacyConflict.formation, DEFAULT_PLAYER_FORMATION, "冲突旧存档应安全回退至 MVP-1.3 新默认编队");
 
   assertEqual(clearSavedFormation({ storage }), true, "清理存档应成功");
   const afterClear = loadFormation({ storage, heroMap: HERO_MAP });
