@@ -13,8 +13,12 @@
 - 初始化本地 Git 仓库并建立初始基线提交（待安装与验证步骤结束后更新提交记录）
 
 ### 验证结果
-- Git for Windows（用户级）安装完成：`git version 2.56.1.windows.2`
-- Codex CLI 与本地预览验证：进行中（验证完成后补充具体结果）
+- Git for Windows（用户级）安装完成：`git version 2.56.1.windows.2`（`C:\Users\jty123456\AppData\Local\Programs\Git\cmd\git.exe`）
+- Codex CLI（官方独立版，未安装 Node.js）安装完成：`codex-cli 0.177.3`（`C:\Users\jty123456\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe`）
+- PowerShell 7（`pwsh 7.6.10`）UTF-8（CodePage `65001`）中文输出正常无乱码；`ExecutionPolicy` 保持 `RemoteSigned` 未放宽
+- 本地预览验证通过：运行 `scripts/serve-local.ps1 -Port 8080`（仅绑定 `127.0.0.1`），浏览器访问 `http://127.0.0.1:8080/` 确认中文渲染正常、原生 ES Modules 正常加载、`localStorage` 读写正常、按钮 `pointerup` 计数由 0 次更新为 1 次，且测试完成后已关闭临时本地服务进程
+- 资源占用：安装后 C 盘剩余 **32.39 GB / 59.89 GB**（本次增量约 0.95 GB），可用内存 **11.46 GB / 16 GB**
+- Git 仓库已初始化（`main` 分支）并提交干净基线，敏感文件均已由 `.gitignore` 防护
 
 ### 遗留问题
 - Codex CLI 尚未完成用户账号登录授权，需等待用户手动执行 `codex` 登录。
