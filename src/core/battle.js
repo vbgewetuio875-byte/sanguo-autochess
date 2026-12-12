@@ -1,8 +1,10 @@
-// 2v2 回合制自动战斗核心引擎（纯 JS、确定性事件流、零 DOM / 真实时间依赖）
+// 2v2 回合制自动战斗核心引擎（四维属性：武力/智力取高、统率减伤与先手、确定性事件流）
 
 import { HERO_MAP, SKILL_TYPES, getHeroById } from "./heroes.js";
 import {
   MAX_ROUNDS,
+  calculateDamage,
+  getEffectivePowerInfo,
   getSquadBaseStats,
   getSquadSkillSlots,
   validateFormation
@@ -23,7 +25,7 @@ function buildUnit(side, slotIndex, squad, heroMap) {
     .map((id) => getHeroById(id, heroMap))
     .filter(Boolean);
 
-  // 同速固定席位顺序：player-0(0), enemy-0(1), player-1(2), enemy-1(3)
+  // 同统率固定席位顺序：我方1(0) → 敌方1(1) → 我方2(2) → 敌方2(3)
   const seatOrder = slotIndex * 2 + (side === "player" ? 0 : 1);
 
   return {
@@ -38,10 +40,11 @@ function buildUnit(side, slotIndex, squad, heroMap) {
     color: mainHero.color,
     deputyNames: deputies.map((d) => d.name),
     baseStats: { ...baseStats },
-    maxHp: baseStats.hp,
-    hp: baseStats.hp,
-    atk: baseStats.atk,
-    speed: baseStats.speed,
+    might: baseStats.might,
+    intellect: baseStats.intellect,
+    command: baseStats.command,
+    maxHp: baseStats.troops,
+    hp: baseStats.troops,
     alive: true,
     stunned: false,
     passiveApplied: false,
@@ -50,6 +53,7 @@ function buildUnit(side, slotIndex, squad, heroMap) {
 }
 
 function snapshotUnit(unit) {
+  const powerInfo = getEffectivePowerInfo(unit);
   return {
     id: unit.id,
     side: unit.side,
@@ -61,10 +65,14 @@ function snapshotUnit(unit) {
     color: unit.color,
     deputyNames: [...unit.deputyNames],
     baseStats: { ...unit.baseStats },
+    might: unit.might,
+    intellect: unit.intellect,
+    command: unit.command,
+    effectivePower: powerInfo.power,
+    powerType: powerInfo.powerType,
+    powerLabel: powerInfo.powerLabel,
     hp: unit.hp,
     maxHp: unit.maxHp,
-    atk: unit.atk,
-    speed: unit.speed,
     alive: unit.alive,
     stunned: unit.stunned,
     skills: {
@@ -154,7 +162,7 @@ export function runBattle({
     units: units.map(snapshotUnit)
   });
 
-  // 开战被动技初始化（按固定席位顺序，绝不重复叠加）
+  // 开战被动技初始化（按固定席位顺序，绝不重复叠加，且先于首回合统率排序生效）
   const initOrder = [...units].sort((a, b) => a.seatOrder - b.seatOrder);
   for (const unit of initOrder) {
     applyPassiveSkill(unit, events);
@@ -165,11 +173,12 @@ export function runBattle({
   let winner = getWinner(units);
   let lastRound = 0;
 
-  const applyDamage = (attacker, target, rawDamage, source, skillName, round) => {
+  // 统一伤害结算入口：普攻 / 攻击技 / 卖血反击均仅经过一次统率减伤
+  const applyDamage = (attacker, target, multiplier, source, skillName, round) => {
     if (!target.alive) return 0;
-    const damage = Math.max(0, Math.round(rawDamage));
-    const actualDamage = Math.min(target.hp, damage);
-    target.hp -= actualDamage;
+    const calc = calculateDamage(attacker, target, multiplier);
+    const actualDamage = Math.min(target.hp, calc.damage);
+    target.hp = Math.max(0, target.hp - actualDamage);
 
     events.push({
       type: "damage",
@@ -180,6 +189,12 @@ export function runBattle({
       targetName: target.name,
       source,
       skillName: skillName || "普攻",
+      effectivePower: calc.effectivePower,
+      powerType: calc.powerType,
+      powerLabel: calc.powerLabel,
+      rawDamage: calc.rawDamage,
+      command: calc.command,
+      reduction: calc.reduction,
       amount: actualDamage,
       hp: target.hp,
       maxHp: target.maxHp
@@ -207,17 +222,17 @@ export function runBattle({
     lastRound = round;
     events.push({ type: "round_start", round });
 
+    // 按生效统率降序排列，同统率按固定席位：我方1 → 敌方1 → 我方2 → 敌方2
     const turnOrder = units
       .filter((u) => u.alive)
       .sort((a, b) => {
-        if (b.speed !== a.speed) return b.speed - a.speed;
+        if (b.command !== a.command) return b.command - a.command;
         return a.seatOrder - b.seatOrder;
       });
 
     for (const actor of turnOrder) {
       if (!actor.alive) continue;
 
-      // 检查眩晕：跳过本次行动并消耗眩晕状态
       if (actor.stunned) {
         actor.stunned = false;
         events.push({
@@ -242,12 +257,12 @@ export function runBattle({
       // 2. 攻击技替代普攻判定
       const attackEntry = tryRollAttackSkill(actor, rng);
       let damageSource = "normal";
-      let rawDamage = actor.atk;
+      let multiplier = 1.0;
       let actionName = "普攻";
 
       if (attackEntry) {
         damageSource = "attack";
-        rawDamage = Math.max(1, Math.round(actor.atk * attackEntry.skill.multiplier));
+        multiplier = attackEntry.skill.multiplier;
         actionName = attackEntry.skill.name;
         events.push({
           type: "skill_trigger",
@@ -278,7 +293,7 @@ export function runBattle({
       const actualDamage = applyDamage(
         actor,
         target,
-        rawDamage,
+        multiplier,
         damageSource,
         actionName,
         round
@@ -296,8 +311,8 @@ export function runBattle({
         rng,
         events,
         round,
-        applyDamage: (d, a, dmg, src, sName) =>
-          applyDamage(d, a, dmg, src, sName, round)
+        applyDamage: (d, a, mult, src, sName) =>
+          applyDamage(d, a, mult, src, sName, round)
       });
 
       winner = getWinner(units);

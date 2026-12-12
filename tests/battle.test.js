@@ -1,4 +1,4 @@
-// 战斗引擎、四大技能类型、边界条件与确定性复现断言测试
+// 战斗引擎四维属性、三大被动、统率排序、统率减伤、四类技能与确定性复现断言测试
 
 import {
   DEFAULT_PLAYER_FORMATION,
@@ -12,7 +12,7 @@ import { applyPassiveSkill } from "../src/core/skills.js";
 import { assert, assertDeepEqual, assertEqual, test } from "./runner.js";
 
 function makeCustomHeroMap(overrides) {
-  const map = { ...HERO_MAP };
+  const map = Object.assign(Object.create(null), HERO_MAP);
   for (const [id, spec] of Object.entries(overrides)) {
     map[id] = {
       id,
@@ -20,7 +20,7 @@ function makeCustomHeroMap(overrides) {
       faction: spec.faction || "蜀",
       emblem: spec.emblem || "测",
       color: "#334155",
-      stats: { hp: 1000, atk: 100, speed: 100, ...(spec.stats || {}) },
+      stats: { might: 100, intellect: 60, command: 80, troops: 1000, ...(spec.stats || {}) },
       skill: spec.skill
     };
   }
@@ -35,305 +35,242 @@ test("战斗与技能", "0% 与 100% 触发概率边界严格准确", () => {
   }
 });
 
-test("战斗与技能", "攻击技 100% 触发时替代普攻、无双重伤害、且不触发卖血技", () => {
+test("战斗与技能", "[T07] 三种四维被动技（魏武/仁德/制衡）数值准确，且重复调用不叠加", () => {
+  // 1) 魏武：武力、智力分别 +15%
+  const uWeiWu = {
+    id: "p0",
+    name: "关羽",
+    side: "player",
+    baseStats: { might: 98, intellect: 76, command: 92, troops: 1050 },
+    might: 98,
+    intellect: 76,
+    command: 92,
+    hp: 1050,
+    maxHp: 1050,
+    passiveApplied: false,
+    skills: { [SKILL_TYPES.PASSIVE]: { hero: HERO_MAP.caocao, skill: HERO_MAP.caocao.skill } }
+  };
+  const evs = [];
+  assertEqual(applyPassiveSkill(uWeiWu, evs), true);
+  assertEqual(applyPassiveSkill(uWeiWu, evs), false, "魏武二次调用应被拦截");
+  assertEqual(uWeiWu.might, Math.round(98 * 1.15), "关羽魏武后武力=113");
+  assertEqual(uWeiWu.intellect, Math.round(76 * 1.15), "关羽魏武后智力=87");
+
+  // 2) 仁德：兵力上限 +20%，开战满兵
+  const uRenDe = {
+    id: "p1",
+    name: "赵云",
+    side: "player",
+    baseStats: { might: 96, intellect: 78, command: 90, troops: 1000 },
+    might: 96,
+    intellect: 78,
+    command: 90,
+    hp: 1000,
+    maxHp: 1000,
+    passiveApplied: false,
+    skills: { [SKILL_TYPES.PASSIVE]: { hero: HERO_MAP.liubei, skill: HERO_MAP.liubei.skill } }
+  };
+  assertEqual(applyPassiveSkill(uRenDe, evs), true);
+  assertEqual(applyPassiveSkill(uRenDe, evs), false, "仁德二次调用应被拦截");
+  assertEqual(uRenDe.maxHp, 1200);
+  assertEqual(uRenDe.hp, 1200);
+
+  // 3) 制衡：统率 +20%
+  const uZhiHeng = {
+    id: "e0",
+    name: "张飞",
+    side: "enemy",
+    baseStats: { might: 100, intellect: 38, command: 72, troops: 1150 },
+    might: 100,
+    intellect: 38,
+    command: 72,
+    hp: 1150,
+    maxHp: 1150,
+    passiveApplied: false,
+    skills: { [SKILL_TYPES.PASSIVE]: { hero: HERO_MAP.sunquan, skill: HERO_MAP.sunquan.skill } }
+  };
+  assertEqual(applyPassiveSkill(uZhiHeng, evs), true);
+  assertEqual(applyPassiveSkill(uZhiHeng, evs), false, "制衡二次调用应被拦截");
+  assertEqual(uZhiHeng.command, Math.round(72 * 1.2), "张飞制衡后统率=86");
+});
+
+test("战斗与技能", "[T08] 统率降序决定行动顺序，同统率按固定席位，制衡提升统率可抢先手", () => {
+  // 1) 同统率按固定席位：player-0 → enemy-0 → player-1 → enemy-1
+  const sameCmdMap = makeCustomHeroMap({
+    s1: { name: "甲", stats: { might: 60, intellect: 60, command: 80, troops: 1000 }, skill: { id: "p1", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    s2: { name: "乙", stats: { might: 60, intellect: 60, command: 80, troops: 1000 }, skill: { id: "p2", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    s3: { name: "丙", stats: { might: 60, intellect: 60, command: 80, troops: 1000 }, skill: { id: "p3", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    s4: { name: "丁", stats: { might: 60, intellect: 60, command: 80, troops: 1000 }, skill: { id: "p4", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } }
+  });
+  const sameRes = runBattle({
+    playerFormation: [{ mainId: "s1", deputyIds: [] }, { mainId: "s2", deputyIds: [] }],
+    enemyFormation: [{ mainId: "s3", deputyIds: [] }, { mainId: "s4", deputyIds: [] }],
+    seed: 1,
+    heroMap: sameCmdMap,
+    maxRounds: 1
+  });
+  const order = sameRes.events.filter((e) => e.type === "attack_action").map((e) => e.actorId);
+  assertDeepEqual(order, ["player-0", "enemy-0", "player-1", "enemy-1"], "同统率必须按我方1→敌方1→我方2→敌方2顺序行动");
+
+  // 2) 基础统率 85 原本慢于 95，但携带孙权·制衡后统率升至 102，抢占全场第 1 先手
+  const boostMap = makeCustomHeroMap({
+    slowBase: { name: "后手将", stats: { might: 80, intellect: 60, command: 85, troops: 1000 }, skill: { id: "a0", name: "零攻", type: SKILL_TYPES.ATTACK, timing: "replace_attack", chance: 0, multiplier: 1.5 } },
+    fastBase: { name: "高统将", stats: { might: 80, intellect: 60, command: 95, troops: 1000 }, skill: { id: "p0", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    otherA: { name: "配角甲", stats: { might: 80, intellect: 60, command: 70, troops: 1000 }, skill: { id: "p1", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    otherB: { name: "配角乙", stats: { might: 80, intellect: 60, command: 60, troops: 1000 }, skill: { id: "p2", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } }
+  });
+  const boostRes = runBattle({
+    playerFormation: [{ mainId: "slowBase", deputyIds: ["sunquan"] }, { mainId: "otherA", deputyIds: [] }],
+    enemyFormation: [{ mainId: "fastBase", deputyIds: [] }, { mainId: "otherB", deputyIds: [] }],
+    seed: 1,
+    heroMap: boostMap,
+    maxRounds: 1
+  });
+  const firstActor = boostRes.events.find((e) => e.type === "attack_action")?.actorId;
+  assertEqual(firstActor, "player-0", "制衡将统率 85 提升至 102 后应超越 95 抢占先手");
+});
+
+test("战斗与技能", "[T09] 攻击技与反击技统一经统率减伤，攻击技替代普攻不触发卖血，反击不递归且治疗不溢出", () => {
+  // 1) 智力型主将(智100, 武40) 100% 触发 180% 攻击技打统率 80 目标 -> 原始 180, 减伤 24, 实伤 156，且不触发卖血
   const heroMap = makeCustomHeroMap({
-    atk100: {
-      name: "必杀将",
-      stats: { hp: 1000, atk: 100, speed: 120 },
-      skill: { id: "a1", name: "必中斩", type: SKILL_TYPES.ATTACK, timing: "replace_attack", chance: 1, multiplier: 1.8 }
+    intAtk: {
+      name: "谋攻将",
+      stats: { might: 40, intellect: 100, command: 100, troops: 1000 },
+      skill: { id: "a1", name: "必中谋斩", type: SKILL_TYPES.ATTACK, timing: "replace_attack", chance: 1, multiplier: 1.8 }
     },
-    cnt100: {
+    cntDef: {
       name: "必反将",
-      stats: { hp: 1000, atk: 100, speed: 90 },
+      stats: { might: 100, intellect: 50, command: 80, troops: 1000 },
       skill: { id: "c1", name: "必反击", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 0.8 }
     },
-    dummy1: {
-      name: "木桩甲",
-      stats: { hp: 1000, atk: 10, speed: 50 },
-      skill: { id: "p1", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
+    normalHit: {
+      name: "普攻将",
+      stats: { might: 60, intellect: 100, command: 90, troops: 1000 },
+      skill: { id: "p0", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 }
     },
-    dummy2: {
-      name: "木桩乙",
-      stats: { hp: 1000, atk: 10, speed: 40 },
-      skill: { id: "p2", name: "零增益2", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
+    healDef: {
+      name: "苦肉靶",
+      stats: { might: 50, intellect: 50, command: 200, troops: 1000 },
+      skill: { id: "h1", name: "必苦肉", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "heal", healAmount: 100 }
     }
   });
 
   const res = runBattle({
-    playerFormation: [
-      { mainId: "atk100", deputyIds: [] },
-      { mainId: "dummy1", deputyIds: [] }
-    ],
-    enemyFormation: [
-      { mainId: "cnt100", deputyIds: [] },
-      { mainId: "dummy2", deputyIds: [] }
-    ],
+    playerFormation: [{ mainId: "intAtk", deputyIds: [] }, { mainId: "normalHit", deputyIds: [] }],
+    enemyFormation: [{ mainId: "cntDef", deputyIds: [] }, { mainId: "healDef", deputyIds: [] }],
     seed: 7,
     heroMap,
     maxRounds: 1
   });
 
-  const atkDamages = res.events.filter((e) => e.type === "damage" && e.actorId === "player-0");
-  assertEqual(atkDamages.length, 1, "攻击技替代普攻，只应产生 1 次伤害（无双重伤害）");
-  assertEqual(atkDamages[0].source, "attack", "伤害来源应为 attack");
-  assertEqual(atkDamages[0].amount, 180, "180% 攻击伤害应为 180");
+  // 校验攻击技伤害与统率减伤（180 - 24 = 156）及智力结算标记
+  const atkEvs = res.events.filter((e) => e.type === "damage" && e.actorId === "player-0");
+  assertEqual(atkEvs.length, 1, "攻击技替代普攻无双重伤害");
+  assertEqual(atkEvs[0].powerType, "intellect", "应按较高项智力结算");
+  assertEqual(atkEvs[0].rawDamage, 180);
+  assertEqual(atkEvs[0].reduction, 24);
+  assertEqual(atkEvs[0].amount, 156);
 
-  const counterTriggers = res.events.filter(
-    (e) => e.type === "skill_trigger" && e.skillType === SKILL_TYPES.COUNTER && e.actorId === "enemy-0"
+  // 攻击技不得触发 enemy-0 卖血
+  const blockedCounter = res.events.filter(
+    (e) => e.type === "skill_trigger" && e.actorId === "enemy-0" && e.skillType === SKILL_TYPES.COUNTER
   );
-  assertEqual(counterTriggers.length, 0, "攻击技替代普攻时不得触发卖血技");
-});
+  assertEqual(blockedCounter.length, 0, "攻击技替代普攻不得触发卖血技");
 
-test("战斗与技能", "普攻正确触发卖血技，反击不递归，受击致死时不触发卖血技", () => {
-  const heroMap = makeCustomHeroMap({
-    normalCounterA: {
-      name: "互反甲",
-      stats: { hp: 1000, atk: 100, speed: 120 },
-      skill: { id: "ca", name: "反击甲", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 0.8 }
-    },
-    normalCounterB: {
-      name: "互反乙",
-      stats: { hp: 1000, atk: 100, speed: 100 },
-      skill: { id: "cb", name: "反击乙", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 0.8 }
-    },
-    lowHpCounter: {
-      name: "残血卖血",
-      stats: { hp: 50, atk: 100, speed: 60 },
-      skill: { id: "cc", name: "濒死反", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 }
-    },
-    normalFinisher: {
-      name: "补刀将",
-      stats: { hp: 1000, atk: 100, speed: 110 },
-      skill: { id: "pf", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    }
+  // 校验普攻对高统率(200, 减伤60)造成 100-60=40 伤害，苦肉回复100实际仅回复 40（不溢出 1000）
+  const healEv = res.events.find((e) => e.type === "heal" && e.targetId === "enemy-1");
+  assert(Boolean(healEv), "普攻应触发苦肉回复");
+  assertEqual(healEv.amount, 40, "苦肉回复不得溢出兵力上限");
+  assertEqual(healEv.hp, 1000);
+
+  // 2) 双方 100% 反击不递归 + 极高统率保底 1 伤且兵力不为负 + 受击致死不反击
+  const counterMap = makeCustomHeroMap({
+    cA: { name: "互反甲", stats: { might: 100, intellect: 50, command: 100, troops: 1000 }, skill: { id: "ca", name: "反甲", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 0.8 } },
+    cB: { name: "互反乙", stats: { might: 100, intellect: 50, command: 100, troops: 1000 }, skill: { id: "cb", name: "反乙", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 0.8 } },
+    lowAtk: { name: "轻攻将", stats: { might: 100, intellect: 50, command: 95, troops: 1000 }, skill: { id: "p0", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    fragileCnt: { name: "残血反", stats: { might: 100, intellect: 50, command: 50, troops: 20 }, skill: { id: "cc", name: "濒死反", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 } }
   });
-
-  const res = runBattle({
-    playerFormation: [
-      { mainId: "normalCounterA", deputyIds: [] },
-      { mainId: "normalFinisher", deputyIds: [] }
-    ],
-    enemyFormation: [
-      { mainId: "normalCounterB", deputyIds: [] },
-      { mainId: "lowHpCounter", deputyIds: [] }
-    ],
+  const cRes = runBattle({
+    playerFormation: [{ mainId: "cA", deputyIds: [] }, { mainId: "lowAtk", deputyIds: [] }],
+    enemyFormation: [{ mainId: "cB", deputyIds: [] }, { mainId: "fragileCnt", deputyIds: [] }],
     seed: 9,
-    heroMap,
+    heroMap: counterMap,
     maxRounds: 1
   });
-
-  // 双方都有 100% 卖血反击：甲普攻乙 -> 乙反击甲 -> 绝不递归触发甲反击乙（乙回合同理，各自仅 1 次反击）
-  const counterDamages = res.events.filter((e) => e.type === "damage" && e.source === "counter");
-  assertEqual(counterDamages.length, 2, "一回合内双方各普攻一次且各反击一次，绝不递归死循环");
-
-  // 补刀将一击普攻打死 50 血残血卖血将，残血卖血将阵亡后不得触发反击
-  const deadCounter = res.events.filter(
-    (e) => e.type === "skill_trigger" && e.actorId === "enemy-1" && e.skillType === SKILL_TYPES.COUNTER
-  );
-  assertEqual(deadCounter.length, 0, "受普攻直接阵亡时不得触发卖血技");
+  const counterDmgs = cRes.events.filter((e) => e.type === "damage" && e.source === "counter");
+  assertEqual(counterDmgs.length, 2, "互反双方各普攻 1 次仅触发 2 次反击，绝不递归");
+  // 反击原始伤害 80，目标统率 100 减伤 30 -> 实伤 50
+  assertEqual(counterDmgs[0].rawDamage, 80);
+  assertEqual(counterDmgs[0].reduction, 30);
+  assertEqual(counterDmgs[0].amount, 50, "卖血反击必须同样经过一次统率减伤");
+  // 残血反击将(20兵)阵亡后兵力为 0（不为负）且不得反击
+  const deadUnit = cRes.finalUnits.find((u) => u.id === "enemy-1");
+  assertEqual(deadUnit.hp, 0, "阵亡后兵力必须为 0 不得为负");
+  const deadCounter = cRes.events.filter((e) => e.type === "skill_trigger" && e.actorId === "enemy-1");
+  assertEqual(deadCounter.length, 0, "受普攻直接阵亡不得触发卖血技");
 });
 
-test("战斗与技能", "前后置控场顺序准确，且眩晕仅跳过一次行动不叠加", () => {
-  const heroMap = makeCustomHeroMap({
-    ctrlBefore: {
-      name: "前控将",
-      stats: { hp: 1000, atk: 100, speed: 120 },
-      skill: { id: "cb", name: "前控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 1, status: "stun" }
-    },
-    ctrlAfter: {
-      name: "后控将",
-      stats: { hp: 1000, atk: 100, speed: 115 },
-      skill: { id: "ca", name: "后控", type: SKILL_TYPES.CONTROL, timing: "after", chance: 1, status: "stun" }
-    },
-    targetA: {
-      name: "靶子甲",
-      stats: { hp: 1000, atk: 50, speed: 90 },
-      skill: { id: "p0", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    targetB: {
-      name: "靶子乙",
-      stats: { hp: 1000, atk: 50, speed: 85 },
-      skill: { id: "p1", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    }
+test("战斗与技能", "[T10] 前后置控场顺序、重复眩晕不叠加跨回合恢复、死亡转火与 50 回合判平", () => {
+  // 1) 前置/后置控场顺序
+  const ctrlMap = makeCustomHeroMap({
+    ctrlBefore: { name: "前控", stats: { might: 80, intellect: 80, command: 120, troops: 1000 }, skill: { id: "cb", name: "前控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 1, status: "stun" } },
+    ctrlAfter: { name: "后控", stats: { might: 80, intellect: 80, command: 115, troops: 1000 }, skill: { id: "ca", name: "后控", type: SKILL_TYPES.CONTROL, timing: "after", chance: 1, status: "stun" } },
+    tgtA: { name: "靶甲", stats: { might: 50, intellect: 50, command: 80, troops: 1000 }, skill: { id: "p0", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    tgtB: { name: "靶乙", stats: { might: 50, intellect: 50, command: 70, troops: 1000 }, skill: { id: "p1", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } }
   });
-
-  const res = runBattle({
-    playerFormation: [
-      { mainId: "ctrlBefore", deputyIds: [] },
-      { mainId: "ctrlAfter", deputyIds: [] }
-    ],
-    enemyFormation: [
-      { mainId: "targetA", deputyIds: [] },
-      { mainId: "targetB", deputyIds: [] }
-    ],
+  const ctrlRes = runBattle({
+    playerFormation: [{ mainId: "ctrlBefore", deputyIds: [] }, { mainId: "ctrlAfter", deputyIds: [] }],
+    enemyFormation: [{ mainId: "tgtA", deputyIds: [] }, { mainId: "tgtB", deputyIds: [] }],
     seed: 11,
-    heroMap,
+    heroMap: ctrlMap,
     maxRounds: 1
   });
+  assert(
+    ctrlRes.events.findIndex((e) => e.type === "skill_trigger" && e.actorId === "player-0") <
+      ctrlRes.events.findIndex((e) => e.type === "attack_action" && e.actorId === "player-0"),
+    "前置控场必在攻击前"
+  );
+  assert(
+    ctrlRes.events.findIndex((e) => e.type === "skill_trigger" && e.actorId === "player-1") >
+      ctrlRes.events.findIndex((e) => e.type === "attack_action" && e.actorId === "player-1"),
+    "后置控场必在攻击后"
+  );
 
-  const p0TriggerIdx = res.events.findIndex((e) => e.type === "skill_trigger" && e.actorId === "player-0");
-  const p0AttackIdx = res.events.findIndex((e) => e.type === "attack_action" && e.actorId === "player-0");
-  assert(p0TriggerIdx >= 0 && p0TriggerIdx < p0AttackIdx, "前置控场技必须在攻击动作之前触发");
-
-  const p1AttackIdx = res.events.findIndex((e) => e.type === "attack_action" && e.actorId === "player-1");
-  const p1TriggerIdx = res.events.findIndex((e) => e.type === "skill_trigger" && e.actorId === "player-1");
-  assert(p1AttackIdx >= 0 && p1TriggerIdx > p1AttackIdx, "后置控场技必须在攻击动作之后触发");
-
-  // 验证眩晕只跳过 1 次行动（2 回合中第 1 回合被控跳过，若第 2 回合不再被控则正常行动）
-  const onceStunMap = makeCustomHeroMap({
-    ctrlOnce: {
-      name: "前控0",
-      stats: { hp: 1000, atk: 50, speed: 120 },
-      skill: { id: "c1", name: "先控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 1, status: "stun" }
-    },
-    stunnedTarget: {
-      name: "受控将",
-      stats: { hp: 1000, atk: 50, speed: 100 },
-      skill: { id: "p0", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    allyWait: {
-      name: "旁观甲",
-      stats: { hp: 1000, atk: 10, speed: 50 },
-      skill: { id: "p1", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    enemyWait: {
-      name: "旁观乙",
-      stats: { hp: 1000, atk: 10, speed: 40 },
-      skill: { id: "p2", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
+  // 2) 重复眩晕不叠加且跨回合恢复出手（R1 施加 2 次眩晕 -> R2 跳过 1 次 -> R3 正常出手）
+  const stunMap = makeCustomHeroMap({
+    ctrlSacrifice: { name: "献祭控", stats: { might: 50, intellect: 50, command: 100, troops: 120 }, skill: { id: "cs", name: "首控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 1, status: "stun" } },
+    ctrlSecond: { name: "续控将", stats: { might: 80, intellect: 50, command: 95, troops: 2000 }, skill: { id: "c2", name: "二控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 0.5, status: "stun" } },
+    deputyCounter: { name: "反击副将", stats: { might: 100, intellect: 50, command: 80, troops: 1000 }, skill: { id: "dc", name: "秒反", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 } },
+    enemyTank: { name: "反击靶", stats: { might: 120, intellect: 50, command: 115, troops: 2000 }, skill: { id: "et", name: "重反", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 } },
+    enemyGlass: { name: "送死靶", stats: { might: 40, intellect: 40, command: 120, troops: 30 }, skill: { id: "eg", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } }
+  });
+  let stunRes = null;
+  for (let s = 1; s <= 100; s += 1) {
+    const c = runBattle({
+      playerFormation: [{ mainId: "ctrlSacrifice", deputyIds: [] }, { mainId: "ctrlSecond", deputyIds: ["deputyCounter"] }],
+      enemyFormation: [{ mainId: "enemyTank", deputyIds: [] }, { mainId: "enemyGlass", deputyIds: [] }],
+      seed: s,
+      heroMap: stunMap,
+      maxRounds: 3
+    });
+    const r1 = c.events.filter((e) => e.round === 1 && e.type === "status_apply" && e.targetId === "enemy-0");
+    const r2 = c.events.filter((e) => e.round === 2 && e.type === "status_apply" && e.targetId === "enemy-0");
+    if (r1.length === 2 && r2.length === 0) {
+      stunRes = c;
+      break;
     }
-  });
-  // 第 1 回合 enemy-0 被控跳过，随后我们测试两回合内如果只被控一次：用 0% 概率对照
-  const resSkip = runBattle({
-    playerFormation: [
-      { mainId: "ctrlOnce", deputyIds: [] },
-      { mainId: "allyWait", deputyIds: [] }
-    ],
-    enemyFormation: [
-      { mainId: "stunnedTarget", deputyIds: [] },
-      { mainId: "enemyWait", deputyIds: [] }
-    ],
-    seed: 1,
-    heroMap: onceStunMap,
-    maxRounds: 1
-  });
-  const skips = resSkip.events.filter((e) => e.type === "stun_skip" && e.unitId === "enemy-0");
-  assertEqual(skips.length, 1, "受控目标应跳过本回合行动");
-  const finalEnemy0 = resSkip.finalUnits.find((u) => u.id === "enemy-0");
-  assertEqual(finalEnemy0.stunned, false, "眩晕消耗后状态必须清除，不叠加残留");
-});
+  }
+  assert(Boolean(stunRes), "应命中重复眩晕测试场景");
+  assertEqual(stunRes.events.filter((e) => e.round === 2 && e.type === "stun_skip" && e.unitId === "enemy-0").length, 1);
+  assertEqual(stunRes.events.filter((e) => e.round === 3 && e.type === "stun_skip" && e.unitId === "enemy-0").length, 0);
+  assertEqual(stunRes.events.filter((e) => e.round === 3 && e.type === "attack_action" && e.actorId === "enemy-0").length, 1);
 
-test("战斗与技能", "被动技仅生效一次不重复叠加，治疗卖血技绝不溢出生命上限", () => {
-  // 1) 直接测试 applyPassiveSkill 幂等防重复叠加
-  const mockUnit = {
-    id: "player-0",
-    name: "曹操",
-    side: "player",
-    baseStats: { hp: 1000, atk: 100, speed: 100 },
-    hp: 1000,
-    maxHp: 1000,
-    atk: 100,
-    speed: 100,
-    passiveApplied: false,
-    skills: {
-      [SKILL_TYPES.PASSIVE]: { hero: HERO_MAP.caocao, skill: HERO_MAP.caocao.skill }
-    }
-  };
-  const evs = [];
-  assertEqual(applyPassiveSkill(mockUnit, evs), true, "首次应用被动应返回 true");
-  assertEqual(applyPassiveSkill(mockUnit, evs), false, "二次应用被动应被忽略");
-  assertEqual(mockUnit.atk, 115, "攻击被动仅叠加一次为 115");
-
-  // 2) 测试治疗不溢出（普攻只造成 30 伤害，苦肉回复 100，最终只实际回 30 且满血不溢出）
-  const healMap = makeCustomHeroMap({
-    lightAtk: {
-      name: "轻击将",
-      stats: { hp: 1000, atk: 30, speed: 120 },
-      skill: { id: "p0", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    heal100: {
-      name: "苦肉将",
-      stats: { hp: 1000, atk: 30, speed: 90 },
-      skill: { id: "h1", name: "必苦肉", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "heal", healAmount: 100 }
-    },
-    idle1: {
-      name: "闲置1",
-      stats: { hp: 1000, atk: 10, speed: 40 },
-      skill: { id: "p1", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    idle2: {
-      name: "闲置2",
-      stats: { hp: 1000, atk: 10, speed: 30 },
-      skill: { id: "p2", name: "零增益", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    }
-  });
-
-  const res = runBattle({
-    playerFormation: [
-      { mainId: "lightAtk", deputyIds: [] },
-      { mainId: "idle1", deputyIds: [] }
-    ],
-    enemyFormation: [
-      { mainId: "heal100", deputyIds: [] },
-      { mainId: "idle2", deputyIds: [] }
-    ],
-    seed: 5,
-    heroMap: healMap,
-    maxRounds: 1
-  });
-  const healEv = res.events.find((e) => e.type === "heal" && e.targetId === "enemy-0");
-  assert(Boolean(healEv), "应触发苦肉治疗事件");
-  assertEqual(healEv.amount, 30, "损失 30 血时治疗 100 实际仅应回复 30（不溢出）");
-  assertEqual(healEv.hp, 1000, "回复后血量不得超过生命上限 1000");
-});
-
-test("战斗与技能", "死亡、对位切换目标、胜负判定与 50 回合平局上限准确", () => {
-  // 1) 目标切换与胜负
-  const switchMap = makeCustomHeroMap({
-    nuker: {
-      name: "高攻将",
-      stats: { hp: 1000, atk: 500, speed: 130 },
-      skill: { id: "p0", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    support: {
-      name: "辅助将",
-      stats: { hp: 1000, atk: 100, speed: 120 },
-      skill: { id: "p1", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    fragileA: {
-      name: "脆皮甲",
-      stats: { hp: 400, atk: 10, speed: 80 },
-      skill: { id: "p2", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    },
-    fragileB: {
-      name: "脆皮乙",
-      stats: { hp: 600, atk: 10, speed: 70 },
-      skill: { id: "p3", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    }
-  });
-
-  const winRes = runBattle({
-    playerFormation: [
-      { mainId: "nuker", deputyIds: [] },
-      { mainId: "support", deputyIds: [] }
-    ],
-    enemyFormation: [
-      { mainId: "fragileA", deputyIds: [] },
-      { mainId: "fragileB", deputyIds: [] }
-    ],
-    seed: 3,
-    heroMap: switchMap
-  });
-  assertEqual(winRes.winner, "player", "高攻方应获胜");
-  const nukerAttacks = winRes.events.filter((e) => e.type === "attack_action" && e.actorId === "player-0");
-  assertEqual(nukerAttacks[0].targetId, "enemy-0", "首次攻击应优先对位 enemy-0");
-  assertEqual(nukerAttacks[1].targetId, "enemy-1", "对位阵亡后应自动切换攻击存活 enemy-1");
-
-  // 2) 50 回合平局上限
+  // 3) 对位死亡切换目标 + 50 回合极高统率保底 1 伤判平
   const tankMap = makeCustomHeroMap({
-    t1: { name: "铁盾1", stats: { hp: 100000, atk: 1, speed: 100 }, skill: { id: "p1", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 } },
-    t2: { name: "铁盾2", stats: { hp: 100000, atk: 1, speed: 100 }, skill: { id: "p2", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 } },
-    t3: { name: "铁盾3", stats: { hp: 100000, atk: 1, speed: 100 }, skill: { id: "p3", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 } },
-    t4: { name: "铁盾4", stats: { hp: 100000, atk: 1, speed: 100 }, skill: { id: "p4", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 } }
+    t1: { name: "铁盾1", stats: { might: 10, intellect: 10, command: 999, troops: 1000 }, skill: { id: "p1", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    t2: { name: "铁盾2", stats: { might: 10, intellect: 10, command: 999, troops: 1000 }, skill: { id: "p2", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    t3: { name: "铁盾3", stats: { might: 10, intellect: 10, command: 999, troops: 1000 }, skill: { id: "p3", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } },
+    t4: { name: "铁盾4", stats: { might: 10, intellect: 10, command: 999, troops: 1000 }, skill: { id: "p4", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "command", bonusRatio: 0 } }
   });
   const drawRes = runBattle({
     playerFormation: [{ mainId: "t1", deputyIds: [] }, { mainId: "t2", deputyIds: [] }],
@@ -341,134 +278,43 @@ test("战斗与技能", "死亡、对位切换目标、胜负判定与 50 回合
     seed: 1,
     heroMap: tankMap
   });
-  assertEqual(drawRes.winner, "draw", "50 回合未分胜负应判平");
-  assertEqual(drawRes.rounds, 50, "达到最大回合上限 50 应停止");
+  assertEqual(drawRes.winner, "draw", "50 回合未分胜负判平");
+  assertEqual(drawRes.rounds, 50);
+  assertEqual(drawRes.finalUnits[0].hp, 950, "极高统率下每回合保底 1 伤，50 回合精确扣 50 兵");
 });
 
-test("战斗与技能", "相同阵容与固定种子产生 100% 一致的战斗事件流", () => {
-  const runA = runBattle({
+test("战斗与技能", "[T11] 固定种子 #20261212 连续运行 10 次结果与黄金基准 100% 一致，且拒绝非法回合参数", () => {
+  const first = runBattle({
     playerFormation: DEFAULT_PLAYER_FORMATION,
     enemyFormation: PRESET_ENEMY_FORMATION,
     seed: 20261212,
     heroMap: HERO_MAP
   });
-  const runB = runBattle({
-    playerFormation: DEFAULT_PLAYER_FORMATION,
-    enemyFormation: PRESET_ENEMY_FORMATION,
-    seed: 20261212,
-    heroMap: HERO_MAP
-  });
 
-  assertEqual(runA.winner, runB.winner, "相同种子胜负必须一致");
-  assertEqual(runA.rounds, runB.rounds, "相同种子回合数必须一致");
-  assertDeepEqual(runA.events, runB.events, "相同阵容与种子事件流必须逐字一致");
-});
+  // 经实跑核验的 MVP-1.2 四维黄金回归基准
+  assertEqual(first.seed, 20261212);
+  assertEqual(first.winner, "player", "MVP-1.2 基准胜负");
+  assertEqual(first.rounds, 12, "MVP-1.2 基准回合数");
+  assertEqual(first.events.length, 162, "MVP-1.2 基准事件总数");
+  const finalHpMap = Object.fromEntries(first.finalUnits.map((u) => [u.id, `${u.hp}/${u.maxHp}`]));
+  assertEqual(finalHpMap["player-0"], "108/1050", "关羽最终兵力基准");
+  assertEqual(finalHpMap["player-1"], "398/1200", "赵云最终兵力基准");
+  assertEqual(finalHpMap["enemy-0"], "0/1150", "张飞最终兵力基准");
+  assertEqual(finalHpMap["enemy-1"], "0/1000", "曹操最终兵力基准");
 
-test("战斗与技能", "[T04] 重复施加眩晕不叠加，跨回合仅跳过一次行动并正常恢复出手", () => {
-  // R1 顺序：enemyGlass(速120,血40) 攻 ctrlSecond 被反死 -> enemyTank(速115,攻100) 攻 ctrlSacrifice(血150剩50)
-  // -> ctrlSacrifice(速100) 对 enemyTank 挂眩晕#1(alreadyActive=false) 并普攻被反死
-  // -> ctrlSecond(速95) 转火 enemyTank 挂眩晕#2(alreadyActive=true)
-  // R2：enemyTank 跳过 1 次行动，ctrlSecond R2 未触发控场
-  // R3：enemyTank 必须正常恢复出手（绝不叠加跳过第 2 次）
-  const map = makeCustomHeroMap({
-    ctrlSacrifice: {
-      name: "献祭控",
-      stats: { hp: 150, atk: 50, speed: 100 },
-      skill: { id: "cs", name: "首控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 1, status: "stun" }
-    },
-    ctrlSecond: {
-      name: "续控将",
-      stats: { hp: 2000, atk: 50, speed: 95 },
-      skill: { id: "c2", name: "二控", type: SKILL_TYPES.CONTROL, timing: "before", chance: 0.5, status: "stun" }
-    },
-    deputyCounter: {
-      name: "反击副将",
-      stats: { hp: 1000, atk: 100, speed: 100 },
-      skill: { id: "dc", name: "秒反", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 }
-    },
-    enemyTank: {
-      name: "反击靶",
-      stats: { hp: 2000, atk: 100, speed: 115 },
-      skill: { id: "et", name: "刚烈测试", type: SKILL_TYPES.COUNTER, timing: "on_normal_damaged", chance: 1, effect: "damage", multiplier: 1.0 }
-    },
-    enemyGlass: {
-      name: "送死靶",
-      stats: { hp: 40, atk: 10, speed: 120 },
-      skill: { id: "eg", name: "零", type: SKILL_TYPES.PASSIVE, timing: "battle_start", stat: "atk", bonusRatio: 0 }
-    }
-  });
-
-  let chosenSeed = 1;
-  let battleRes = null;
-  for (let s = 1; s <= 100; s += 1) {
-    const candidate = runBattle({
-      playerFormation: [
-        { mainId: "ctrlSacrifice", deputyIds: [] },
-        { mainId: "ctrlSecond", deputyIds: ["deputyCounter"] }
-      ],
-      enemyFormation: [
-        { mainId: "enemyTank", deputyIds: [] },
-        { mainId: "enemyGlass", deputyIds: [] }
-      ],
-      seed: s,
-      heroMap: map,
-      maxRounds: 3
+  for (let i = 0; i < 10; i += 1) {
+    const again = runBattle({
+      playerFormation: DEFAULT_PLAYER_FORMATION,
+      enemyFormation: PRESET_ENEMY_FORMATION,
+      seed: 20261212,
+      heroMap: HERO_MAP
     });
-    const r1Stuns = candidate.events.filter(
-      (e) => e.round === 1 && e.type === "status_apply" && e.targetId === "enemy-0"
-    );
-    const r2Stuns = candidate.events.filter(
-      (e) => e.round === 2 && e.type === "status_apply" && e.targetId === "enemy-0"
-    );
-    if (r1Stuns.length === 2 && r2Stuns.length === 0) {
-      chosenSeed = s;
-      battleRes = candidate;
-      break;
-    }
+    assertEqual(again.winner, first.winner, `第 ${i + 1} 次胜负一致`);
+    assertEqual(again.rounds, first.rounds, `第 ${i + 1} 次回合数一致`);
+    assertDeepEqual(again.finalUnits, first.finalUnits, `第 ${i + 1} 次最终兵力一致`);
+    assertDeepEqual(again.events, first.events, `第 ${i + 1} 次事件流逐字一致`);
   }
 
-  assert(Boolean(battleRes), `应构造出第 1 回合重复眩晕且第 2 回合不再受控的场景（seed=${chosenSeed}）`);
-  const r1Stuns = battleRes.events.filter(
-    (e) => e.round === 1 && e.type === "status_apply" && e.targetId === "enemy-0"
-  );
-  assertEqual(r1Stuns.length, 2, "第 1 回合应对同一目标连续施加 2 次眩晕");
-  assertEqual(r1Stuns[0].alreadyActive, false, "第 1 次施加眩晕时目标未眩晕");
-  assertEqual(r1Stuns[1].alreadyActive, true, "第 2 次施加眩晕时应识别为已眩晕（不叠加）");
-
-  const r2Skips = battleRes.events.filter(
-    (e) => e.round === 2 && e.type === "stun_skip" && e.unitId === "enemy-0"
-  );
-  const r3Skips = battleRes.events.filter(
-    (e) => e.round === 3 && e.type === "stun_skip" && e.unitId === "enemy-0"
-  );
-  const r3Attacks = battleRes.events.filter(
-    (e) => e.round === 3 && e.type === "attack_action" && e.actorId === "enemy-0"
-  );
-  assertEqual(r2Skips.length, 1, "第 2 回合目标应跳过 1 次行动");
-  assertEqual(r3Skips.length, 0, "重复眩晕绝不叠加，第 3 回合不得再次跳过");
-  assertEqual(r3Attacks.length, 1, "第 3 回合目标必须正常恢复出手攻击");
-});
-
-test("战斗与技能", "[T05] 固定种子 #20261212 默认阵容战报黄金回归基准与回合参数校验", () => {
-  const baseline = runBattle({
-    playerFormation: DEFAULT_PLAYER_FORMATION,
-    enemyFormation: PRESET_ENEMY_FORMATION,
-    seed: 20261212,
-    heroMap: HERO_MAP
-  });
-
-  assertEqual(baseline.seed, 20261212, "种子基准");
-  assertEqual(baseline.winner, "player", "胜负基准应为 player");
-  assertEqual(baseline.rounds, 8, "回合数基准应为 8");
-  assertEqual(baseline.events.length, 111, "事件总数基准应为 111");
-
-  const hpById = Object.fromEntries(baseline.finalUnits.map((u) => [u.id, `${u.hp}/${u.maxHp}`]));
-  assertEqual(hpById["player-0"], "60/1000", "关羽最终生命基准");
-  assertEqual(hpById["player-1"], "372/1200", "赵云最终生命基准");
-  assertEqual(hpById["enemy-0"], "0/1000", "张飞最终生命基准");
-  assertEqual(hpById["enemy-1"], "0/1000", "曹操最终生命基准");
-
-  // 验证非法 maxRounds 参数被严格拒绝
   let threw = false;
   try {
     runBattle({

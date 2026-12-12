@@ -1,9 +1,9 @@
-// 四大技能类型判定与结算逻辑（纯逻辑，零 DOM 依赖）
+// 四大技能类型判定与四维属性结算逻辑（纯逻辑，零 DOM 依赖）
 
 import { SKILL_TYPES } from "./heroes.js";
 
 /**
- * 开战被动技初始化：全局生效且严格防止重复叠加。
+ * 开战被动技初始化：严格基于主将基础四维按 Math.round(base * (1 + ratio)) 计算，绝不重复叠加。
  */
 export function applyPassiveSkill(unit, events) {
   if (!unit || unit.passiveApplied) return false;
@@ -14,19 +14,21 @@ export function applyPassiveSkill(unit, events) {
   unit.passiveApplied = true;
 
   let detail = "";
-  if (skill.stat === "atk") {
-    const before = unit.atk;
-    unit.atk = Math.round(unit.baseStats.atk * (1 + skill.bonusRatio));
-    detail = `攻击 ${before} → ${unit.atk}`;
-  } else if (skill.stat === "maxHp") {
-    const before = unit.maxHp;
-    unit.maxHp = Math.round(unit.baseStats.hp * (1 + skill.bonusRatio));
+  if (skill.stat === "might_intellect") {
+    const prevMight = unit.might;
+    const prevInt = unit.intellect;
+    unit.might = Math.round(unit.baseStats.might * (1 + skill.bonusRatio));
+    unit.intellect = Math.round(unit.baseStats.intellect * (1 + skill.bonusRatio));
+    detail = `武力 ${prevMight} → ${unit.might}，智力 ${prevInt} → ${unit.intellect}`;
+  } else if (skill.stat === "troops") {
+    const prevMax = unit.maxHp;
+    unit.maxHp = Math.round(unit.baseStats.troops * (1 + skill.bonusRatio));
     unit.hp = unit.maxHp;
-    detail = `生命上限 ${before} → ${unit.maxHp}`;
-  } else if (skill.stat === "speed") {
-    const before = unit.speed;
-    unit.speed = Math.round(unit.baseStats.speed * (1 + skill.bonusRatio));
-    detail = `速度 ${before} → ${unit.speed}`;
+    detail = `兵力上限 ${prevMax} → ${unit.maxHp}`;
+  } else if (skill.stat === "command") {
+    const prevCmd = unit.command;
+    unit.command = Math.round(unit.baseStats.command * (1 + skill.bonusRatio));
+    detail = `统率 ${prevCmd} → ${unit.command}`;
   }
 
   events.push({
@@ -42,8 +44,9 @@ export function applyPassiveSkill(unit, events) {
     detail,
     hp: unit.hp,
     maxHp: unit.maxHp,
-    atk: unit.atk,
-    speed: unit.speed
+    might: unit.might,
+    intellect: unit.intellect,
+    command: unit.command
   });
 
   return true;
@@ -107,7 +110,7 @@ export function tryRollAttackSkill(actor, rng) {
 /**
  * 卖血技判定：
  * 仅当 damageSource === "normal"、实际造成伤害 > 0 且受击者仍存活时判定。
- * 卖血伤害来源为 "counter"，绝不递归触发卖血技；治疗绝不溢出生命上限。
+ * 卖血反击走统一四维减伤公式且来源为 "counter"，绝不递归触发卖血技；治疗不溢出兵力上限。
  */
 export function tryTriggerCounterSkill({
   defender,
@@ -162,8 +165,7 @@ export function tryTriggerCounterSkill({
   }
 
   if (skill.effect === "damage" && attacker.alive) {
-    const rawDamage = Math.max(1, Math.round(defender.atk * skill.multiplier));
-    applyDamage(defender, attacker, rawDamage, "counter", skill.name);
+    applyDamage(defender, attacker, skill.multiplier, "counter", skill.name);
     return true;
   }
 

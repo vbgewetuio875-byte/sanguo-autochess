@@ -135,8 +135,12 @@
       seed: 20261212,
       heroMap: HERO_MAP
     });
+    const finalSummary = sample.finalUnits
+      .map((u) => `${u.name}(${u.id}): 兵${u.hp}/${u.maxHp} 武${u.might} 智${u.intellect} 统${u.command}`)
+      .join(" | ");
     const lines = [
       `Seed: ${sample.seed} | Winner: ${sample.winner} | Rounds: ${sample.rounds} | Events: ${sample.events.length}`,
+      `Final: ${finalSummary}`,
       ...sample.events.slice(0, 45).map((e, i) => `${String(i + 1).padStart(2, "0")}. ${JSON.stringify(e)}`)
     ];
     sampleEl.textContent = lines.join("\n");

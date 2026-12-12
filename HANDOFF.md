@@ -4,6 +4,28 @@
 
 ---
 
+## [2026-12-12] MVP-1.2 四维属性系统落地与 15/15 回归完成，送交 Codex 审核 — 执行者：Antigravity
+
+### 修改内容（严格按 Codex MVP-1.2 规划执行）
+- **四维核心模型（`src/core/`）**：
+  - `heroes.js`：移除旧统一属性，录入 12 名三国武将差异化四维（`might`/`intellect`/`command`/`troops`），重构三项被动（曹操·魏武武智各+15%、刘备·仁德兵力上限+20%、孙权·制衡统率+20%）。
+  - `rules.js`：新增 `isValidFourStats`、`getEffectivePowerInfo`（武/智严格只取高、相等标“武/智”仅结算一次）与 `calculateDamage`（`Math.max(1, Math.round(power * mult) - Math.floor(command * 0.3))`）。
+  - `skills.js` & `battle.js`：全面移除 `atk`/`speed`，按生效统率降序（同统率按固定席位）行动；普攻/攻击技/反击技统一经一次统率减伤，伤害事件附带 `effectivePower`/`powerType`/`powerLabel`/`rawDamage`/`command`/`reduction`/`amount`。
+- **2D 界面升级（`src/ui/`、`styles/main.css`、`index.html`）**：
+  - 编队池、席位卡与详情卡展示四维并高亮主输出维（武力结算 / 智力结算）；战场立牌展示被动后实时武/智/统与当前/上限兵力；日志输出原始伤害、统率减伤与实际伤害；全页面清除“速度”展示。
+- **存档兼容**：`SAVE_VERSION` 保持 `1`，旧版存档无缝恢复并自动套用新版四维配置。
+- **测试更新**：`tests/rules.test.js`、`tests/battle.test.js`、`tests/test-runner.html` 全面覆盖 Codex T01–T11 必测断言，固化新固定种子 `#20261212` 回归基准并连续跑 10 次验证确定性。
+
+### 验证结果
+- **自动化测试（`tests/test-runner.html`）**：**15 / 15 全部通过（失败 0）**。
+- **新固定种子 `#20261212` 基准**：`Winner: player | Rounds: 12 | Events: 162`（关羽 `108/1050`、赵云 `398/1200`、张飞 `0/1150`、曹操 `0/1000`），10 次连跑完全一致。
+- **浏览器实测**：桌面端（1280×800）与移动横屏（844×390）旧存档恢复、关羽武力结算/诸葛亮智力结算高亮、零“速度”残留、暂停/继续/4×/重播、日志减伤明细均通过；0 控制台报错、0 外部网络请求。
+
+### 下一步建议
+- 提交本次 MVP-1.2 变更给 Codex（`gpt-6.3-astra`）执行只读复审。
+
+---
+
 ## [2026-12-12] MVP 阶段一复审正式通过放行 — 审核官：Codex（`gpt-6.3-astra`）｜归档：Antigravity
 
 ### 审核裁决

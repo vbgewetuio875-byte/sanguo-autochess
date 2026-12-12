@@ -42,19 +42,20 @@ function formatEventLog(ev) {
     case "damage": {
       const sourceText =
         ev.source === "attack"
-          ? `攻击技【${ev.skillName}】`
+          ? `发动攻击技【${ev.skillName}】`
           : ev.source === "counter"
-            ? `卖血反击【${ev.skillName}】`
-            : "普攻";
+            ? `发动卖血反击【${ev.skillName}】`
+            : "发起普攻";
+      const powerTag = ev.powerLabel ? `【${ev.powerLabel}结算】` : "";
       return {
         cls: ev.source === "attack" ? "log-attack" : ev.source === "counter" ? "log-counter" : "log-normal",
-        text: `[R${ev.round}] ${ev.actorName} 使用${sourceText}对 ${ev.targetName} 造成 ${ev.amount} 点伤害（剩余生命 ${ev.hp}/${ev.maxHp}）`
+        text: `[R${ev.round}] ${ev.actorName}${powerTag}${sourceText}命中 ${ev.targetName}，原始伤害 ${ev.rawDamage}，统率减伤 ${ev.reduction}，实际伤害 ${ev.amount}（剩余兵力 ${ev.hp}/${ev.maxHp}）`
       };
     }
     case "heal":
       return {
         cls: "log-heal",
-        text: `[R${ev.round}] ${ev.targetName} 触发【${ev.skillName}】回复 ${ev.amount} 点生命（当前生命 ${ev.hp}/${ev.maxHp}）`
+        text: `[R${ev.round}] ${ev.targetName} 触发【${ev.skillName}】回复 ${ev.amount} 点兵力（当前兵力 ${ev.hp}/${ev.maxHp}）`
       };
     case "unit_defeated":
       return {

@@ -1,4 +1,4 @@
-// 编队规则常量与主副将搭配合法性校验（纯逻辑，零 DOM 依赖）
+// 编队规则常量、四维校验、武智取高与统率减伤公式（纯逻辑，零 DOM 依赖）
 
 import {
   HERO_MAP,
@@ -11,6 +11,58 @@ import {
 export const SQUAD_COUNT = 2;
 export const MAX_DEPUTIES = 3;
 export const MAX_ROUNDS = 50;
+export const COMMAND_DEFENSE_RATIO = 0.3;
+
+export function isValidFourStats(stats) {
+  if (!stats || typeof stats !== "object") return false;
+  return (
+    Number.isInteger(stats.might) &&
+    stats.might > 0 &&
+    Number.isInteger(stats.intellect) &&
+    stats.intellect > 0 &&
+    Number.isInteger(stats.command) &&
+    stats.command > 0 &&
+    Number.isInteger(stats.troops) &&
+    stats.troops > 0
+  );
+}
+
+/**
+ * 武力与智力只结算较高一方，严禁相加、平均或双重加成。
+ */
+export function getEffectivePowerInfo(stats) {
+  const might = stats.might;
+  const intellect = stats.intellect;
+  if (might > intellect) {
+    return { power: might, powerType: "might", powerLabel: "武力" };
+  }
+  if (intellect > might) {
+    return { power: intellect, powerType: "intellect", powerLabel: "智力" };
+  }
+  return { power: might, powerType: "hybrid", powerLabel: "武/智" };
+}
+
+/**
+ * 统一伤害公式（普攻/攻击技/反击技均仅经一次统率减伤，最低保底 1 点伤害）。
+ */
+export function calculateDamage(attackerStats, defenderStats, multiplier = 1) {
+  const { power, powerType, powerLabel } = getEffectivePowerInfo(attackerStats);
+  const rawDamage = Math.max(1, Math.round(power * multiplier));
+  const defense = Math.floor(defenderStats.command * COMMAND_DEFENSE_RATIO);
+  const damage = Math.max(1, rawDamage - defense);
+  const reduction = Math.max(0, rawDamage - damage);
+
+  return {
+    effectivePower: power,
+    powerType,
+    powerLabel,
+    rawDamage,
+    command: defenderStats.command,
+    defense,
+    reduction,
+    damage
+  };
+}
 
 export function createEmptyFormation() {
   return Array.from({ length: SQUAD_COUNT }, () => ({
@@ -56,15 +108,16 @@ export function getTeamUsedHeroIds(formation) {
 }
 
 /**
- * 副将不提供任何基础属性加成：主将基础属性严格只取主将自身数据。
+ * 副将不提供任何基础属性加成：主将基础四维严格只取主将自身数据。
  */
 export function getSquadBaseStats(squad, heroMap = HERO_MAP) {
   const mainHero = getHeroById(squad?.mainId, heroMap);
-  if (!mainHero) return null;
+  if (!mainHero || !isValidFourStats(mainHero.stats)) return null;
   return {
-    hp: mainHero.stats.hp,
-    atk: mainHero.stats.atk,
-    speed: mainHero.stats.speed
+    might: mainHero.stats.might,
+    intellect: mainHero.stats.intellect,
+    command: mainHero.stats.command,
+    troops: mainHero.stats.troops
   };
 }
 
@@ -144,6 +197,10 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
       errors.push(`${label}武将 ID 无效：${heroId}`);
       return;
     }
+    if (!isValidFourStats(hero.stats)) {
+      errors.push(`${label}武将四维属性非法：${hero.name}`);
+      return;
+    }
     if (seenHeroes.has(hero.id)) {
       errors.push(`同一编组内武将重复：${hero.name}`);
       return;
@@ -214,11 +271,6 @@ export function validateFormation(formation, heroMap = HERO_MAP, options = {}) {
   return { ok: errors.length === 0, errors };
 }
 
-/**
- * 判定将 heroId 放入指定席位的指定位置是否合法，返回精确原因供 UI 禁用与提示。
- * P1-02 约束：副将采用紧凑数组，仅允许操作已有副将槽位（0..length-1）及第一个可用空位（length）；
- * 严禁跨空位操作，避免用户点击位置与实际落位不一致。
- */
 export function canAssignHeroToSlot(
   formation,
   squadIndex,
@@ -230,6 +282,9 @@ export function canAssignHeroToSlot(
   const hero = getHeroById(heroId, heroMap);
   if (!hero) {
     return { ok: false, reason: "武将不存在" };
+  }
+  if (!isValidFourStats(hero.stats)) {
+    return { ok: false, reason: "武将四维属性非法" };
   }
   if (
     !Array.isArray(formation) ||
@@ -271,7 +326,6 @@ export function canAssignHeroToSlot(
     }
   }
 
-  // 1. 检查全队是否重复
   for (let i = 0; i < next.length; i += 1) {
     const members = getSquadMemberIds(next[i]);
     if (members.includes(heroId)) {
@@ -280,7 +334,6 @@ export function canAssignHeroToSlot(
     }
   }
 
-  // 2. 检查当前席位技能类型互斥
   const skillType = hero.skill.type;
   const typeName = SKILL_TYPE_META[skillType]?.name || skillType;
   for (const existingId of getSquadMemberIds(targetSquad)) {

@@ -1,6 +1,7 @@
 // 2D 自动战斗舞台渲染：左右阵型 2D 立牌、血条、眩晕状态、攻击前移、飘字与阵亡表现
 
 import { SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
+import { getEffectivePowerInfo } from "../core/rules.js";
 
 function escapeHtml(text) {
   return String(text)
@@ -58,6 +59,13 @@ export function createBattlefieldView(stageEl) {
     renderStage();
   }
 
+  function formatUnitMetrics(unit) {
+    const info = getEffectivePowerInfo(unit);
+    const mMark = info.powerType === "might" || info.powerType === "hybrid" ? "★" : "";
+    const iMark = info.powerType === "intellect" || info.powerType === "hybrid" ? "★" : "";
+    return `武 ${unit.might}${mMark} · 智 ${unit.intellect}${iMark} · 统 ${unit.command}`;
+  }
+
   function renderUnitCard(unit) {
     const hpPercent =
       unit.maxHp > 0 ? Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100)) : 0;
@@ -96,7 +104,7 @@ export function createBattlefieldView(stageEl) {
               副将：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join(" / ")) : "无"}
             </div>
             <div class="unit-metrics" data-metrics="${unit.id}">
-              攻 ${unit.atk} · 速 ${unit.speed}
+              ${formatUnitMetrics(unit)}
             </div>
           </div>
         </div>
@@ -105,7 +113,7 @@ export function createBattlefieldView(stageEl) {
           <div class="hp-bar-track">
             <div class="hp-bar-fill" data-hp-fill="${unit.id}" style="width:${hpPercent}%"></div>
           </div>
-          <span class="hp-text" data-hp-text="${unit.id}">${unit.hp} / ${unit.maxHp}</span>
+          <span class="hp-text" data-hp-text="${unit.id}">兵 ${unit.hp} / ${unit.maxHp}</span>
         </div>
 
         <div class="unit-skills-row">${skillBadges}</div>
@@ -157,8 +165,8 @@ export function createBattlefieldView(stageEl) {
 
     const pct = u.maxHp > 0 ? Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)) : 0;
     if (fill) fill.style.width = `${pct}%`;
-    if (hpText) hpText.textContent = `${u.hp} / ${u.maxHp}`;
-    if (metrics) metrics.textContent = `攻 ${u.atk} · 速 ${u.speed}`;
+    if (hpText) hpText.textContent = `兵 ${u.hp} / ${u.maxHp}`;
+    if (metrics) metrics.textContent = formatUnitMetrics(u);
     if (stunBadge) stunBadge.classList.toggle("is-visible", Boolean(u.stunned));
     el.classList.toggle("is-stunned", Boolean(u.stunned));
     el.classList.toggle("is-dead", !u.alive);
@@ -203,8 +211,9 @@ export function createBattlefieldView(stageEl) {
         if (u) {
           u.hp = ev.hp;
           u.maxHp = ev.maxHp;
-          u.atk = ev.atk;
-          u.speed = ev.speed;
+          u.might = ev.might;
+          u.intellect = ev.intellect;
+          u.command = ev.command;
           updateUnitDom(ev.unitId);
           spawnFloat(ev.unitId, `被动·${ev.skillName}`, "passive");
         }
@@ -213,7 +222,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "round_start":
-        setCaption(`第 ${ev.round} 回合`, "按速度顺序行动");
+        setCaption(`第 ${ev.round} 回合`, "按统率顺序行动");
         break;
 
       case "stun_skip": {

@@ -11,6 +11,7 @@ import {
 import {
   MAX_DEPUTIES,
   canAssignHeroToSlot,
+  getEffectivePowerInfo,
   getSquadBaseStats,
   getSquadSkillSlots,
   getTeamUsedHeroIds,
@@ -73,6 +74,7 @@ export function createFormationView(container, callbacks) {
         const isSelected = state.selectedHeroId === hero.id;
         const placement = getHeroPlacementLabel(state.formation, hero.id);
         const typeMeta = SKILL_TYPE_META[hero.skill.type];
+        const powerInfo = getEffectivePowerInfo(hero.stats);
         return `
           <button
             type="button"
@@ -88,7 +90,13 @@ export function createFormationView(container, callbacks) {
                 <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span>
                 <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.short)}</span>
               </span>
-              <span class="hero-card-skill">${escapeHtml(hero.skill.name)}</span>
+              <span class="hero-card-skill">${escapeHtml(hero.skill.name)} · ${escapeHtml(powerInfo.powerLabel)}${powerInfo.power}</span>
+              <span class="hero-card-stats">
+                <span class="${powerInfo.powerType === "might" || powerInfo.powerType === "hybrid" ? "stat-hi" : ""}">武${hero.stats.might}</span>
+                <span class="${powerInfo.powerType === "intellect" || powerInfo.powerType === "hybrid" ? "stat-hi" : ""}">智${hero.stats.intellect}</span>
+                <span>统${hero.stats.command}</span>
+                <span>兵${hero.stats.troops}</span>
+              </span>
               ${placement ? `<span class="placement-badge">${escapeHtml(placement)}</span>` : ""}
             </span>
           </button>
@@ -204,6 +212,8 @@ export function createFormationView(container, callbacks) {
       `;
     }).join("");
 
+    const powerInfo = baseStats ? getEffectivePowerInfo(baseStats) : null;
+
     return `
       <article class="squad-card" data-squad-index="${squadIndex}">
         <div class="squad-card-head">
@@ -211,8 +221,8 @@ export function createFormationView(container, callbacks) {
           <span class="squad-stats-inline">
             ${
               baseStats
-                ? `基础属性（仅主将 ${escapeHtml(mainHero.name)}）：血 ${baseStats.hp} / 攻 ${baseStats.atk} / 速 ${baseStats.speed}`
-                : "请配置主将（副将不提供属性加成）"
+                ? `基础四维（仅主将 ${escapeHtml(mainHero.name)}，副将仅提供技能）：武 ${baseStats.might}${powerInfo.powerType === "might" ? "★" : ""} / 智 ${baseStats.intellect}${powerInfo.powerType === "intellect" ? "★" : ""} / 统 ${baseStats.command} / 兵 ${baseStats.troops}（${powerInfo.powerLabel}结算）`
+                : "请配置主将（副将不提供属性加成，仅提供技能）"
             }
           </span>
         </div>
@@ -293,15 +303,17 @@ export function createFormationView(container, callbacks) {
     const hero = getHeroById(state.selectedHeroId, HERO_MAP) || HEROES[0];
     const typeMeta = SKILL_TYPE_META[hero.skill.type];
     const placement = getHeroPlacementLabel(state.formation, hero.id);
+    const powerInfo = getEffectivePowerInfo(hero.stats);
 
     const enemyPreview = PRESET_ENEMY_FORMATION.map((sq, idx) => {
       const main = getHeroById(sq.mainId, HERO_MAP);
+      const mainPower = getEffectivePowerInfo(main.stats);
       const deps = sq.deputyIds
         .map((id) => getHeroById(id, HERO_MAP))
         .filter(Boolean)
         .map((d) => `${d.name}(${SKILL_TYPE_META[d.skill.type].short})`)
         .join("、");
-      return `<li><strong>敌第${idx + 1}席：</strong>主将 ${escapeHtml(main.name)}(${SKILL_TYPE_META[main.skill.type].short}) + 副将 ${escapeHtml(deps)}</li>`;
+      return `<li><strong>敌第${idx + 1}席：</strong>主将 ${escapeHtml(main.name)}(${mainPower.powerLabel}${mainPower.power}·统${main.stats.command}) + 副将 ${escapeHtml(deps)}</li>`;
     }).join("");
 
     return `
@@ -316,29 +328,45 @@ export function createFormationView(container, callbacks) {
             <span class="hero-emblem hero-emblem-lg" style="background:${hero.color}">${escapeHtml(hero.emblem)}</span>
             <div>
               <h3>${escapeHtml(hero.name)} <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span></h3>
-              <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.name)}</span>
+              <div class="detail-badges-row">
+                <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.name)}</span>
+                <span class="power-mode-badge">${escapeHtml(powerInfo.powerLabel)}结算（${powerInfo.power}）</span>
+              </div>
             </div>
           </div>
 
           <div class="stat-pills">
-            <div><span>生命</span><strong>${hero.stats.hp}</strong></div>
-            <div><span>攻击</span><strong>${hero.stats.atk}</strong></div>
-            <div><span>速度</span><strong>${hero.stats.speed}</strong></div>
+            <div class="${powerInfo.powerType === "might" || powerInfo.powerType === "hybrid" ? "is-primary-power" : ""}">
+              <span>武力</span>
+              <strong>${hero.stats.might}</strong>
+            </div>
+            <div class="${powerInfo.powerType === "intellect" || powerInfo.powerType === "hybrid" ? "is-primary-power" : ""}">
+              <span>智力</span>
+              <strong>${hero.stats.intellect}</strong>
+            </div>
+            <div>
+              <span>统率(防)</span>
+              <strong>${hero.stats.command}</strong>
+            </div>
+            <div>
+              <span>兵力(血)</span>
+              <strong>${hero.stats.troops}</strong>
+            </div>
           </div>
 
           <div class="detail-skill-box">
-            <div class="detail-skill-name">${escapeHtml(hero.skill.name)}</div>
+            <div class="detail-skill-name">${escapeHtml(hero.skill.name)}${hero.roleTag ? ` · ${escapeHtml(hero.roleTag)}` : ""}</div>
             <p>${escapeHtml(hero.skill.description)}</p>
             <p class="rule-micro-note">类型机制：${escapeHtml(typeMeta.summary)}</p>
           </div>
         </div>
 
         <div class="detail-section">
-          <h3>主副将搭配核心规则</h3>
+          <h3>四维与主副将核心规则</h3>
           <ul class="rule-list">
-            <li>每名武将均可任主将或副将；副将<strong>不提供属性加成</strong>，仅提供技能。</li>
-            <li>每名主将最多携 3 名副将，且 4 大技能类型<strong>禁止同类冲突</strong>。</li>
-            <li>占位结算规则：攻击技替代普攻后不触发卖血技（待用户确认）。</li>
+            <li><strong>武力 / 智力只取较高一项</strong>参与伤害结算，严禁相加或双重加成。</li>
+            <li><strong>统率</strong>提供防御减伤（⌊统率×0.3⌋，占位）并决定行动先手；<strong>兵力</strong>为血量上限。</li>
+            <li>副将<strong>不提供任何基础属性加成</strong>，仅提供技能，且 4 大类型禁止同类冲突。</li>
           </ul>
         </div>
 
