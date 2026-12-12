@@ -1,0 +1,41 @@
+# 敏感文件与凭据防护（严禁提交）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*secret*
+*credential*
+*credentials*
+*service-account*.json
+*token*.json
+
+# 操作系统与编辑器临时文件
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# 日志与临时目录
+*.log
+tmp/
+temp/
+.cache/
+
+# 未来按需引入的前端/移动端构建产物（现阶段未使用）
+node_modules/
+dist/
+build/
+coverage/
+android/
+ios/
