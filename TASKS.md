@@ -20,4 +20,4 @@
 - [x] 编写并运行浏览器自动化测试套件 `tests/test-runner.html`（17/17 全部通过，含 T01–T05）（Antigravity）
 - [x] 完成桌面与移动横屏浏览器端到端实测（含 44px 触控热区实测、顺序副将与存档状态验证）（Antigravity）
 - [x] 执行 Codex MVP-1.1 整改（P1-01..03、P2-01..04、T01..T05）并送交复审（Antigravity）
-- [ ] Codex 复审放行阶段一（Codex）
+- [x] Codex 复审放行阶段一（Codex，裁决：通过并放行，基线 `99b75f5`，17/17 测试通过，9/9 放行门槛达成）
