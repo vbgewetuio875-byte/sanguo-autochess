@@ -1,8 +1,9 @@
-// 2v2 回合制自动战斗核心引擎（MVP-1.3 十二武将专属技能、统一伤害管线、一次性状态、确定性事件流）
+// 最多 3v3 回合制自动战斗核心引擎（含后备 FIFO 顺序补位、独立 unitId 与确定性事件流）
 
 import { HERO_MAP, SKILL_TYPES, getHeroById } from "./heroes.js";
 import {
   MAX_ROUNDS,
+  MAX_STARTERS,
   calculateDamage,
   getEffectivePowerInfo,
   getSquadBaseStats,
@@ -20,7 +21,12 @@ import {
   tryTriggerCounterOnDamaged
 } from "./skills.js";
 
-function buildUnit(side, slotIndex, squad, heroMap) {
+function computeSeatOrder(side, slotIndex) {
+  // 同统率固定席位顺序：我1(0) → 敌1(1) → 我2(2) → 敌2(3) → 我3(4) → 敌3(5)
+  return slotIndex * 2 + (side === "player" ? 0 : 1);
+}
+
+function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
   const mainHero = getHeroById(squad.mainId, heroMap);
   const baseStats = getSquadBaseStats(squad, heroMap);
   const skills = getSquadSkillSlots(squad, heroMap);
@@ -28,14 +34,13 @@ function buildUnit(side, slotIndex, squad, heroMap) {
     .map((id) => getHeroById(id, heroMap))
     .filter(Boolean);
 
-  // 同统率固定席位顺序：我方1(0) → 敌方1(1) → 我方2(2) → 敌方2(3)
-  const seatOrder = slotIndex * 2 + (side === "player" ? 0 : 1);
-
   return {
-    id: `${side}-${slotIndex}`,
+    id: `${side}-${origin}-${originIndex}`,
     side,
+    origin,
+    originIndex,
     slotIndex,
-    seatOrder,
+    seatOrder: computeSeatOrder(side, slotIndex),
     heroId: mainHero.id,
     name: mainHero.name,
     faction: mainHero.faction,
@@ -63,6 +68,8 @@ function snapshotUnit(unit) {
   return {
     id: unit.id,
     side: unit.side,
+    origin: unit.origin,
+    originIndex: unit.originIndex,
     slotIndex: unit.slotIndex,
     heroId: unit.heroId,
     name: unit.name,
@@ -112,8 +119,26 @@ function snapshotUnit(unit) {
   };
 }
 
-function selectTarget(actor, units) {
-  const enemies = units
+function snapshotReserveEntry(side, reserveIndex, squad, heroMap) {
+  const mainHero = getHeroById(squad.mainId, heroMap);
+  const deputies = (squad.deputyIds || [])
+    .map((id) => getHeroById(id, heroMap))
+    .filter(Boolean);
+  return {
+    id: `${side}-reserve-${reserveIndex}`,
+    side,
+    reserveIndex,
+    heroId: mainHero.id,
+    name: mainHero.name,
+    faction: mainHero.faction,
+    emblem: mainHero.emblem,
+    color: mainHero.color,
+    deputyNames: deputies.map((d) => d.name)
+  };
+}
+
+function selectTarget(actor, activeUnits) {
+  const enemies = activeUnits
     .filter((u) => u.side !== actor.side && u.alive)
     .sort((a, b) => a.slotIndex - b.slotIndex);
   if (enemies.length === 0) return null;
@@ -122,18 +147,21 @@ function selectTarget(actor, units) {
   return opposite || enemies[0];
 }
 
-function getLivingEnemiesSorted(actor, units) {
-  return units
+function getLivingEnemiesSorted(actor, activeUnits) {
+  return activeUnits
     .filter((u) => u.side !== actor.side && u.alive)
     .sort((a, b) => a.slotIndex - b.slotIndex);
 }
 
-function getWinner(units) {
-  const playerAlive = units.some((u) => u.side === "player" && u.alive);
-  const enemyAlive = units.some((u) => u.side === "enemy" && u.alive);
-  if (playerAlive && enemyAlive) return null;
-  if (playerAlive && !enemyAlive) return "player";
-  if (!playerAlive && enemyAlive) return "enemy";
+function getWinner(activeUnits, reserveQueues) {
+  const playerHasForce =
+    activeUnits.some((u) => u.side === "player" && u.alive) || reserveQueues.player.length > 0;
+  const enemyHasForce =
+    activeUnits.some((u) => u.side === "enemy" && u.alive) || reserveQueues.enemy.length > 0;
+
+  if (playerHasForce && enemyHasForce) return null;
+  if (playerHasForce && !enemyHasForce) return "player";
+  if (!playerHasForce && enemyHasForce) return "enemy";
   return "draw";
 }
 
@@ -148,13 +176,13 @@ export function runBattle({
     throw new Error(`最大回合数参数非法：${maxRounds}（须为 1–1000 的整数）`);
   }
   const playerCheck = validateFormation(playerFormation, heroMap, {
-    requireMain: true
+    requireAtLeastOneStarter: true
   });
   if (!playerCheck.ok) {
     throw new Error(`我方编队非法：${playerCheck.errors.join("；")}`);
   }
   const enemyCheck = validateFormation(enemyFormation, heroMap, {
-    requireMain: true
+    requireAtLeastOneStarter: true
   });
   if (!enemyCheck.ok) {
     throw new Error(`敌方编队非法：${enemyCheck.errors.join("；")}`);
@@ -163,35 +191,125 @@ export function runBattle({
   const rng = createRng(seed);
   const events = [];
 
-  const units = [
-    ...playerFormation.map((sq, idx) => buildUnit("player", idx, sq, heroMap)),
-    ...enemyFormation.map((sq, idx) => buildUnit("enemy", idx, sq, heroMap))
-  ];
+  // 场上当前活跃席位单位列表（保留原始 slotIndex 0..2，空席不占单位）
+  const activeUnits = [];
+  // 全部参战过（含已阵亡）的独立单位档案
+  const allUnits = [];
+
+  const registerStarterSide = (side, formation) => {
+    for (let slotIndex = 0; slotIndex < MAX_STARTERS; slotIndex += 1) {
+      const sq = formation.starters[slotIndex];
+      if (sq && sq.mainId) {
+        const unit = buildUnit({
+          side,
+          origin: "starter",
+          originIndex: slotIndex,
+          slotIndex,
+          squad: sq,
+          heroMap
+        });
+        activeUnits.push(unit);
+        allUnits.push(unit);
+      }
+    }
+  };
+  registerStarterSide("player", playerFormation);
+  registerStarterSide("enemy", enemyFormation);
+
+  // 双方后备有序队列（FIFO）
+  const reserveQueues = {
+    player: (playerFormation.reserves || []).map((squad, idx) => ({
+      reserveIndex: idx,
+      squad
+    })),
+    enemy: (enemyFormation.reserves || []).map((squad, idx) => ({
+      reserveIndex: idx,
+      squad
+    }))
+  };
+
+  const getReservesSnapshot = () => ({
+    player: reserveQueues.player.map((item) =>
+      snapshotReserveEntry("player", item.reserveIndex, item.squad, heroMap)
+    ),
+    enemy: reserveQueues.enemy.map((item) =>
+      snapshotReserveEntry("enemy", item.reserveIndex, item.squad, heroMap)
+    )
+  });
+
+  const initialReserves = getReservesSnapshot();
 
   events.push({
     type: "battle_start",
     round: 0,
     seed: rng.seed,
-    units: units.map(snapshotUnit)
+    maxStarters: MAX_STARTERS,
+    units: activeUnits.map(snapshotUnit),
+    reserves: initialReserves
   });
 
-  // 开战被动初始化（按固定席位顺序，先于首回合统率排序生效，禁止重复叠加）
-  const initOrder = [...units].sort((a, b) => a.seatOrder - b.seatOrder);
+  // 开战被动初始化（仅首发场上单位判定，后备待命期间不判定；按固定席位顺序，先于首轮统率排序）
+  const initOrder = [...activeUnits].sort((a, b) => a.seatOrder - b.seatOrder);
   for (const unit of initOrder) {
-    applyPassiveSkill(unit, rng, events);
+    applyPassiveSkill(unit, rng, events, 0);
   }
 
-  const initialUnits = units.map(snapshotUnit);
+  const initialUnits = activeUnits.map(snapshotUnit);
 
-  let winner = getWinner(units);
+  let winner = getWinner(activeUnits, reserveQueues);
   let lastRound = 0;
 
   /**
+   * 阵亡后替补补位流程（FIFO）：
+   * 1) 弹出己方队首后备
+   * 2) 创建全新独立单位对象补入原 slotIndex（满兵、零继承状态）
+   * 3) 发射 reserve_enter
+   * 4) 独立判定一次入场被动（孙权·制衡，使用当前 round，幂等防叠加）
+   */
+  const tryDeployReserve = (defeatedUnit, round) => {
+    const queue = reserveQueues[defeatedUnit.side];
+    if (!queue || queue.length === 0) return null;
+
+    const nextItem = queue.shift();
+    const enteringUnit = buildUnit({
+      side: defeatedUnit.side,
+      origin: "reserve",
+      originIndex: nextItem.reserveIndex,
+      slotIndex: defeatedUnit.slotIndex,
+      squad: nextItem.squad,
+      heroMap
+    });
+
+    // 从场上活跃列表中移除已阵亡单位，换入全新替补对象（不覆盖、不复用旧对象）
+    const oldIdx = activeUnits.indexOf(defeatedUnit);
+    if (oldIdx >= 0) {
+      activeUnits.splice(oldIdx, 1, enteringUnit);
+    } else {
+      activeUnits.push(enteringUnit);
+    }
+    allUnits.push(enteringUnit);
+
+    events.push({
+      type: "reserve_enter",
+      round,
+      side: enteringUnit.side,
+      slotIndex: enteringUnit.slotIndex,
+      defeatedUnitId: defeatedUnit.id,
+      defeatedUnitName: defeatedUnit.name,
+      unit: snapshotUnit(enteringUnit),
+      remainingReserves: getReservesSnapshot()[enteringUnit.side]
+    });
+
+    // 替补入场时独立判定一次被动技（如孙权·制衡）
+    applyPassiveSkill(enteringUnit, rng, events, round);
+
+    return enteringUnit;
+  };
+
+  /**
    * 统一伤害入口：
-   * 1) 消耗攻防双方当前一次性状态
-   * 2) 经过一次统率减伤与保底 1 伤
-   * 3) 若致死：清除阵亡者状态、发 unit_defeated、独立触发遗计阵亡必发、再检查胜负
-   * 4) 若存活：对允许的敌方伤害来源立即判定存活卖血技、再检查胜负
+   * 伤害结算 → 若致死：hp=0/alive=false/清状态 → unit_defeated → 郭嘉遗计必发(仅护当前场上队友，不含即将入场替补)
+   * → 己方后备 FIFO 补入原 slotIndex → reserve_enter → 入场被动判定 → 检查胜负
    */
   const applyDamage = ({
     attacker,
@@ -217,7 +335,6 @@ export function runBattle({
       takenReduction: usedTakenReduction
     });
 
-    // 状态参与本次单次伤害计算后立即清零
     if (usedDealBonus > 0 || usedDealPenalty > 0) {
       attacker.nextDealBonus = 0;
       attacker.nextDealPenalty = 0;
@@ -290,13 +407,25 @@ export function runBattle({
         unitId: target.id,
         unitName: target.name,
         side: target.side,
+        slotIndex: target.slotIndex,
         byId: attacker.id,
         byName: attacker.name,
         source
       });
-      // 阵亡事件后独立触发郭嘉·遗计必发，随后再检查胜负
-      triggerDeathCounterIfApplicable({ defender: target, units, events, round });
-      winner = getWinner(units);
+
+      // 1) 郭嘉遗计阵亡必发（只保护补位前当前场上其他存活队友，本次即将入场的替补不受益）
+      triggerDeathCounterIfApplicable({
+        defender: target,
+        units: activeUnits,
+        events,
+        round
+      });
+
+      // 2) 若己方有后备，按 FIFO 顺序补入原 slotIndex 并判定入场被动
+      tryDeployReserve(target, round);
+
+      // 3) 补位完成后再检查胜负（场上存活为 0 且后备剩余为 0 才判负）
+      winner = getWinner(activeUnits, reserveQueues);
       return actualDamage;
     }
 
@@ -306,14 +435,14 @@ export function runBattle({
       attacker,
       damageSource: source,
       actualDamage,
-      units,
+      units: activeUnits,
       rng,
       events,
       round,
       applyDamage
     });
 
-    winner = getWinner(units);
+    winner = getWinner(activeUnits, reserveQueues);
     return actualDamage;
   };
 
@@ -321,8 +450,9 @@ export function runBattle({
     lastRound = round;
     events.push({ type: "round_start", round });
 
-    // 按生效统率降序，同统率按固定席位：我方1 → 敌方1 → 我方2 → 敌方2
-    const turnOrder = units
+    // 回合初快照当前场上存活单位，按生效统率降序，同统率按六席固定顺序；
+    // 本回合中新入场的替补不在本次 turnOrder 快照内，下回合起参与排序。
+    const turnOrder = activeUnits
       .filter((u) => u.alive)
       .sort((a, b) => {
         if (b.command !== a.command) return b.command - a.command;
@@ -332,17 +462,17 @@ export function runBattle({
     for (const actor of turnOrder) {
       if (!actor.alive || winner) continue;
 
-      let target = selectTarget(actor, units);
+      let target = selectTarget(actor, activeUnits);
       if (!target) {
-        winner = getWinner(units);
+        winner = getWinner(activeUnits, reserveQueues);
         break;
       }
 
-      // 1. 攻击前控场技（赵云龙胆 / 周瑜反间 / 黄盖苦肉 / 刘备仁德）
+      // 1. 攻击前控场技
       executePreAttackControl({
         actor,
         target,
-        units,
+        units: activeUnits,
         rng,
         events,
         round,
@@ -354,16 +484,16 @@ export function runBattle({
         continue;
       }
 
-      // 反间可能击杀原目标，需重新选择合法目标
+      // 反间击杀原目标后（即使敌方新替补补入该席位），重新选择当前合法存活目标
       if (!target.alive) {
-        target = selectTarget(actor, units);
+        target = selectTarget(actor, activeUnits);
         if (!target) {
-          winner = getWinner(units);
+          winner = getWinner(activeUnits, reserveQueues);
           break;
         }
       }
 
-      // 2. 攻击技替代普攻判定（关羽武圣 / 张飞咆哮 / 诸葛亮火计 / 典韦强袭）
+      // 2. 攻击技替代普攻判定
       const attackEntry = tryRollAttackSkill(actor, rng);
 
       if (!attackEntry) {
@@ -452,6 +582,7 @@ export function runBattle({
           source: "attack",
           actionName: skill.name
         });
+        // 锁定原单位 target：原目标阵亡立即停段，不波及刚补位的新替补
         for (let hit = 1; hit <= totalHits; hit += 1) {
           if (!actor.alive || !target.alive || winner) break;
           applyDamage({
@@ -467,14 +598,15 @@ export function runBattle({
           });
         }
       } else if (skill.kind === "huo_ji") {
-        const enemies = getLivingEnemiesSorted(actor, units);
+        // 施放瞬间快照当前场上存活敌将，逐个结算，途中补位的新替补不受本次火计影响
+        const enemySnapshot = getLivingEnemiesSorted(actor, activeUnits);
         events.push({
           type: "skill_trigger",
           round,
           actorId: actor.id,
           actorName: actor.name,
-          targetId: enemies[0]?.id || target.id,
-          targetName: enemies.map((e) => e.name).join("、"),
+          targetId: enemySnapshot[0]?.id || target.id,
+          targetName: enemySnapshot.map((e) => e.name).join("、"),
           skillId: skill.id,
           skillName: skill.name,
           skillType: SKILL_TYPES.ATTACK,
@@ -486,12 +618,12 @@ export function runBattle({
           round,
           actorId: actor.id,
           actorName: actor.name,
-          targetId: enemies[0]?.id || target.id,
-          targetName: enemies.map((e) => e.name).join("、"),
+          targetId: enemySnapshot[0]?.id || target.id,
+          targetName: enemySnapshot.map((e) => e.name).join("、"),
           source: "attack",
           actionName: skill.name
         });
-        for (const enemyTarget of enemies) {
+        for (const enemyTarget of enemySnapshot) {
           if (!actor.alive || !enemyTarget.alive || winner) break;
           applyDamage({
             attacker: actor,
@@ -549,13 +681,17 @@ export function runBattle({
     winner = "draw";
   }
 
-  const finalUnits = units.map(snapshotUnit);
+  const finalUnits = activeUnits.map(snapshotUnit);
+  const allFinalUnits = allUnits.map(snapshotUnit);
+  const remainingReserves = getReservesSnapshot();
+
   events.push({
     type: "battle_end",
     round: lastRound,
     winner,
     reason: lastRound >= maxRounds && winner === "draw" ? "max_rounds" : "eliminated",
-    units: finalUnits
+    units: finalUnits,
+    remainingReserves
   });
 
   return {
@@ -563,7 +699,10 @@ export function runBattle({
     winner,
     rounds: lastRound,
     initialUnits,
+    initialReserves,
     finalUnits,
+    allFinalUnits,
+    remainingReserves,
     events
   };
 }

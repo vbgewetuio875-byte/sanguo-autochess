@@ -1,7 +1,7 @@
-// 2D 自动战斗舞台渲染：左右阵型立牌、四维属性、一次性攻防状态徽章、飘字与动效
+// 2D 3v3 自动战斗舞台渲染：左上/右上角后备队列 + 左三右三固定席位 + 替补补位动效
 
 import { SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
-import { getEffectivePowerInfo } from "../core/rules.js";
+import { MAX_STARTERS, getEffectivePowerInfo } from "../core/rules.js";
 
 function escapeHtml(text) {
   return String(text)
@@ -11,8 +11,14 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
+const ORDER_CIRCLES = ["①", "②", "③"];
+
 export function createBattlefieldView(stageEl) {
-  let unitStates = new Map();
+  // seatKey ("player-0".."enemy-2") -> 当前占据该席位的单位对象（含已阵亡且未补位者）
+  let seatUnits = new Map();
+  // unitId -> 当前单位对象（供事件精准定位）
+  let unitById = new Map();
+  let reservesState = { player: [], enemy: [] };
   const activeTimers = new Set();
 
   function clearEffects() {
@@ -22,9 +28,9 @@ export function createBattlefieldView(stageEl) {
     activeTimers.clear();
     stageEl.querySelectorAll(".float-pop").forEach((n) => n.remove());
     stageEl
-      .querySelectorAll(".anim-lunge-right, .anim-lunge-left, .anim-hit, .is-triggered")
+      .querySelectorAll(".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .is-triggered")
       .forEach((n) => {
-        n.classList.remove("anim-lunge-right", "anim-lunge-left", "anim-hit", "is-triggered");
+        n.classList.remove("anim-lunge-right", "anim-lunge-left", "anim-hit", "anim-enter", "is-triggered");
       });
   }
 
@@ -44,20 +50,32 @@ export function createBattlefieldView(stageEl) {
     }
   }
 
-  function initUnits(units) {
+  function cloneUnitState(u) {
+    return {
+      ...u,
+      baseStats: { ...u.baseStats },
+      deputyNames: [...u.deputyNames],
+      skills: { ...u.skills },
+      nextDealBonus: u.nextDealBonus || 0,
+      nextDealPenalty: u.nextDealPenalty || 0,
+      nextTakenReduction: u.nextTakenReduction || 0
+    };
+  }
+
+  function initBattleState(units, reserves = { player: [], enemy: [] }) {
     clearEffects();
     stageEl.classList.remove("is-paused");
-    unitStates = new Map();
+    seatUnits = new Map();
+    unitById = new Map();
+    reservesState = {
+      player: Array.isArray(reserves?.player) ? reserves.player.map((r) => ({ ...r })) : [],
+      enemy: Array.isArray(reserves?.enemy) ? reserves.enemy.map((r) => ({ ...r })) : []
+    };
+
     for (const u of units) {
-      unitStates.set(u.id, {
-        ...u,
-        baseStats: { ...u.baseStats },
-        deputyNames: [...u.deputyNames],
-        skills: { ...u.skills },
-        nextDealBonus: u.nextDealBonus || 0,
-        nextDealPenalty: u.nextDealPenalty || 0,
-        nextTakenReduction: u.nextTakenReduction || 0
-      });
+      const cloned = cloneUnitState(u);
+      seatUnits.set(`${cloned.side}-${cloned.slotIndex}`, cloned);
+      unitById.set(cloned.id, cloned);
     }
     renderStage();
   }
@@ -66,7 +84,7 @@ export function createBattlefieldView(stageEl) {
     const info = getEffectivePowerInfo(unit);
     const mMark = info.powerType === "might" || info.powerType === "hybrid" ? "★" : "";
     const iMark = info.powerType === "intellect" || info.powerType === "hybrid" ? "★" : "";
-    return `武 ${unit.might}${mMark} · 智 ${unit.intellect}${iMark} · 统 ${unit.command}`;
+    return `武${unit.might}${mMark} 智${unit.intellect}${iMark} 统${unit.command}`;
   }
 
   function renderStatusChips(unit) {
@@ -81,6 +99,29 @@ export function createBattlefieldView(stageEl) {
       chips.push(`<span class="status-chip status-chip-shield">🛡减免${unit.nextTakenReduction}</span>`);
     }
     return chips.join("");
+  }
+
+  function renderReserveItems(side) {
+    const list = reservesState[side] || [];
+    if (list.length === 0) {
+      return `<span class="reserve-empty-tag">无后备</span>`;
+    }
+    return list
+      .map((item, idx) => {
+        const orderIcon = ORDER_CIRCLES[idx] || `${idx + 1}.`;
+        const deps = item.deputyNames?.length ? `副:${item.deputyNames.join("/")}` : "无副将";
+        return `
+          <div class="reserve-pill side-${side}" title="${escapeHtml(item.name)}（${escapeHtml(deps)}）">
+            <span class="reserve-order">${orderIcon}</span>
+            <span class="reserve-mini-emblem" style="background:${item.color}">${escapeHtml(item.emblem)}</span>
+            <span class="reserve-pill-text">
+              <strong>${escapeHtml(item.name)}</strong>
+              <span class="reserve-deputies-text">${escapeHtml(deps)}</span>
+            </span>
+          </div>
+        `;
+      })
+      .join("");
   }
 
   function renderUnitCard(unit) {
@@ -115,9 +156,10 @@ export function createBattlefieldView(stageEl) {
             <div class="unit-name-row">
               <strong>${escapeHtml(unit.name)}</strong>
               <span class="seat-tag">${unit.side === "player" ? "我" : "敌"}${unit.slotIndex + 1}</span>
+              ${unit.origin === "reserve" ? `<span class="sub-tag">替补</span>` : ""}
             </div>
-            <div class="unit-deputies">
-              副将：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join(" / ")) : "无"}
+            <div class="unit-deputies" title="副将：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join(" / ")) : "无"}">
+              副：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join("/")) : "无"}
             </div>
             <div class="unit-metrics" data-metrics="${unit.id}">
               ${formatUnitMetrics(unit)}
@@ -131,7 +173,7 @@ export function createBattlefieldView(stageEl) {
           <div class="hp-bar-track">
             <div class="hp-bar-fill" data-hp-fill="${unit.id}" style="width:${hpPercent}%"></div>
           </div>
-          <span class="hp-text" data-hp-text="${unit.id}">兵 ${unit.hp} / ${unit.maxHp}</span>
+          <span class="hp-text" data-hp-text="${unit.id}">${unit.hp}/${unit.maxHp}</span>
         </div>
 
         <div class="unit-skills-row">${skillBadges}</div>
@@ -140,31 +182,62 @@ export function createBattlefieldView(stageEl) {
     `;
   }
 
-  function renderStage() {
-    const players = [...unitStates.values()]
-      .filter((u) => u.side === "player")
-      .sort((a, b) => a.slotIndex - b.slotIndex);
-    const enemies = [...unitStates.values()]
-      .filter((u) => u.side === "enemy")
-      .sort((a, b) => a.slotIndex - b.slotIndex);
+  function renderEmptySeat(side, slotIndex) {
+    return `
+      <div class="empty-seat-card side-${side}">
+        <span>${side === "player" ? "我方" : "敌方"}第 ${slotIndex + 1} 席 · 空席</span>
+      </div>
+    `;
+  }
 
+  function renderSeatColumn(side) {
+    return Array.from({ length: MAX_STARTERS }, (_, slotIndex) => {
+      const seatKey = `${side}-${slotIndex}`;
+      const unit = seatUnits.get(seatKey);
+      return `
+        <div class="arena-seat-slot" data-seat="${seatKey}">
+          ${unit ? renderUnitCard(unit) : renderEmptySeat(side, slotIndex)}
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderStage() {
     stageEl.innerHTML = `
-      <div class="battle-arena">
-        <div class="arena-side arena-player">
-          <div class="side-banner side-banner-player">我方阵营</div>
-          <div class="arena-column">${players.map(renderUnitCard).join("")}</div>
+      <div class="battle-stage-inner">
+        <div class="battle-reserves-header">
+          <div class="reserve-corner reserve-corner-player" aria-label="我方后备武将">
+            <span class="reserve-corner-title">我方后备</span>
+            <div class="reserve-queue-list" id="reserve-list-player">${renderReserveItems("player")}</div>
+          </div>
+          <div class="reserve-corner reserve-corner-enemy" aria-label="敌方后备武将">
+            <span class="reserve-corner-title">敌方后备</span>
+            <div class="reserve-queue-list" id="reserve-list-enemy">${renderReserveItems("enemy")}</div>
+          </div>
         </div>
-        <div class="arena-center">
-          <div class="round-banner" id="arena-round-banner">准备开战</div>
-          <div class="versus-emblem">VS</div>
-          <div class="arena-action-caption" id="arena-action-caption">按确定性事件流播放</div>
-        </div>
-        <div class="arena-side arena-enemy">
-          <div class="side-banner side-banner-enemy">敌方阵营（预设）</div>
-          <div class="arena-column">${enemies.map(renderUnitCard).join("")}</div>
+
+        <div class="battle-arena">
+          <div class="arena-side arena-player">
+            <div class="arena-column">${renderSeatColumn("player")}</div>
+          </div>
+          <div class="arena-center">
+            <div class="round-banner" id="arena-round-banner">准备开战</div>
+            <div class="versus-emblem">VS</div>
+            <div class="arena-action-caption" id="arena-action-caption">按确定性事件流播放</div>
+          </div>
+          <div class="arena-side arena-enemy">
+            <div class="arena-column">${renderSeatColumn("enemy")}</div>
+          </div>
         </div>
       </div>
     `;
+  }
+
+  function updateReservesDom(side) {
+    const el = stageEl.querySelector(`#reserve-list-${side}`);
+    if (el) {
+      el.innerHTML = renderReserveItems(side);
+    }
   }
 
   function getUnitEl(unitId) {
@@ -172,7 +245,7 @@ export function createBattlefieldView(stageEl) {
   }
 
   function updateUnitDom(unitId) {
-    const u = unitStates.get(unitId);
+    const u = unitById.get(unitId);
     const el = getUnitEl(unitId);
     if (!u || !el) return;
 
@@ -183,7 +256,7 @@ export function createBattlefieldView(stageEl) {
 
     const pct = u.maxHp > 0 ? Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)) : 0;
     if (fill) fill.style.width = `${pct}%`;
-    if (hpText) hpText.textContent = `兵 ${u.hp} / ${u.maxHp}`;
+    if (hpText) hpText.textContent = `${u.hp}/${u.maxHp}`;
     if (metrics) metrics.textContent = formatUnitMetrics(u);
     if (statusRow) statusRow.innerHTML = renderStatusChips(u);
     el.classList.toggle("is-dead", !u.alive);
@@ -219,12 +292,36 @@ export function createBattlefieldView(stageEl) {
 
     switch (ev.type) {
       case "battle_start":
-        initUnits(ev.units);
+        initBattleState(ev.units, ev.reserves);
         setCaption("开战初始化", `随机种子 #${ev.seed}`);
         break;
 
+      case "reserve_enter": {
+        const seatKey = `${ev.side}-${ev.slotIndex}`;
+        const entering = cloneUnitState(ev.unit);
+        seatUnits.set(seatKey, entering);
+        unitById.set(entering.id, entering);
+        reservesState[ev.side] = Array.isArray(ev.remainingReserves)
+          ? ev.remainingReserves.map((r) => ({ ...r }))
+          : [];
+        updateReservesDom(ev.side);
+
+        const seatSlotEl = stageEl.querySelector(`[data-seat="${seatKey}"]`);
+        if (seatSlotEl) {
+          seatSlotEl.innerHTML = renderUnitCard(entering);
+          const newEl = getUnitEl(entering.id);
+          pulseClass(newEl, "anim-enter", animScale + 160);
+          spawnFloat(entering.id, "替补上阵!", "enter");
+        }
+        setCaption(
+          `第 ${ev.round} 回合`,
+          `${entering.name} 接替第 ${ev.slotIndex + 1} 席上阵！`
+        );
+        break;
+      }
+
       case "passive_apply": {
-        const u = unitStates.get(ev.unitId);
+        const u = unitById.get(ev.unitId);
         if (u) {
           u.hp = ev.hp;
           u.maxHp = ev.maxHp;
@@ -234,7 +331,10 @@ export function createBattlefieldView(stageEl) {
           updateUnitDom(ev.unitId);
           spawnFloat(ev.unitId, `被动·${ev.skillName}`, "passive");
         }
-        setCaption("开战被动", `${ev.unitName} 激活【${ev.skillName}】`);
+        setCaption(
+          ev.round > 0 ? `第 ${ev.round} 回合` : "开战被动",
+          `${ev.unitName} 激活【${ev.skillName}】`
+        );
         break;
       }
 
@@ -259,7 +359,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "self_cost": {
-        const u = unitStates.get(ev.unitId);
+        const u = unitById.get(ev.unitId);
         if (u) {
           u.hp = ev.hp;
           u.maxHp = ev.maxHp;
@@ -270,7 +370,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "status_apply": {
-        const t = unitStates.get(ev.targetId);
+        const t = unitById.get(ev.targetId);
         if (t && ev.statuses) {
           t.nextDealBonus = ev.statuses.nextDealBonus;
           t.nextDealPenalty = ev.statuses.nextDealPenalty;
@@ -290,7 +390,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "status_consume": {
-        const u = unitStates.get(ev.unitId);
+        const u = unitById.get(ev.unitId);
         if (u && ev.statuses) {
           u.nextDealBonus = ev.statuses.nextDealBonus;
           u.nextDealPenalty = ev.statuses.nextDealPenalty;
@@ -301,7 +401,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "attack_action": {
-        const actor = unitStates.get(ev.actorId);
+        const actor = unitById.get(ev.actorId);
         const actorEl = getUnitEl(ev.actorId);
         if (actor && actorEl) {
           const lungeClass = actor.side === "player" ? "anim-lunge-right" : "anim-lunge-left";
@@ -315,7 +415,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "damage": {
-        const target = unitStates.get(ev.targetId);
+        const target = unitById.get(ev.targetId);
         if (target) {
           target.hp = ev.hp;
           target.maxHp = ev.maxHp;
@@ -340,7 +440,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "heal": {
-        const target = unitStates.get(ev.targetId);
+        const target = unitById.get(ev.targetId);
         if (target) {
           target.hp = ev.hp;
           target.maxHp = ev.maxHp;
@@ -351,7 +451,7 @@ export function createBattlefieldView(stageEl) {
       }
 
       case "unit_defeated": {
-        const u = unitStates.get(ev.unitId);
+        const u = unitById.get(ev.unitId);
         if (u) {
           u.alive = false;
           u.hp = 0;
@@ -381,5 +481,13 @@ export function createBattlefieldView(stageEl) {
     }
   }
 
-  return { initUnits, applyEvent, clearEffects, setPaused };
+  // 横屏紧凑模式下点击武将卡或后备胶囊可展开/收起副将详情
+  stageEl.addEventListener("click", (event) => {
+    const toggleTarget = event.target.closest(".battle-unit, .reserve-pill");
+    if (toggleTarget) {
+      toggleTarget.classList.toggle("is-expanded");
+    }
+  });
+
+  return { initUnits: initBattleState, applyEvent, clearEffects, setPaused };
 }

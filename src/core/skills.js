@@ -69,9 +69,10 @@ export function applySelfCost(unit, ratio, skillName, events, round, triggerInde
 }
 
 /**
- * 开战被动技（孙权·制衡）：仅判定一次，成功后按基础统率与智力分别提高 15%，幂等防叠加。
+ * 开战/入场被动技（孙权·制衡）：仅判定一次，成功后按基础统率与智力分别提高 15%，幂等防叠加。
+ * 替补入场时传入实际回合号 round。
  */
-export function applyPassiveSkill(unit, rng, events) {
+export function applyPassiveSkill(unit, rng, events, round = 0) {
   if (!unit || unit.passiveEvaluated || unit.passiveApplied) return false;
   const entry = unit.skills[SKILL_TYPES.PASSIVE];
   if (!entry) return false;
@@ -95,10 +96,11 @@ export function applyPassiveSkill(unit, rng, events) {
 
   events.push({
     type: "passive_apply",
-    round: 0,
+    round,
     unitId: unit.id,
     unitName: unit.name,
     side: unit.side,
+    slotIndex: unit.slotIndex,
     skillId: skill.id,
     skillName: skill.name,
     skillType: SKILL_TYPES.PASSIVE,

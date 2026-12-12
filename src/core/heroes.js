@@ -325,26 +325,28 @@ export function getHeroById(heroId, heroMap = HERO_MAP) {
   return hero;
 }
 
-// MVP-1.3 新默认合法 2v2 我方编队（无冲突、允许副将位留空）
-export const DEFAULT_PLAYER_FORMATION = Object.freeze([
-  Object.freeze({
-    mainId: "guanyu",
-    deputyIds: Object.freeze(["zhaoyun", "xiahoudun"])
-  }),
-  Object.freeze({
-    mainId: "zhugeliang",
-    deputyIds: Object.freeze(["liubei", "guojia", "sunquan"])
-  })
-]);
+// MVP-1.4 新默认合法 3 首发 + 2 后备我方编队（12 武将全利用、零冲突、零重复）
+export const DEFAULT_PLAYER_FORMATION = Object.freeze({
+  starters: Object.freeze([
+    Object.freeze({ mainId: "guanyu", deputyIds: Object.freeze(["zhaoyun", "xiahoudun"]) }),
+    Object.freeze({ mainId: "zhugeliang", deputyIds: Object.freeze(["liubei"]) }),
+    Object.freeze({ mainId: "guojia", deputyIds: Object.freeze(["zhouyu"]) })
+  ]),
+  reserves: Object.freeze([
+    Object.freeze({ mainId: "zhangfei", deputyIds: Object.freeze(["huanggai", "sunquan"]) }),
+    Object.freeze({ mainId: "dianwei", deputyIds: Object.freeze(["caocao"]) })
+  ])
+});
 
-// MVP-1.3 新预设合法 2v2 敌方编队（独立选将）
-export const PRESET_ENEMY_FORMATION = Object.freeze([
-  Object.freeze({
-    mainId: "zhangfei",
-    deputyIds: Object.freeze(["huanggai", "caocao"])
-  }),
-  Object.freeze({
-    mainId: "zhouyu",
-    deputyIds: Object.freeze(["dianwei", "xiahoudun", "sunquan"])
-  })
-]);
+// MVP-1.4 新预设合法 3 首发 + 2 后备敌方编队（独立选将、12 武将全利用、零冲突）
+export const PRESET_ENEMY_FORMATION = Object.freeze({
+  starters: Object.freeze([
+    Object.freeze({ mainId: "zhangfei", deputyIds: Object.freeze(["huanggai", "caocao"]) }),
+    Object.freeze({ mainId: "zhouyu", deputyIds: Object.freeze(["dianwei", "xiahoudun"]) }),
+    Object.freeze({ mainId: "guanyu", deputyIds: Object.freeze(["zhaoyun", "guojia"]) })
+  ]),
+  reserves: Object.freeze([
+    Object.freeze({ mainId: "zhugeliang", deputyIds: Object.freeze(["sunquan"]) }),
+    Object.freeze({ mainId: "liubei", deputyIds: Object.freeze([]) })
+  ])
+});

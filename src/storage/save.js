@@ -1,11 +1,13 @@
-// 版本化本地编队存档（支持异常、损坏、继承属性与版本不兼容安全回退）
+// 版本化本地编队存档（v2：3 首发 + 0~2 后备；兼容旧 v1 2v2 存档自动迁移，损坏安全回退）
 
 import { DEFAULT_PLAYER_FORMATION, HERO_MAP } from "../core/heroes.js";
 import { DEFAULT_SEED, isValidSeedInt, sanitizeSeed } from "../core/rng.js";
-import { cloneFormation, validateFormation } from "../core/rules.js";
+import { cloneFormation, createEmptySquad, validateFormation } from "../core/rules.js";
 
-export const STORAGE_KEY = "sanguo_mvp_formation_save_v1";
-export const SAVE_VERSION = 1;
+export const LEGACY_STORAGE_KEY = "sanguo_mvp_formation_save_v1";
+export const STORAGE_KEY = "sanguo_mvp_formation_save_v2";
+export const LEGACY_SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export const SAVE_STATUS = Object.freeze({
   SAVED: "saved",
@@ -41,7 +43,7 @@ export function saveFormation(formation, options = {}) {
 
   let check;
   try {
-    check = validateFormation(formation, heroMap, { requireMain: false });
+    check = validateFormation(formation, heroMap, { requireAtLeastOneStarter: false });
   } catch {
     return {
       ok: false,
@@ -76,12 +78,52 @@ export function saveFormation(formation, options = {}) {
   }
 }
 
+function tryMigrateV1Payload(parsed, heroMap) {
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    parsed.version !== LEGACY_SAVE_VERSION ||
+    !Array.isArray(parsed.formation) ||
+    parsed.formation.length !== 2
+  ) {
+    return null;
+  }
+
+  const migrated = {
+    starters: [
+      parsed.formation[0],
+      parsed.formation[1],
+      createEmptySquad()
+    ],
+    reserves: []
+  };
+  const check = validateFormation(migrated, heroMap, { requireAtLeastOneStarter: false });
+  if (!check.ok) return null;
+
+  const restoredSeed = isValidSeedInt(parsed.seed)
+    ? parsed.seed
+    : sanitizeSeed(parsed.seed, DEFAULT_SEED);
+
+  return {
+    formation: cloneFormation(migrated),
+    seed: restoredSeed
+  };
+}
+
 export function loadFormation(options = {}) {
-  const { storage: customStorage, key = STORAGE_KEY, heroMap = HERO_MAP } = options;
+  const {
+    storage: customStorage,
+    key = STORAGE_KEY,
+    legacyKey = LEGACY_STORAGE_KEY,
+    heroMap = HERO_MAP
+  } = options;
+
   const fallback = (reason, saveStatus = SAVE_STATUS.UNSAVED) => ({
     formation: cloneFormation(DEFAULT_PLAYER_FORMATION),
     seed: DEFAULT_SEED,
     restored: false,
+    migratedFromV1: false,
     fallbackReason: reason,
     saveStatus
   });
@@ -91,51 +133,95 @@ export function loadFormation(options = {}) {
     return fallback("storage_unavailable", SAVE_STATUS.UNAVAILABLE);
   }
 
-  let raw = null;
+  let rawV2 = null;
   try {
-    raw = storage.getItem(key);
+    rawV2 = storage.getItem(key);
   } catch {
     return fallback("storage_read_error", SAVE_STATUS.FAILED);
   }
 
-  if (!raw) {
+  // 1) 优先读取并校验 v2 存档
+  if (rawV2) {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(rawV2);
+    } catch {
+      return fallback("corrupted_json", SAVE_STATUS.FAILED);
+    }
+
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      parsed.version !== SAVE_VERSION
+    ) {
+      return fallback("version_mismatch", SAVE_STATUS.FAILED);
+    }
+
+    try {
+      const check = validateFormation(parsed.formation, heroMap, {
+        requireAtLeastOneStarter: false
+      });
+      if (!check.ok) {
+        return fallback("invalid_formation", SAVE_STATUS.FAILED);
+      }
+
+      const restoredSeed = isValidSeedInt(parsed.seed)
+        ? parsed.seed
+        : sanitizeSeed(parsed.seed, DEFAULT_SEED);
+
+      return {
+        formation: cloneFormation(parsed.formation),
+        seed: restoredSeed,
+        restored: true,
+        migratedFromV1: false,
+        fallbackReason: null,
+        saveStatus: SAVE_STATUS.SAVED
+      };
+    } catch {
+      return fallback("validation_exception", SAVE_STATUS.FAILED);
+    }
+  }
+
+  // 2) v2 不存在时尝试读取并迁移旧 v1 存档（保留旧键不删除）
+  let rawV1 = null;
+  try {
+    rawV1 = storage.getItem(legacyKey);
+  } catch {
+    return fallback("storage_read_error", SAVE_STATUS.FAILED);
+  }
+
+  if (!rawV1) {
     return fallback("empty", SAVE_STATUS.UNSAVED);
   }
 
-  let parsed = null;
+  let parsedV1 = null;
   try {
-    parsed = JSON.parse(raw);
+    parsedV1 = JSON.parse(rawV1);
   } catch {
     return fallback("corrupted_json", SAVE_STATUS.FAILED);
   }
 
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    Array.isArray(parsed) ||
-    parsed.version !== SAVE_VERSION
-  ) {
-    return fallback("version_mismatch", SAVE_STATUS.FAILED);
-  }
-
   try {
-    const check = validateFormation(parsed.formation, heroMap, {
-      requireMain: false
-    });
-    if (!check.ok) {
-      return fallback("invalid_formation", SAVE_STATUS.FAILED);
+    const migrated = tryMigrateV1Payload(parsedV1, heroMap);
+    if (!migrated) {
+      return fallback("invalid_legacy_formation", SAVE_STATUS.FAILED);
     }
 
-    const restoredSeed = isValidSeedInt(parsed.seed)
-      ? parsed.seed
-      : sanitizeSeed(parsed.seed, DEFAULT_SEED);
+    const writeRes = saveFormation(migrated.formation, {
+      storage,
+      key,
+      seed: migrated.seed,
+      heroMap
+    });
 
     return {
-      formation: cloneFormation(parsed.formation),
-      seed: restoredSeed,
+      formation: migrated.formation,
+      seed: migrated.seed,
       restored: true,
+      migratedFromV1: true,
       fallbackReason: null,
-      saveStatus: SAVE_STATUS.SAVED
+      saveStatus: writeRes.ok ? SAVE_STATUS.SAVED : writeRes.status
     };
   } catch {
     return fallback("validation_exception", SAVE_STATUS.FAILED);
@@ -143,11 +229,16 @@ export function loadFormation(options = {}) {
 }
 
 export function clearSavedFormation(options = {}) {
-  const { storage: customStorage, key = STORAGE_KEY } = options;
+  const {
+    storage: customStorage,
+    key = STORAGE_KEY,
+    legacyKey = LEGACY_STORAGE_KEY
+  } = options;
   const storage = resolveStorage(customStorage);
   if (!storage) return false;
   try {
     storage.removeItem(key);
+    storage.removeItem(legacyKey);
     return true;
   } catch {
     return false;

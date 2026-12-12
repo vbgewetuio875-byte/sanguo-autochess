@@ -1,4 +1,4 @@
-// 应用主协调入口：衔接核心规则、独立存档状态管理、编队面板与 2D 战斗舞台
+// 应用主协调入口（MVP-1.4：3v3 首发+后备编队、v2 存档与旧 v1 迁移、2D 战斗舞台）
 
 import {
   DEFAULT_PLAYER_FORMATION,
@@ -11,6 +11,7 @@ import {
   cloneFormation,
   createEmptyFormation,
   removeHeroFromSlot,
+  swapReserveOrder,
   validateFormation
 } from "./core/rules.js";
 import { runBattle } from "./core/battle.js";
@@ -34,14 +35,17 @@ function bootstrapApp() {
 
   let initialNotice = "";
   let initialNoticeType = "info";
-  if (loaded.restored) {
-    initialNotice = "已从本地存档自动恢复上次编队。";
+  if (loaded.migratedFromV1) {
+    initialNotice = "已将旧版 2v2 存档自动迁移为 3v3 编队（v2），您可继续补充第 3 席与后备武将。";
+    initialNoticeType = "success";
+  } else if (loaded.restored) {
+    initialNotice = "已从本地存档自动恢复上次 3v3 编队。";
     initialNoticeType = "success";
   } else if (loaded.fallbackReason === "storage_unavailable") {
     initialNotice = "浏览器本地存储不可用，当前编队仅在本次会话生效。";
     initialNoticeType = "warn";
   } else if (loaded.fallbackReason && loaded.fallbackReason !== "empty") {
-    initialNotice = "检测到本地存档异常或版本不匹配，已安全回退为默认编队。";
+    initialNotice = "检测到旧版存档冲突或损坏，已安全切换为全新 3v3+2 后备默认编队。";
     initialNoticeType = "warn";
   }
 
@@ -64,7 +68,7 @@ function bootstrapApp() {
         seed: currentSeed,
         saveStatus: currentSaveStatus,
         saveDetail: currentSaveDetail,
-        notice: "已返回编队，可继续调整主副将搭配。",
+        notice: "已返回编队，可继续调整 3 首发与 2 后备搭配。",
         noticeType: "info"
       });
     }
@@ -101,9 +105,10 @@ function bootstrapApp() {
   }
 
   const formationView = createFormationView(formationRoot, {
-    onAssign(squadIndex, role, slotIndex, heroId) {
+    onAssign(section, squadIndex, role, slotIndex, heroId) {
       const result = assignHeroToSlot(
         currentFormation,
+        section,
         squadIndex,
         role,
         slotIndex,
@@ -119,40 +124,53 @@ function bootstrapApp() {
       }
       currentFormation = result.formation;
       const hero = HERO_MAP[heroId];
-      const posLabel =
-        role === "main"
-          ? "主将"
-          : `副将 ${result.actualSlotIndex + 1}`;
+      const areaLabel = section === "starters" ? "首发" : "后备";
+      const posLabel = role === "main" ? "主将" : `副将 ${result.actualSlotIndex + 1}`;
       persistAndRefresh(
-        `已将【${hero.name}】放入第 ${squadIndex + 1} 席${posLabel}`,
+        `已将【${hero.name}】放入${areaLabel}第 ${result.actualSquadIndex + 1} 席${posLabel}`,
         "success"
       );
     },
 
-    onRemove(squadIndex, role, slotIndex) {
+    onRemove(section, squadIndex, role, slotIndex) {
       const result = removeHeroFromSlot(
         currentFormation,
+        section,
         squadIndex,
         role,
         slotIndex
       );
       if (!result.ok) return;
       currentFormation = result.formation;
-      const shiftHint = result.shifted ? "，后续副将已自动前移" : "";
+      const areaLabel = section === "starters" ? "首发" : "后备";
+      const posLabel = role === "main" ? "主将" : `副将 ${slotIndex + 1}`;
+      const extraParts = [];
+      if (result.clearedDeputies) extraParts.push("该席副将已同步清空");
+      if (result.shifted) {
+        extraParts.push(role === "main" ? "后续后备已自动前移" : "后续副将已自动前移");
+      }
+      const extra = extraParts.length ? `（${extraParts.join("，")}）` : "";
       persistAndRefresh(
-        `已卸下第 ${squadIndex + 1} 席${role === "main" ? "主将" : `副将 ${slotIndex + 1}`}${shiftHint}，相关互斥已解除`,
+        `已卸下${areaLabel}第 ${squadIndex + 1} 席${posLabel}${extra}，相关互斥已解除`,
         "info"
       );
     },
 
+    onSwapReserves() {
+      const res = swapReserveOrder(currentFormation, 0, 1);
+      if (!res.ok) return;
+      currentFormation = res.formation;
+      persistAndRefresh("已交换后备 ① 与 ② 的替补出场顺序", "success");
+    },
+
     onResetDefault() {
       currentFormation = cloneFormation(DEFAULT_PLAYER_FORMATION);
-      persistAndRefresh("已恢复默认推荐 2v2 编队", "success");
+      persistAndRefresh("已恢复默认 3 首发 + 2 后备推荐编队", "success");
     },
 
     onClear() {
       currentFormation = createEmptyFormation();
-      persistAndRefresh("已清空编队，请为两组席位重新配置主副将", "info");
+      persistAndRefresh("已清空编队，请至少配置 1 名首发主将", "info");
     },
 
     onSeedChange(rawSeed) {
@@ -163,7 +181,7 @@ function bootstrapApp() {
 
     onStartBattle() {
       const check = validateFormation(currentFormation, HERO_MAP, {
-        requireMain: true
+        requireAtLeastOneStarter: true
       });
       if (!check.ok) {
         formationView.setState({
@@ -172,7 +190,6 @@ function bootstrapApp() {
         });
         return;
       }
-      // 开战前检查存档返回值，存储不可用或写入失败时更新状态但仍允许正常开战
       const saved = saveFormation(currentFormation, {
         seed: currentSeed,
         heroMap: HERO_MAP

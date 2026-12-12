@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>三国主副将 · 自动化测试套件</title>
+  <title>三国主副将 · MVP-1.4 自动化测试套件</title>
   <style>
     :root {
       color-scheme: dark;
@@ -75,7 +75,7 @@
       font-size: 12px;
       white-space: pre-wrap;
       color: #cbd5e1;
-      max-height: 320px;
+      max-height: 360px;
       overflow-y: auto;
     }
     a { color: #fde68a; }
@@ -86,7 +86,7 @@
     <div id="summary" class="summary">正在运行自动化测试...</div>
     <div id="cases" class="case-list"></div>
     <section>
-      <h2>固定种子 #20261212 默认阵容战报样本（供送审复核）</h2>
+      <h2>固定种子 #20261212 默认 3+2 阵容战报样本（供送审复核）</h2>
       <pre id="sample-log" class="sample-log"></pre>
     </section>
   </main>
@@ -136,12 +136,21 @@
       heroMap: HERO_MAP
     });
     const finalSummary = sample.finalUnits
-      .map((u) => `${u.name}(${u.id}): 兵${u.hp}/${u.maxHp} 武${u.might} 智${u.intellect} 统${u.command}`)
+      .map((u) => `${u.name}(${u.id}@席${u.slotIndex + 1}): 兵${u.hp}/${u.maxHp} 武${u.might} 智${u.intellect} 统${u.command}`)
       .join(" | ");
+    const reserveEnterEvents = sample.events.filter((e) => e.type === "reserve_enter");
+    const reserveTrace = reserveEnterEvents.map(
+      (e, idx) =>
+        `  #${idx + 1} [R${e.round}] ${e.side} 席${e.slotIndex + 1}: ${e.defeatedUnitName}(${e.defeatedUnitId}) -> ${e.unit.name}(${e.unit.id}) | 剩余后备=${e.remainingReserves.map((r) => r.name).join(",") || "无"}`
+    );
     const lines = [
       `Seed: ${sample.seed} | Winner: ${sample.winner} | Rounds: ${sample.rounds} | Events: ${sample.events.length}`,
-      `Final: ${finalSummary}`,
-      ...sample.events.slice(0, 45).map((e, i) => `${String(i + 1).padStart(2, "0")}. ${JSON.stringify(e)}`)
+      `RemainingReserves: player=${sample.remainingReserves.player.map((r) => r.name).join(",") || "无"} | enemy=${sample.remainingReserves.enemy.map((r) => r.name).join(",") || "无"}`,
+      `FinalUnits: ${finalSummary}`,
+      `ReserveEnterSequence (${reserveEnterEvents.length}):`,
+      ...reserveTrace,
+      `--- First 40 Events ---`,
+      ...sample.events.slice(0, 40).map((e, i) => `${String(i + 1).padStart(2, "0")}. ${JSON.stringify(e)}`)
     ];
     sampleEl.textContent = lines.join("\n");
   </script>

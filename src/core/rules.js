@@ -1,4 +1,4 @@
-// 编队规则常量、四维校验、武智取高与统一一次性状态/统率伤害管线（纯逻辑，零 DOM 依赖）
+// 3v3 首发+后备编队规则、四维校验、武智取高与统一一次性状态/统率伤害管线（纯逻辑，零 DOM 依赖）
 
 import {
   HERO_MAP,
@@ -8,7 +8,8 @@ import {
   getHeroById
 } from "./heroes.js";
 
-export const SQUAD_COUNT = 2;
+export const MAX_STARTERS = 3;
+export const MAX_RESERVES = 2;
 export const MAX_DEPUTIES = 3;
 export const MAX_ROUNDS = 50;
 export const COMMAND_DEFENSE_PCT = 30;
@@ -51,9 +52,6 @@ export function isValidFourStats(stats) {
   );
 }
 
-/**
- * 普攻：武力与智力只结算较高一方，严禁相加、平均或双重加成。
- */
 export function getEffectivePowerInfo(stats) {
   const might = stats.might;
   const intellect = stats.intellect;
@@ -66,9 +64,6 @@ export function getEffectivePowerInfo(stats) {
   return { power: might, powerType: "hybrid", powerLabel: "武/智" };
 }
 
-/**
- * 获取技能指定的单一计算属性，禁止自动取武智较高项。
- */
 export function getSpecifiedStatInfo(stats, statKey) {
   if (statKey === "might") {
     return { power: stats.might, powerType: "might", powerLabel: "武力" };
@@ -82,19 +77,11 @@ export function getSpecifiedStatInfo(stats, statKey) {
   return getEffectivePowerInfo(stats);
 }
 
-/**
- * 计算自损兵力安全值：至少保留 1 兵，绝不致死（采用精确整数百分比舍入）。
- */
 export function computeSafeSelfCost(hp, maxHp, ratio) {
   if (hp <= 1 || maxHp <= 0 || ratio <= 0) return 0;
   return Math.max(0, Math.min(hp - 1, roundScaled(maxHp, ratio)));
 }
 
-/**
- * 统一伤害管线（严格按 Codex MVP-1.3 顺序，全程整数精确计算）：
- * 原始伤害 → +nextDealBonus → -nextDealPenalty → 非负截断
- * → 统率减伤一次 → -nextTakenReduction → 最低保底 1 伤
- */
 export function calculateDamage(attackerStats, defenderStats, multiplier = 1, options = {}) {
   const {
     statKey = null,
@@ -117,7 +104,6 @@ export function calculateDamage(attackerStats, defenderStats, multiplier = 1, op
   const afterCommand = Math.max(0, afterDealMods - defense);
   const damage = Math.max(1, afterCommand - safeTakenReduction);
 
-  // 统率实际减伤口径：不含保底和溢出，兼容旧字段 reduction
   const commandReduction = Math.max(0, afterDealMods - Math.max(1, afterCommand));
   const totalReduction = Math.max(0, afterDealMods - damage);
 
@@ -139,21 +125,39 @@ export function calculateDamage(attackerStats, defenderStats, multiplier = 1, op
   };
 }
 
-export function createEmptyFormation() {
-  return Array.from({ length: SQUAD_COUNT }, () => ({
-    mainId: null,
-    deputyIds: []
-  }));
+// ===== 3 首发 + 0~2 后备编队结构工具 =====
+
+export function createEmptySquad() {
+  return { mainId: null, deputyIds: [] };
 }
 
-export function cloneFormation(formation) {
-  if (!Array.isArray(formation)) return createEmptyFormation();
-  return formation.map((squad) => ({
-    mainId: squad && typeof squad.mainId === "string" ? squad.mainId : null,
+export function createEmptyFormation() {
+  return {
+    starters: Array.from({ length: MAX_STARTERS }, () => createEmptySquad()),
+    reserves: []
+  };
+}
+
+function cloneSquad(squad) {
+  return {
+    mainId: squad && typeof squad.mainId === "string" && squad.mainId.length > 0 ? squad.mainId : null,
     deputyIds: Array.isArray(squad?.deputyIds)
       ? squad.deputyIds.filter((id) => typeof id === "string" && id.length > 0)
       : []
-  }));
+  };
+}
+
+export function cloneFormation(formation) {
+  if (!formation || typeof formation !== "object" || Array.isArray(formation)) {
+    return createEmptyFormation();
+  }
+  const starters = Array.from({ length: MAX_STARTERS }, (_, idx) =>
+    cloneSquad(Array.isArray(formation.starters) ? formation.starters[idx] : null)
+  );
+  const reserves = Array.isArray(formation.reserves)
+    ? formation.reserves.map(cloneSquad)
+    : [];
+  return { starters, reserves };
 }
 
 export function getSquadMemberIds(squad) {
@@ -173,10 +177,13 @@ export function getSquadMemberIds(squad) {
 
 export function getTeamUsedHeroIds(formation) {
   const used = new Set();
-  if (!Array.isArray(formation)) return used;
-  for (const squad of formation) {
-    for (const id of getSquadMemberIds(squad)) {
-      used.add(id);
+  if (!formation || typeof formation !== "object") return used;
+  for (const list of [formation.starters, formation.reserves]) {
+    if (!Array.isArray(list)) continue;
+    for (const squad of list) {
+      for (const id of getSquadMemberIds(squad)) {
+        used.add(id);
+      }
     }
   }
   return used;
@@ -231,7 +238,7 @@ export function getSquadSkillSlots(squad, heroMap = HERO_MAP) {
 }
 
 export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
-  const { requireMain = false } = options;
+  const { requireMain = false, allowEmpty = true } = options;
   const errors = [];
 
   if (!squad || typeof squad !== "object" || Array.isArray(squad)) {
@@ -247,13 +254,17 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
     return { ok: false, errors };
   }
 
+  const hasMain = typeof squad.mainId === "string" && squad.mainId.length > 0;
   const deputyIds = squad.deputyIds;
+
+  if (!hasMain && deputyIds.length > 0) {
+    errors.push("空席位不得携带副将");
+  }
+  if ((requireMain || !allowEmpty) && !hasMain) {
+    errors.push("该席位尚未配置主将");
+  }
   if (deputyIds.length > MAX_DEPUTIES) {
     errors.push(`每名主将最多携带 ${MAX_DEPUTIES} 名副将`);
-  }
-
-  if (requireMain && (!squad.mainId || typeof squad.mainId !== "string")) {
-    errors.push("该席位尚未配置主将");
   }
 
   const seenHeroes = new Set();
@@ -287,15 +298,13 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
     if (seenSkillTypes.has(skillType)) {
       const prevHero = seenSkillTypes.get(skillType);
       const typeName = SKILL_TYPE_META[skillType]?.name || skillType;
-      errors.push(
-        `技能类型冲突：${hero.name}与${prevHero.name}同为${typeName}`
-      );
+      errors.push(`技能类型冲突：${hero.name}与${prevHero.name}同为${typeName}`);
       return;
     }
     seenSkillTypes.set(skillType, hero);
   };
 
-  if (typeof squad.mainId === "string" && squad.mainId.length > 0) {
+  if (hasMain) {
     checkHero(squad.mainId, "主将");
   }
   for (let i = 0; i < deputyIds.length; i += 1) {
@@ -306,45 +315,76 @@ export function validateSquad(squad, heroMap = HERO_MAP, options = {}) {
 }
 
 export function validateFormation(formation, heroMap = HERO_MAP, options = {}) {
-  const { requireMain = false } = options;
+  const { requireAtLeastOneStarter = false } = options;
   const errors = [];
 
-  if (!Array.isArray(formation) || formation.length !== SQUAD_COUNT) {
-    return {
-      ok: false,
-      errors: [`编队必须包含 ${SQUAD_COUNT} 组主副将席位`]
-    };
+  if (!formation || typeof formation !== "object" || Array.isArray(formation)) {
+    return { ok: false, errors: ["编队数据必须包含 starters 与 reserves"] };
+  }
+  if (!Array.isArray(formation.starters) || formation.starters.length !== MAX_STARTERS) {
+    return { ok: false, errors: [`首发席位必须固定为 ${MAX_STARTERS} 席`] };
+  }
+  if (!Array.isArray(formation.reserves)) {
+    return { ok: false, errors: ["后备队列必须为数组"] };
+  }
+  if (formation.reserves.length > MAX_RESERVES) {
+    errors.push(`后备武将最多配置 ${MAX_RESERVES} 名`);
   }
 
   const teamSeen = new Map();
-  for (let i = 0; i < formation.length; i += 1) {
-    const squad = formation[i];
-    const squadResult = validateSquad(squad, heroMap, { requireMain });
-    if (!squadResult.ok) {
-      for (const err of squadResult.errors) {
-        errors.push(`第 ${i + 1} 席：${err}`);
-      }
+  let starterCount = 0;
+
+  for (let i = 0; i < formation.starters.length; i += 1) {
+    const sq = formation.starters[i];
+    const sqRes = validateSquad(sq, heroMap, { requireMain: false, allowEmpty: true });
+    if (!sqRes.ok) {
+      for (const err of sqRes.errors) errors.push(`首发第 ${i + 1} 席：${err}`);
       continue;
     }
+    if (sq.mainId) starterCount += 1;
 
-    for (const heroId of getSquadMemberIds(squad)) {
+    for (const heroId of getSquadMemberIds(sq)) {
       const hero = getHeroById(heroId, heroMap);
       if (!hero) continue;
       if (teamSeen.has(heroId)) {
-        errors.push(
-          `同队武将不可重复上阵：${hero.name}（已存在于第 ${teamSeen.get(heroId) + 1} 席）`
-        );
+        errors.push(`同队武将不可重复上阵：${hero.name}（已存在于${teamSeen.get(heroId)}）`);
       } else {
-        teamSeen.set(heroId, i);
+        teamSeen.set(heroId, `首发第 ${i + 1} 席`);
       }
     }
+  }
+
+  for (let i = 0; i < formation.reserves.length; i += 1) {
+    const sq = formation.reserves[i];
+    const sqRes = validateSquad(sq, heroMap, { requireMain: true, allowEmpty: false });
+    if (!sqRes.ok) {
+      for (const err of sqRes.errors) errors.push(`后备第 ${i + 1} 位：${err}`);
+      continue;
+    }
+    for (const heroId of getSquadMemberIds(sq)) {
+      const hero = getHeroById(heroId, heroMap);
+      if (!hero) continue;
+      if (teamSeen.has(heroId)) {
+        errors.push(`同队武将不可重复上阵：${hero.name}（已存在于${teamSeen.get(heroId)}）`);
+      } else {
+        teamSeen.set(heroId, `后备第 ${i + 1} 位`);
+      }
+    }
+  }
+
+  if (requireAtLeastOneStarter && starterCount === 0) {
+    errors.push("至少需要配置 1 名首发主将才能开战");
   }
 
   return { ok: errors.length === 0, errors };
 }
 
+/**
+ * 判定将 heroId 放入指定区域（section: "starters" | "reserves"）、席位索引、位置（"main" | "deputy"）是否合法。
+ */
 export function canAssignHeroToSlot(
   formation,
+  section,
   squadIndex,
   role,
   slotIndex,
@@ -352,26 +392,36 @@ export function canAssignHeroToSlot(
   heroMap = HERO_MAP
 ) {
   const hero = getHeroById(heroId, heroMap);
-  if (!hero) {
-    return { ok: false, reason: "武将不存在" };
-  }
-  if (!isValidFourStats(hero.stats)) {
-    return { ok: false, reason: "武将四维属性非法" };
-  }
-  if (
-    !Array.isArray(formation) ||
-    !Number.isInteger(squadIndex) ||
-    squadIndex < 0 ||
-    squadIndex >= formation.length
-  ) {
-    return { ok: false, reason: "席位索引无效" };
+  if (!hero) return { ok: false, reason: "武将不存在" };
+  if (!isValidFourStats(hero.stats)) return { ok: false, reason: "武将四维属性非法" };
+  if (section !== "starters" && section !== "reserves") {
+    return { ok: false, reason: "编队区域无效" };
   }
   if (role !== "main" && role !== "deputy") {
     return { ok: false, reason: "位置类型无效" };
   }
+  if (!Number.isInteger(squadIndex) || squadIndex < 0) {
+    return { ok: false, reason: "席位索引无效" };
+  }
 
   const next = cloneFormation(formation);
-  const targetSquad = next[squadIndex];
+
+  if (section === "starters") {
+    if (squadIndex >= MAX_STARTERS) return { ok: false, reason: `首发最多 ${MAX_STARTERS} 席` };
+  } else {
+    if (squadIndex >= MAX_RESERVES) return { ok: false, reason: `后备最多 ${MAX_RESERVES} 位` };
+    if (squadIndex > next.reserves.length) {
+      return { ok: false, reason: "请按顺序配置后备武将" };
+    }
+    if (squadIndex === next.reserves.length) {
+      if (role === "deputy") {
+        return { ok: false, reason: "请先配置该后备主将" };
+      }
+      next.reserves.push(createEmptySquad());
+    }
+  }
+
+  const targetSquad = section === "starters" ? next.starters[squadIndex] : next.reserves[squadIndex];
 
   if (role === "main") {
     if (targetSquad.mainId === heroId) {
@@ -379,6 +429,9 @@ export function canAssignHeroToSlot(
     }
     targetSquad.mainId = null;
   } else {
+    if (!targetSquad.mainId) {
+      return { ok: false, reason: "请先配置该席位主将" };
+    }
     if (!Number.isInteger(slotIndex) || slotIndex < 0) {
       return { ok: false, reason: "副将槽位无效" };
     }
@@ -393,19 +446,28 @@ export function canAssignHeroToSlot(
         return { ok: false, reason: "该武将已在此副将槽位" };
       }
       targetSquad.deputyIds.splice(slotIndex, 1);
-    } else if (targetSquad.deputyIds.length >= MAX_DEPUTIES) {
-      return { ok: false, reason: `最多只能携带 ${MAX_DEPUTIES} 名副将` };
     }
   }
 
-  for (let i = 0; i < next.length; i += 1) {
-    const members = getSquadMemberIds(next[i]);
-    if (members.includes(heroId)) {
-      const where = i === squadIndex ? "当前席位" : `第 ${i + 1} 席`;
-      return { ok: false, reason: `同队不可重复：${hero.name}已在${where}` };
+  // 全队唯一查重（跨首发与后备）
+  const checkSectionDup = (list, labelPrefix) => {
+    for (let i = 0; i < list.length; i += 1) {
+      if (getSquadMemberIds(list[i]).includes(heroId)) {
+        const isSelf =
+          (labelPrefix === "首发" && section === "starters" && i === squadIndex) ||
+          (labelPrefix === "后备" && section === "reserves" && i === squadIndex);
+        return isSelf ? "当前席位" : `${labelPrefix}第 ${i + 1} 席`;
+      }
     }
+    return null;
+  };
+  const dupWhere =
+    checkSectionDup(next.starters, "首发") || checkSectionDup(next.reserves, "后备");
+  if (dupWhere) {
+    return { ok: false, reason: `同队不可重复：${hero.name}已在${dupWhere}` };
   }
 
+  // 同席位四大技能类型互斥
   const skillType = hero.skill.type;
   const typeName = SKILL_TYPE_META[skillType]?.name || skillType;
   for (const existingId of getSquadMemberIds(targetSquad)) {
@@ -423,6 +485,7 @@ export function canAssignHeroToSlot(
 
 export function assignHeroToSlot(
   formation,
+  section,
   squadIndex,
   role,
   slotIndex,
@@ -431,6 +494,7 @@ export function assignHeroToSlot(
 ) {
   const check = canAssignHeroToSlot(
     formation,
+    section,
     squadIndex,
     role,
     slotIndex,
@@ -441,13 +505,21 @@ export function assignHeroToSlot(
     return {
       ok: false,
       reason: check.reason,
+      actualSquadIndex: -1,
       actualSlotIndex: -1,
       formation: cloneFormation(formation)
     };
   }
 
   const next = cloneFormation(formation);
-  const squad = next[squadIndex];
+  let actualSquadIndex = squadIndex;
+  if (section === "reserves" && squadIndex === next.reserves.length) {
+    next.reserves.push(createEmptySquad());
+    actualSquadIndex = next.reserves.length - 1;
+  }
+
+  const squad =
+    section === "starters" ? next.starters[actualSquadIndex] : next.reserves[actualSquadIndex];
   let actualSlotIndex = 0;
 
   if (role === "main") {
@@ -461,36 +533,71 @@ export function assignHeroToSlot(
     actualSlotIndex = squad.deputyIds.length - 1;
   }
 
-  const finalCheck = validateFormation(next, heroMap, { requireMain: false });
+  const finalCheck = validateFormation(next, heroMap, { requireAtLeastOneStarter: false });
   if (!finalCheck.ok) {
     return {
       ok: false,
       reason: finalCheck.errors[0] || "编队校验失败",
+      actualSquadIndex: -1,
       actualSlotIndex: -1,
       formation: cloneFormation(formation)
     };
   }
 
-  return { ok: true, reason: "", actualSlotIndex, formation: next };
+  return { ok: true, reason: "", actualSquadIndex, actualSlotIndex, formation: next };
 }
 
-export function removeHeroFromSlot(formation, squadIndex, role, slotIndex = 0) {
+export function removeHeroFromSlot(formation, section, squadIndex, role, slotIndex = 0) {
   const next = cloneFormation(formation);
-  if (!Number.isInteger(squadIndex) || squadIndex < 0 || squadIndex >= next.length) {
-    return { ok: false, reason: "席位索引无效", shifted: false, formation: next };
+  if (section !== "starters" && section !== "reserves") {
+    return { ok: false, reason: "编队区域无效", shifted: false, clearedDeputies: false, formation: next };
   }
-  const squad = next[squadIndex];
+  const list = section === "starters" ? next.starters : next.reserves;
+  if (!Number.isInteger(squadIndex) || squadIndex < 0 || squadIndex >= list.length) {
+    return { ok: false, reason: "席位索引无效", shifted: false, clearedDeputies: false, formation: next };
+  }
+
+  const squad = list[squadIndex];
   if (role === "main") {
+    const clearedDeputies = squad.deputyIds.length > 0;
+    if (section === "reserves") {
+      const shifted = squadIndex < list.length - 1;
+      list.splice(squadIndex, 1);
+      return { ok: true, reason: "", shifted, clearedDeputies, formation: next };
+    }
+    // 首发空席不得携带副将：卸下主将时一并清空该席副将
     squad.mainId = null;
-    return { ok: true, reason: "", shifted: false, formation: next };
+    squad.deputyIds = [];
+    return { ok: true, reason: "", shifted: false, clearedDeputies, formation: next };
   }
+
   if (role === "deputy") {
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= squad.deputyIds.length) {
-      return { ok: false, reason: "副将槽位为空", shifted: false, formation: next };
+      return { ok: false, reason: "副将槽位为空", shifted: false, clearedDeputies: false, formation: next };
     }
     const shifted = slotIndex < squad.deputyIds.length - 1;
     squad.deputyIds.splice(slotIndex, 1);
-    return { ok: true, reason: "", shifted, formation: next };
+    return { ok: true, reason: "", shifted, clearedDeputies: false, formation: next };
   }
-  return { ok: false, reason: "位置类型无效", shifted: false, formation: next };
+
+  return { ok: false, reason: "位置类型无效", shifted: false, clearedDeputies: false, formation: next };
+}
+
+export function swapReserveOrder(formation, indexA, indexB) {
+  const next = cloneFormation(formation);
+  if (
+    !Number.isInteger(indexA) ||
+    !Number.isInteger(indexB) ||
+    indexA < 0 ||
+    indexB < 0 ||
+    indexA >= next.reserves.length ||
+    indexB >= next.reserves.length ||
+    indexA === indexB
+  ) {
+    return { ok: false, reason: "后备顺序索引无效", formation: next };
+  }
+  const temp = next.reserves[indexA];
+  next.reserves[indexA] = next.reserves[indexB];
+  next.reserves[indexB] = temp;
+  return { ok: true, reason: "", formation: next };
 }

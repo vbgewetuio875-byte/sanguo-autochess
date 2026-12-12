@@ -2,12 +2,25 @@
 
 function formatEventLog(ev) {
   switch (ev.type) {
-    case "battle_start":
-      return { cls: "log-system", text: `【开战】2v2 自动战斗开始（随机种子 #${ev.seed}）` };
+    case "battle_start": {
+      const pRes = ev.reserves?.player?.length || 0;
+      const eRes = ev.reserves?.enemy?.length || 0;
+      return {
+        cls: "log-system",
+        text: `【开战】3v3 自动战斗开始（随机种子 #${ev.seed}，我方后备 ${pRes} 人 / 敌方后备 ${eRes} 人）`
+      };
+    }
+    case "reserve_enter": {
+      const sideLabel = ev.side === "player" ? "我方" : "敌方";
+      return {
+        cls: "log-reserve",
+        text: `[R${ev.round}] 【后备补位】${ev.unit.name} 接替${sideLabel}第 ${ev.slotIndex + 1} 席上阵！（替代 ${ev.defeatedUnitName}）`
+      };
+    }
     case "passive_apply":
       return {
         cls: "log-passive",
-        text: `[开战被动] ${ev.unitName} 触发【${ev.skillName}】（源自${ev.sourceHeroName}）：${ev.detail}`
+        text: `[${ev.round > 0 ? `R${ev.round} 入场被动` : "开战被动"}] ${ev.unitName} 触发【${ev.skillName}】（源自${ev.sourceHeroName}）：${ev.detail}`
       };
     case "round_start":
       return { cls: "log-round", text: `—— 第 ${ev.round} 回合 ——` };
@@ -150,6 +163,7 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
           <button type="button" class="btn-speed" data-pb="speed" data-speed="4">4×</button>
         </div>
         <button type="button" class="btn-secondary" id="btn-replay" data-pb="replay">重播</button>
+        <button type="button" class="btn-secondary" id="btn-toggle-log" data-pb="toggle-log">日志</button>
         <button type="button" class="btn-secondary" id="btn-back-formation" data-pb="back">返回编队</button>
       </div>
     </div>
@@ -160,7 +174,20 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
   const btnPlay = controlsEl.querySelector("#btn-play");
   const btnPause = controlsEl.querySelector("#btn-pause");
   const btnResume = controlsEl.querySelector("#btn-resume");
+  const btnToggleLog = controlsEl.querySelector("#btn-toggle-log");
   const speedBtns = [...controlsEl.querySelectorAll("[data-pb='speed']")];
+
+  function setLogCollapsed(collapsed) {
+    const logPanel = logEl.closest(".battle-log-panel");
+    const battleBody = logEl.closest(".battle-body");
+    if (logPanel && battleBody) {
+      logPanel.classList.toggle("is-collapsed", collapsed);
+      battleBody.classList.toggle("is-log-collapsed", collapsed);
+      if (btnToggleLog) {
+        btnToggleLog.classList.toggle("is-active", !collapsed);
+      }
+    }
+  }
 
   function clearTimer() {
     if (timerId !== null) {
@@ -176,7 +203,8 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
     else if (ev.type === "attack_action") base = 260;
     else if (ev.type === "damage" || ev.type === "heal") base = 420;
     else if (ev.type === "skill_trigger") base = 320;
-    else if (ev.type === "unit_defeated") base = 520;
+    else if (ev.type === "unit_defeated") base = 460;
+    else if (ev.type === "reserve_enter") base = 520;
     else if (ev.type === "battle_start" || ev.type === "passive_apply") base = 260;
     return Math.max(45, Math.round(base / speed));
   }
@@ -250,6 +278,8 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
     clearTimer();
     battlefieldView.clearEffects?.();
     battlefieldView.setPaused?.(false);
+    // 移动端横屏（高度 ≤ 460px）默认折叠日志面板，保证六席与核心操作同屏可见
+    setLogCollapsed(typeof window !== "undefined" && window.innerHeight <= 460);
     battleResult = result;
     cursor = 0;
     logEl.innerHTML = "";
@@ -320,6 +350,12 @@ export function createPlaybackController({ controlsEl, logEl, battlefieldView, o
     else if (action === "resume") resume();
     else if (action === "replay") replay();
     else if (action === "speed") setSpeed(Number(btn.dataset.speed));
+    else if (action === "toggle-log") {
+      const logPanel = logEl.closest(".battle-log-panel");
+      if (logPanel) {
+        setLogCollapsed(!logPanel.classList.contains("is-collapsed"));
+      }
+    }
     else if (action === "back") {
       stop();
       onBackToFormation();

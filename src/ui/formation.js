@@ -1,4 +1,4 @@
-// 编队界面模块：武将池、2 组主副将席位、互斥实时高亮/禁用、4 技能槽与详情卡
+// 编队界面模块（MVP-1.4：最多 3 首发 + 最多 2 后备有序队列、互斥高亮/禁用、4 技能槽与详情卡）
 
 import {
   HEROES,
@@ -10,7 +10,10 @@ import {
 } from "../core/heroes.js";
 import {
   MAX_DEPUTIES,
+  MAX_RESERVES,
+  MAX_STARTERS,
   canAssignHeroToSlot,
+  createEmptySquad,
   getEffectivePowerInfo,
   getSquadBaseStats,
   getSquadSkillSlots,
@@ -19,10 +22,17 @@ import {
 } from "../core/rules.js";
 
 function getHeroPlacementLabel(formation, heroId) {
-  for (let i = 0; i < formation.length; i += 1) {
-    if (formation[i].mainId === heroId) return `第${i + 1}席主将`;
-    const depIdx = formation[i].deputyIds.indexOf(heroId);
-    if (depIdx >= 0) return `第${i + 1}席副${depIdx + 1}`;
+  const starters = formation?.starters || [];
+  for (let i = 0; i < starters.length; i += 1) {
+    if (starters[i].mainId === heroId) return `首${i + 1}主将`;
+    const depIdx = starters[i].deputyIds.indexOf(heroId);
+    if (depIdx >= 0) return `首${i + 1}副${depIdx + 1}`;
+  }
+  const reserves = formation?.reserves || [];
+  for (let i = 0; i < reserves.length; i += 1) {
+    if (reserves[i].mainId === heroId) return `备${i + 1}主将`;
+    const depIdx = reserves[i].deputyIds.indexOf(heroId);
+    if (depIdx >= 0) return `备${i + 1}副${depIdx + 1}`;
   }
   return "";
 }
@@ -37,7 +47,7 @@ function escapeHtml(text) {
 
 export function createFormationView(container, callbacks) {
   let state = {
-    formation: [],
+    formation: { starters: [], reserves: [] },
     selectedHeroId: HEROES[0].id,
     activeFilter: "all",
     seed: 20261212,
@@ -107,8 +117,8 @@ export function createFormationView(container, callbacks) {
     return `
       <section class="panel panel-roster" aria-label="武将池">
         <div class="panel-header">
-          <h2>武将池（12 名占位）</h2>
-          <span class="hint-text">点击武将后点选席位放入</span>
+          <h2>武将池（12 名唯一）</h2>
+          <span class="hint-text">点选武将后点击席位放入</span>
         </div>
         <div class="filter-bar">${filterBtns}</div>
         <div class="roster-grid">${cards}</div>
@@ -116,12 +126,16 @@ export function createFormationView(container, callbacks) {
     `;
   }
 
-  function renderSlotButton(squadIndex, role, slotIndex, occupiedHeroId) {
+  function renderSlotButton(section, squadIndex, role, slotIndex, squad) {
+    const occupiedHeroId =
+      role === "main" ? squad.mainId : squad.deputyIds[slotIndex] || null;
     const selectedHero = getHeroById(state.selectedHeroId, HERO_MAP);
     const occupiedHero = getHeroById(occupiedHeroId, HERO_MAP);
+
     const check = selectedHero
       ? canAssignHeroToSlot(
           state.formation,
+          section,
           squadIndex,
           role,
           slotIndex,
@@ -132,15 +146,12 @@ export function createFormationView(container, callbacks) {
 
     const isMain = role === "main";
     const slotLabel = isMain ? "主将" : `副将 ${slotIndex + 1}`;
-    const isSequentialBlocked =
-      !isMain &&
-      Array.isArray(state.formation[squadIndex]?.deputyIds) &&
-      slotIndex > state.formation[squadIndex].deputyIds.length;
+    const isBlocked = Boolean(!check.ok);
     const stateClass = selectedHero
       ? check.ok
         ? "is-eligible"
         : "is-blocked"
-      : isSequentialBlocked
+      : isBlocked
         ? "is-blocked"
         : "";
 
@@ -153,17 +164,17 @@ export function createFormationView(container, callbacks) {
         </span>
         <span class="slot-skill-name">${escapeHtml(occupiedHero.skill.name)}</span>
       `
-      : `<span class="slot-empty-text">${isSequentialBlocked ? "请按顺序配置副将" : "空位（点此放入）"}</span>`;
+      : `<span class="slot-empty-text">${isBlocked && check.reason ? escapeHtml(check.reason) : "空位（点此放入）"}</span>`;
 
     const reasonHtml =
-      selectedHero && !check.ok
+      selectedHero && !check.ok && occupiedHero
         ? `<span class="slot-reason">${escapeHtml(check.reason)}</span>`
         : selectedHero && check.ok
           ? `<span class="slot-ok-tip">${occupiedHero ? `替换为 ${escapeHtml(selectedHero.name)}` : `放入 ${escapeHtml(selectedHero.name)}`}</span>`
           : "";
 
     const removeBtn = occupiedHero
-      ? `<button type="button" class="slot-remove-btn" data-action="remove-slot" data-squad="${squadIndex}" data-role="${role}" data-slot="${slotIndex}" aria-label="卸下${escapeHtml(occupiedHero.name)}" title="卸下">×</button>`
+      ? `<button type="button" class="slot-remove-btn" data-action="remove-slot" data-section="${section}" data-squad="${squadIndex}" data-role="${role}" data-slot="${slotIndex}" aria-label="卸下${escapeHtml(occupiedHero.name)}" title="卸下">×</button>`
       : "";
 
     return `
@@ -172,10 +183,11 @@ export function createFormationView(container, callbacks) {
           type="button"
           class="slot-btn ${isMain ? "slot-main" : "slot-deputy"} ${occupiedHero ? "is-filled" : ""} ${stateClass}"
           data-action="assign-slot"
+          data-section="${section}"
           data-squad="${squadIndex}"
           data-role="${role}"
           data-slot="${slotIndex}"
-          ${(selectedHero && !check.ok) || isSequentialBlocked ? "disabled" : ""}
+          ${isBlocked ? "disabled" : ""}
         >
           <span class="slot-role-label">${slotLabel}</span>
           ${content}
@@ -186,15 +198,16 @@ export function createFormationView(container, callbacks) {
     `;
   }
 
-  function renderSquadCard(squad, squadIndex) {
+  function renderSquadCard(section, squad, squadIndex) {
+    const isStarter = section === "starters";
     const skillSlots = getSquadSkillSlots(squad, HERO_MAP);
     const baseStats = getSquadBaseStats(squad, HERO_MAP);
     const mainHero = getHeroById(squad.mainId, HERO_MAP);
+    const powerInfo = baseStats ? getEffectivePowerInfo(baseStats) : null;
 
-    const deputyHtml = Array.from({ length: MAX_DEPUTIES }, (_, idx) => {
-      const depId = squad.deputyIds[idx] || null;
-      return renderSlotButton(squadIndex, "deputy", idx, depId);
-    }).join("");
+    const deputyHtml = Array.from({ length: MAX_DEPUTIES }, (_, idx) =>
+      renderSlotButton(section, squadIndex, "deputy", idx, squad)
+    ).join("");
 
     const fourSkillSlots = SKILL_TYPE_ORDER.map((type) => {
       const meta = SKILL_TYPE_META[type];
@@ -202,8 +215,8 @@ export function createFormationView(container, callbacks) {
       return `
         <div class="effective-skill-slot type-${type} ${entry ? "is-active" : "is-empty"}">
           <div class="effective-skill-head">
-            <span class="skill-pill type-${type}">${meta.name}</span>
-            ${entry ? `<span class="source-tag">${entry.isMain ? "主将" : "副将"}·${escapeHtml(entry.hero.name)}</span>` : `<span class="source-tag">未装配</span>`}
+            <span class="skill-pill type-${type}">${meta.short}</span>
+            ${entry ? `<span class="source-tag">${entry.isMain ? "主" : "副"}·${escapeHtml(entry.hero.name)}</span>` : `<span class="source-tag">空</span>`}
           </div>
           <div class="effective-skill-body">
             ${entry ? `<strong>${escapeHtml(entry.skill.name)}</strong>` : "—"}
@@ -212,22 +225,26 @@ export function createFormationView(container, callbacks) {
       `;
     }).join("");
 
-    const powerInfo = baseStats ? getEffectivePowerInfo(baseStats) : null;
+    const title = isStarter
+      ? `首发第 ${squadIndex + 1} 席`
+      : `后备第 ${squadIndex + 1} 位（顺位 ${squadIndex === 0 ? "①" : "②"}）`;
 
     return `
-      <article class="squad-card" data-squad-index="${squadIndex}">
+      <article class="squad-card ${isStarter ? "squad-starter" : "squad-reserve"}" data-section="${section}" data-squad-index="${squadIndex}">
         <div class="squad-card-head">
-          <h3>第 ${squadIndex + 1} 战阵席位</h3>
+          <h3>${title}</h3>
           <span class="squad-stats-inline">
             ${
               baseStats
-                ? `基础四维（仅主将 ${escapeHtml(mainHero.name)}，副将仅提供技能）：武 ${baseStats.might}${powerInfo.powerType === "might" ? "★" : ""} / 智 ${baseStats.intellect}${powerInfo.powerType === "intellect" ? "★" : ""} / 统 ${baseStats.command} / 兵 ${baseStats.troops}（${powerInfo.powerLabel}结算）`
-                : "请配置主将（副将不提供属性加成，仅提供技能）"
+                ? `主将 ${escapeHtml(mainHero.name)}：武 ${baseStats.might}${powerInfo.powerType === "might" ? "★" : ""} / 智 ${baseStats.intellect}${powerInfo.powerType === "intellect" ? "★" : ""} / 统 ${baseStats.command} / 兵 ${baseStats.troops}`
+                : isStarter
+                  ? "空席（允许留空，保留对位索引）"
+                  : "待命后备（阵亡按顺位补上）"
             }
           </span>
         </div>
         <div class="squad-slots-row">
-          ${renderSlotButton(squadIndex, "main", 0, squad.mainId)}
+          ${renderSlotButton(section, squadIndex, "main", 0, squad)}
           <div class="deputy-grid">${deputyHtml}</div>
         </div>
         <div class="effective-skills-grid" aria-label="生效四大技能槽">
@@ -238,13 +255,24 @@ export function createFormationView(container, callbacks) {
   }
 
   function renderCenter() {
-    const check = validateFormation(state.formation, HERO_MAP, { requireMain: true });
-    const squadsHtml = state.formation
-      .map((squad, idx) => renderSquadCard(squad, idx))
+    const check = validateFormation(state.formation, HERO_MAP, {
+      requireAtLeastOneStarter: true
+    });
+    const starters = state.formation.starters || Array.from({ length: MAX_STARTERS }, createEmptySquad);
+    const reserves = state.formation.reserves || [];
+    const activeStarterCount = starters.filter((s) => Boolean(s.mainId)).length;
+
+    const startersHtml = starters
+      .map((sq, idx) => renderSquadCard("starters", sq, idx))
       .join("");
 
+    const reservesHtml = Array.from({ length: MAX_RESERVES }, (_, idx) => {
+      const sq = reserves[idx] || createEmptySquad();
+      return renderSquadCard("reserves", sq, idx);
+    }).join("");
+
     const saveStatusMeta = {
-      saved: { cls: "save-saved", text: "💾 已自动保存" },
+      saved: { cls: "save-saved", text: "💾 已自动保存（v2）" },
       unavailable: { cls: "save-warn", text: "⚠️ 当前仅在本次会话生效" },
       failed: { cls: "save-failed", text: "⚠️ 保存失败，刷新后可能丢失" },
       unsaved: { cls: "save-unsaved", text: "○ 当前编队尚未保存" }
@@ -253,7 +281,7 @@ export function createFormationView(container, callbacks) {
     return `
       <section class="panel panel-formation" aria-label="我方编队">
         <div class="panel-header">
-          <h2>我方 2v2 编队（1 主将 + 最多 3 副将）</h2>
+          <h2>我方 3v3 编队（首发 ${activeStarterCount}/${MAX_STARTERS} · 后备 ${reserves.length}/${MAX_RESERVES}）</h2>
           <div class="formation-toolbar">
             <label class="seed-field">
               <span>随机种子</span>
@@ -270,14 +298,31 @@ export function createFormationView(container, callbacks) {
             : ""
         }
 
-        <div class="squad-list">${squadsHtml}</div>
+        <div class="formation-section-block">
+          <div class="section-subhead">
+            <h3>首发战阵（最多 3 席，至少 1 名首发即可开战）</h3>
+          </div>
+          <div class="squad-list">${startersHtml}</div>
+        </div>
+
+        <div class="formation-section-block">
+          <div class="section-subhead">
+            <h3>后备队列（最多 2 位，场上阵亡后按 ① → ② 顺序补位）</h3>
+            ${
+              reserves.length >= 2
+                ? `<button type="button" class="btn-secondary btn-compact" data-action="swap-reserves">交换后备顺序 ⇅</button>`
+                : ""
+            }
+          </div>
+          <div class="squad-list">${reservesHtml}</div>
+        </div>
 
         <div class="formation-footer">
           <div class="footer-status-stack">
             <div class="validation-summary ${check.ok ? "is-valid" : "is-invalid"}">
               ${
                 check.ok
-                  ? "✅ 编队合法，可进入 2D 自动战斗"
+                  ? `✅ 编队合法（首发 ${activeStarterCount} 人 + 后备 ${reserves.length} 人），可进入 2D 自动战斗`
                   : `⚠️ ${escapeHtml(check.errors[0])}`
               }
             </div>
@@ -292,7 +337,7 @@ export function createFormationView(container, callbacks) {
             data-action="start-battle"
             ${check.ok ? "" : "disabled"}
           >
-            开始 2D 自动战斗
+            开始 3v3 自动战斗
           </button>
         </div>
       </section>
@@ -305,16 +350,23 @@ export function createFormationView(container, callbacks) {
     const placement = getHeroPlacementLabel(state.formation, hero.id);
     const powerInfo = getEffectivePowerInfo(hero.stats);
 
-    const enemyPreview = PRESET_ENEMY_FORMATION.map((sq, idx) => {
+    const formatPreviewItem = (label, sq) => {
+      if (!sq?.mainId) return `<li><strong>${label}：</strong>空席</li>`;
       const main = getHeroById(sq.mainId, HERO_MAP);
-      const mainPower = getEffectivePowerInfo(main.stats);
-      const deps = sq.deputyIds
+      const deps = (sq.deputyIds || [])
         .map((id) => getHeroById(id, HERO_MAP))
         .filter(Boolean)
         .map((d) => `${d.name}(${SKILL_TYPE_META[d.skill.type].short})`)
         .join("、");
-      return `<li><strong>敌第${idx + 1}席：</strong>主将 ${escapeHtml(main.name)}(${mainPower.powerLabel}${mainPower.power}·统${main.stats.command}) + 副将 ${escapeHtml(deps)}</li>`;
-    }).join("");
+      return `<li><strong>${label}：</strong>${escapeHtml(main.name)}(${SKILL_TYPE_META[main.skill.type].short})${deps ? ` + ${escapeHtml(deps)}` : ""}</li>`;
+    };
+
+    const enemyStartersPreview = PRESET_ENEMY_FORMATION.starters
+      .map((sq, idx) => formatPreviewItem(`敌首${idx + 1}`, sq))
+      .join("");
+    const enemyReservesPreview = PRESET_ENEMY_FORMATION.reserves
+      .map((sq, idx) => formatPreviewItem(`敌备${idx + 1}`, sq))
+      .join("");
 
     return `
       <aside class="panel panel-detail" aria-label="武将详情与规则">
@@ -330,7 +382,7 @@ export function createFormationView(container, callbacks) {
               <h3>${escapeHtml(hero.name)} <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span></h3>
               <div class="detail-badges-row">
                 <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.name)}</span>
-                <span class="power-mode-badge">${escapeHtml(powerInfo.powerLabel)}结算（${powerInfo.power}）</span>
+                <span class="power-mode-badge">普攻${escapeHtml(powerInfo.powerLabel)}（${powerInfo.power}）</span>
               </div>
             </div>
           </div>
@@ -362,17 +414,17 @@ export function createFormationView(container, callbacks) {
         </div>
 
         <div class="detail-section">
-          <h3>四维与专属技能核心规则</h3>
+          <h3>3v3 与后备替补规则</h3>
           <ul class="rule-list">
-            <li><strong>普攻取武/智较高项</strong>；各专属技能严格按自身指定的<strong>武力 / 智力 / 统率</strong>计算。</li>
-            <li><strong>统率</strong>提供线性减伤（⌊统率×0.3⌋）并决定先手；一次性增伤/降伤/减免在单次实际伤害时消耗。</li>
-            <li>副将<strong>不提供基础属性加成</strong>，仅提供技能，四大类型禁止同类冲突（攻4/控4/卖3/被1）。</li>
+            <li>战场最多<strong>左 3 右 3</strong>，左上角/右上角展示双方后备队列。</li>
+            <li>场上武将阵亡后，后备按顺位<strong>① → ② 自动满兵补入原席位</strong>，下回合起参与行动。</li>
+            <li>双方场上全灭且后备耗尽才判负；同队 12 武将唯一且四类技能互斥。</li>
           </ul>
         </div>
 
         <div class="detail-section">
-          <h3>敌方预设 2v2 阵容（占位）</h3>
-          <ul class="enemy-preview-list">${enemyPreview}</ul>
+          <h3>敌方预设 3+2 阵容（占位）</h3>
+          <ul class="enemy-preview-list">${enemyStartersPreview}${enemyReservesPreview}</ul>
         </div>
       </aside>
     `;
@@ -403,6 +455,7 @@ export function createFormationView(container, callbacks) {
     }
     if (action === "assign-slot") {
       callbacks.onAssign(
+        target.dataset.section,
         Number(target.dataset.squad),
         target.dataset.role,
         Number(target.dataset.slot),
@@ -413,10 +466,15 @@ export function createFormationView(container, callbacks) {
     if (action === "remove-slot") {
       event.stopPropagation();
       callbacks.onRemove(
+        target.dataset.section,
         Number(target.dataset.squad),
         target.dataset.role,
         Number(target.dataset.slot)
       );
+      return;
+    }
+    if (action === "swap-reserves") {
+      callbacks.onSwapReserves();
       return;
     }
     if (action === "reset-default") {
