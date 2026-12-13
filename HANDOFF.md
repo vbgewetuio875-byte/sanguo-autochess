@@ -4,6 +4,40 @@
 
 ---
 
+## [2026-12-13] MVP-1.6「神兵降临 · 龙魂觉醒」落地完成（132/132 全通），送交 Codex 最终只读审核 — 执行者：Antigravity
+
+### 修改内容（严格遵循 Codex MVP-1.6 指令书，`src/core/*` 绝对冻结零改动）
+- **新增模块**：
+  - `src/ui/skill-timeline.js`：统一 12 技能 + 普攻 `0~1` 标准化拍点、`1×/2×/4×` 时长与合并事件等待预算（消除大招与后续伤害等待叠加）。
+  - `src/ui/skill-geometry.js`：纯数学动态位移坐标、防穿透安全驻停点、安全边界裁剪、冲锋/Hit-Stop/回位曲线、方向性受击击退与阻尼舞台微震。
+  - `src/ui/vfx-shapes.js`：12 武将具象程序化 Canvas 2D 组件库（雕花青龙偃月刀+刀光残影、中国龙含双角/龙须/龙鳞/龙爪与 `evenodd` 立绘前后遮挡、黑金虎首与丈八蛇矛、内外反转太极八卦阵+火龙卷流星、双黑铁重戟、展翅火凤、断链碎甲、重瓣莲花、冰蓝竹简、独眼面甲、魏武大旗与倚天剑、金色双盘天平与江东碧涛双翼、局部冲击爆裂与地裂）。
+  - `tests/mvp16.test.js`：新增 64 项独立自动化断言（GEO-01..12 / TL-01..16 / LIFE-01..15 / SFX-01..16 / CANVAS-01..05）。
+- **升级模块**：
+  - `src/ui/vfx.js` & `src/ui/vfx-presets.js`：单 Canvas 单 rAF 统一时间轴驱动 12 技能具象分镜与动态位移联动，提供直连生产渲染器的 `renderSkillAtPhase()` 定格采样与具象保留式减动效降级，粒子预算仍严控 `160 / 80 / 16`。
+  - `src/ui/sfx.js` & `src/ui/sfx-presets.js`：按统一时间轴拍点在 `AudioContext.currentTime` 上多拍调度（低频 Kick 下扫 + 中低频冲击 + 瞬态脆响 + 非整数倍金属泛音 + 软饱和 `WaveShaper` + 龙胆双龙立体声像 `StereoPannerNode`），真实声部独立计费（桌面 ≤ 12 / 移动 ≤ 8，单技能 ≤ 8 绝不自淘汰），暂停/静音/重播/返回零泄漏取消，恢复绝不补播历史拍点。
+  - `src/ui/battlefield.js` & `styles/main.css`：仅对 `.hero-portrait-frame` 应用 `translate3d()` 位移（画框内部严格维持原 4 节点零污染），新增方向性击退、局部受击亮闪、克制舞台微震与阵亡坐标快照缓存（保护郭嘉遗计/夏侯惇刚烈锚点），所有暂停/清空/替补/减动效出口幂等归零。
+  - `src/ui/presentation.js` & `src/ui/playback.js` & `src/main.js`：新增只读 `analyzeBattleEvents()` 事件关联与 `sessionId:eventIndex:impactIndex` 主重击去重（武圣单次主重击、咆哮按真实段次不补造、火计单主爆+轻脆响、强袭自损/重击分离、刚烈反击不被吞并），严格保留 R1/R2 统一 `pauseReasons` Set 与单一 `startPlayingLoop()`，并在音量浮层新增 44×44px 动效模式运行期切换与系统 `prefers-reduced-motion` 动态监听。
+  - `tests/vfx-showcase.html` & `tests/test-runner.html`：升级为支持 12 技能、左右阵营、目标席位、倍速、特殊分支、进度拖动与 URL 调试参数定格的验收台；测试套件集成 `mvp16.test.js`。
+  - 同步更新 `GAME_DESIGN.md`、`ARCHITECTURE.md`、`TASKS.md`。
+
+### 验证结果
+- **核心绝对冻结核验**：`git diff --exit-code ef77c82 -- src/core/` 退出码 `0`（零修改、零未跟踪文件）。
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**132 / 132 全部通过（失败 0）**（原有 68/68 + 新增 64/64）；`12/12` 透明 PNG 校验通过（`495.8 KB / 1024 KB`）；黄金基准 `Seed: 20261212 | Winner: enemy | Rounds: 17 | Events: 519` 逐字一致；`0` 控制台报错、`0` 失败请求、`0` 外部网络请求。
+- **关键帧视觉抓拍与双分辨率实测（本地 `127.0.0.1:8080`）**：
+  - `1280×800` Showcase：关羽 `phase=0.44`（`translate3d(467.2px, 0px, 0px)` 抵近高举雕花青龙偃月刀）、`phase=0.58`（`translate3d(479.2px, 0px, 0px)` 下劈斩击+刀芒+青龙俯冲+地裂）、赵云 `phase=0.45`（银蓝/银金双龙绕身前后穿行盘旋上升）、`phase=0.80`（双龙昂首+六角龙鳞护盾）、诸葛亮 `phase=0.60`（太极八卦阵+火龙卷流星）、典韦 `phase=0.60`（`translate3d(479.2px, 0px, 0px)` 双黑铁重戟交叉砸落）；清空后 `.is-dashing=0`、`transform=0`。
+  - `844×390` 横屏：Showcase `wu_sheng@0.58` 关羽真实平移抵近（`translate3d(667.1px, 0px, 0px)`）且刀身完整无裁切；主界面 `index.html` 六席单屏完整可见（`maxBottom=380 <= 390`）、无横向溢出（`bodyWidth=829 <= 844`）、全部可见按钮及音量滑块与新增动效按钮均 `>= 44×44px`（`#btn-toggle-motion = 154×44px`）、`.hero-portrait-frame` 严格仅含原 4 节点、`0` 控制台报错、`0` 外部请求。
+  - 临时本机预览服务已在验收结束后关闭。
+
+### 遗留问题
+- Windows Server 远程桌面环境系统默认开启 `prefers-reduced-motion: reduce`，首次打开主界面会自动尊重系统偏好进入减动效模式；已在「音量」浮层内提供 44px「动效：减动效（点此全开）」一键切换按钮，方便远程桌面用户随时开启全特效演出。
+- 历史验证文件 `src/smoke-test.js` 继续保留未被入口引用（待用户明确同意后统一处理）。
+- 真机手机浏览器实测待 Codex 审核放行并发布 GitHub Pages 后由用户在手机端体验反馈。
+
+### 下一步建议
+- 提交本次 MVP-1.6 本地提交与完整证据给 Codex（`gpt-6.3-astra`）执行只读最终审核，获准放行后再执行 `git push origin main` 发布到 GitHub Pages。
+
+---
+
 ## [2026-12-13] MVP-1.5 正式通过放行并发布 GitHub Pages — 审核官：Codex（`gpt-6.3-astra`）｜发布：Antigravity
 
 ### 审核裁决与发布

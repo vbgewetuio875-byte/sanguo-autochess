@@ -65,4 +65,13 @@ sanguo-autochess/
   pwsh -File .\scripts\serve-local.ps1 -Port 8080
   ```
 - **游戏入口**：`http://127.0.0.1:8080/`
-- **浏览器自动化测试套件**：`http://127.0.0.1:8080/tests/test-runner.html`
+- **浏览器自动化测试套件**：`http://127.0.0.1:8080/tests/test-runner.html`（共 132 项自动化断言 + 12 张透明 PNG 实时解码校验）
+- **12 技能关键帧定格验收台**：`http://127.0.0.1:8080/tests/vfx-showcase.html`（直连生产渲染器，支持 12 技能、左右阵营、目标席位、倍速、特殊分支与 `phase` 进度条定格抓拍）
+
+### MVP-1.6 表现层架构升级（`src/core/*` 严格零改动）
+- **`src/ui/skill-timeline.js`**：12 武将技能与普攻的单一时间轴真源（0~1 标准化阶段拍点、1×/2×/4× 时长与合并事件步进等待预算）。
+- **`src/ui/skill-geometry.js`**：零 DOM 依赖纯数学模块，负责基于 `getBoundingClientRect()` 的安全驻停点计算、边界裁剪、冲锋/驻停/Hit-Stop/回位曲线、方向性受击击退与阻尼舞台微震。
+- **`src/ui/vfx-shapes.js`**：程序化 Canvas 2D 具象图形组件库（青龙偃月刀与刀光残影、双层前后遮挡中国龙与龙鳞、虎首战魂与丈八蛇矛、内外反转太极八卦阵+火龙卷流星、双黑铁重戟、赤金火凤、断链碎甲、重瓣莲花、冰蓝竹简、独眼面甲、魏武大旗与倚天剑、金色双盘天平与碧涛双翼、局部冲击爆裂与地裂）。
+- **`src/ui/presentation.js`**：纯只读事件关联分析器 `analyzeBattleEvents()` 与会话级命中去重，确保同一次命中仅播放一次主重击、嵌套反击不被吞并、且绝不篡改核心事件流。
+- **`src/ui/sfx.js` & `src/ui/sfx-presets.js`**：按统一时间轴拍点在 `AudioContext.currentTime` 上精确调度多拍打击音效（Kick/瞬态/金属泛音/软饱和/声像），真实声部独立计数（桌面 ≤ 12 / 移动 ≤ 8），暂停/静音/重播/返回立即零泄漏取消。
+- **`src/ui/battlefield.js` & `src/ui/playback.js`**：仅平移 `.hero-portrait-frame` 视觉层（画框内部严格保持 4 节点零污染），阵亡前缓存坐标快照保护遗计/反击锚点，保留 R1/R2 统一 `pauseReasons` Set 与单一 `startPlayingLoop()`，并在音量浮层中提供 44px 动效模式运行期切换。

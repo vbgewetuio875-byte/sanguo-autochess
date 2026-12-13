@@ -9,6 +9,13 @@ import {
   renderPortraitMarkup
 } from "./portraits.js";
 import { getSkillVfxPreset } from "./vfx-presets.js";
+import {
+  IMPACT_INTENSITY_CONFIG,
+  computeKnockbackVector,
+  rectToStageCenter,
+  sampleKnockbackMotion,
+  sampleStageShake
+} from "./skill-geometry.js";
 
 function escapeHtml(text) {
   return String(text ?? "")
@@ -31,10 +38,188 @@ export function createBattlefieldView(stageEl, options = {}) {
   let inspectingUnitId = null;
   let floatSeqByUnit = new Map();
   const activeTimers = new Set();
+  // [MVP-1.6] 战场单位坐标快照（防止阵亡/替补后遗计与反击丢失锚点）与动态位移/受击/震屏状态
+  const lastKnownUnitGeo = new Map();
+  const activeDashUnits = new Set();
+  const activeKnockbackRafs = new Map();
+  let stageShakeRaf = null;
+  let reducedMotion = false;
 
   bindPortraitFallbacks(stageEl);
 
+  function detectReducedMotion() {
+    if (options.reducedMotion !== undefined) return Boolean(options.reducedMotion);
+    try {
+      return Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    } catch {
+      return false;
+    }
+  }
+  reducedMotion = detectReducedMotion();
+  if (stageEl?.dataset) {
+    stageEl.dataset.reducedMotion = reducedMotion ? "true" : "false";
+  }
+
+  function clearActorMotion(unitId) {
+    if (!unitId) return;
+    activeDashUnits.delete(unitId);
+    const unitEl = getUnitEl(unitId);
+    if (!unitEl) return;
+    unitEl.classList.remove("is-dashing");
+    const frameEl = unitEl.querySelector(".hero-portrait-frame");
+    if (frameEl) {
+      frameEl.style.transform = "";
+      frameEl.style.willChange = "";
+    }
+  }
+
+  function clearAllMotions() {
+    for (const uid of [...activeDashUnits]) {
+      clearActorMotion(uid);
+    }
+    activeDashUnits.clear();
+    stageEl.querySelectorAll(".battle-seat-unit.is-dashing").forEach((el) => {
+      el.classList.remove("is-dashing");
+      const frame = el.querySelector(".hero-portrait-frame");
+      if (frame) {
+        frame.style.transform = "";
+        frame.style.willChange = "";
+      }
+    });
+    for (const [uid, raf] of activeKnockbackRafs.entries()) {
+      globalThis.cancelAnimationFrame?.(raf);
+      const uEl = getUnitEl(uid);
+      const frame = uEl?.querySelector(".hero-portrait-frame");
+      if (frame) frame.style.transform = "";
+      uEl?.classList.remove("is-hit-flash");
+    }
+    activeKnockbackRafs.clear();
+    if (stageShakeRaf !== null) {
+      globalThis.cancelAnimationFrame?.(stageShakeRaf);
+      stageShakeRaf = null;
+    }
+    const arenaEl = stageEl.querySelector(".battle-arena");
+    if (arenaEl) {
+      arenaEl.style.transform = "";
+      arenaEl.classList.remove("is-stage-shaking");
+    }
+  }
+
+  function setActorMotion(unitId, motion) {
+    if (!unitId || reducedMotion) {
+      clearActorMotion(unitId);
+      return;
+    }
+    const unitEl = getUnitEl(unitId);
+    const frameEl = unitEl?.querySelector(".hero-portrait-frame");
+    if (!unitEl || !frameEl) return;
+    if (!motion || !motion.active) {
+      clearActorMotion(unitId);
+      return;
+    }
+    activeDashUnits.add(unitId);
+    unitEl.classList.add("is-dashing");
+    frameEl.style.willChange = "transform";
+    const x = Math.round(motion.x * 10) / 10;
+    const y = Math.round(motion.y * 10) / 10;
+    const sx = Math.round((motion.scaleX || 1) * 1000) / 1000;
+    const sy = Math.round((motion.scaleY || 1) * 1000) / 1000;
+    const rot = Math.round((motion.rotation || 0) * 10) / 10;
+    frameEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${sx}, ${sy}) rotate(${rot}deg)`;
+  }
+
+  function triggerStageShake(intensity = "medium") {
+    if (reducedMotion || intensity === "none" || intensity === "light") return;
+    const arenaEl = stageEl.querySelector(".battle-arena");
+    if (!arenaEl) return;
+    const cfg = IMPACT_INTENSITY_CONFIG[intensity];
+    if (!cfg || cfg.shakeMs <= 0) return;
+    if (stageShakeRaf !== null) {
+      globalThis.cancelAnimationFrame?.(stageShakeRaf);
+      stageShakeRaf = null;
+    }
+    const stageBox = getStageBox();
+    const isCompact = (globalThis.innerWidth || stageBox.width || 1280) <= 920;
+    const startTs = globalThis.performance?.now ? globalThis.performance.now() : Date.now();
+    arenaEl.classList.add("is-stage-shaking");
+
+    const stepShake = (ts) => {
+      const elapsed = (ts || Date.now()) - startTs;
+      const p = Math.min(1, elapsed / cfg.shakeMs);
+      const s = sampleStageShake(p, intensity, { stageBox, isCompact, reducedMotion });
+      if (!s.active || p >= 1) {
+        arenaEl.style.transform = "";
+        arenaEl.classList.remove("is-stage-shaking");
+        stageShakeRaf = null;
+        return;
+      }
+      arenaEl.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0)`;
+      stageShakeRaf = globalThis.requestAnimationFrame?.(stepShake) ?? null;
+    };
+    if (typeof globalThis.requestAnimationFrame === "function") {
+      stageShakeRaf = globalThis.requestAnimationFrame(stepShake);
+    }
+  }
+
+  function triggerHitFeedback(targetId, { sourcePoint = null, intensity = "light" } = {}) {
+    const unitEl = getUnitEl(targetId);
+    const frameEl = unitEl?.querySelector(".hero-portrait-frame");
+    if (!unitEl || !frameEl) return;
+    const cfg = IMPACT_INTENSITY_CONFIG[intensity] || IMPACT_INTENSITY_CONFIG.light;
+
+    if (reducedMotion) {
+      pulseClass(unitEl, "anim-hit", 220);
+      return;
+    }
+
+    // 局部短暂受击亮闪（不污染画框内部 DOM，不产生全屏纯白闪烁）
+    if (cfg.flashMs > 0) {
+      pulseClass(unitEl, "is-hit-flash", Math.max(70, cfg.flashMs + 40));
+    }
+
+    // 方向性击退与弹性回弹（由来源→目标向量归一化计算，严禁固定向右抖动）
+    const targetGeo = getUnitBox(targetId);
+    const stageBox = getStageBox();
+    const vec = computeKnockbackVector({
+      source: sourcePoint,
+      target: targetGeo,
+      targetBox: targetGeo,
+      stageBox,
+      intensity,
+      reducedMotion
+    });
+
+    if (vec.distance > 0.2 && typeof globalThis.requestAnimationFrame === "function" && !activeDashUnits.has(targetId)) {
+      const prevRaf = activeKnockbackRafs.get(targetId);
+      if (prevRaf) globalThis.cancelAnimationFrame?.(prevRaf);
+      const durMs = intensity === "ultimate" ? 210 : intensity === "heavy" ? 180 : 145;
+      const startTs = globalThis.performance?.now ? globalThis.performance.now() : Date.now();
+      const stepKb = (ts) => {
+        if (activeDashUnits.has(targetId)) {
+          activeKnockbackRafs.delete(targetId);
+          return;
+        }
+        const elapsed = (ts || Date.now()) - startTs;
+        const p = Math.min(1, elapsed / durMs);
+        const kb = sampleKnockbackMotion(p, vec);
+        if (!kb.active || p >= 1) {
+          frameEl.style.transform = "";
+          activeKnockbackRafs.delete(targetId);
+          return;
+        }
+        frameEl.style.transform = `translate3d(${kb.x.toFixed(1)}px, ${kb.y.toFixed(1)}px, 0)`;
+        activeKnockbackRafs.set(targetId, globalThis.requestAnimationFrame(stepKb));
+      };
+      activeKnockbackRafs.set(targetId, globalThis.requestAnimationFrame(stepKb));
+    }
+
+    if (intensity === "medium" || intensity === "heavy" || intensity === "ultimate") {
+      triggerStageShake(intensity);
+    }
+  }
+
   function clearEffects() {
+    clearAllMotions();
     for (const id of activeTimers) {
       window.clearTimeout(id);
     }
@@ -43,7 +228,7 @@ export function createBattlefieldView(stageEl, options = {}) {
     stageEl.querySelectorAll(".float-pop").forEach((n) => n.remove());
     stageEl
       .querySelectorAll(
-        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow, [class*='anim-pose-']"
+        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow, .is-hit-flash, [class*='anim-pose-']"
       )
       .forEach((n) => {
         n.classList.remove(
@@ -51,7 +236,8 @@ export function createBattlefieldView(stageEl, options = {}) {
           "anim-lunge-left",
           "anim-hit",
           "anim-enter",
-          "anim-cast-glow"
+          "anim-cast-glow",
+          "is-hit-flash"
         );
         for (const cls of [...n.classList]) {
           if (cls.startsWith("anim-pose-")) n.classList.remove(cls);
@@ -75,6 +261,20 @@ export function createBattlefieldView(stageEl, options = {}) {
 
   function setPaused(paused) {
     stageEl.classList.toggle("is-paused", Boolean(paused));
+    if (paused) {
+      // 暂停/详情/后台立即归零残留位移与受击震屏状态
+      clearAllMotions();
+    }
+  }
+
+  function setReducedMotion(flag) {
+    reducedMotion = Boolean(flag);
+    if (stageEl?.dataset) {
+      stageEl.dataset.reducedMotion = reducedMotion ? "true" : "false";
+    }
+    if (reducedMotion) {
+      clearAllMotions();
+    }
   }
 
   function cloneUnitState(u) {
@@ -433,17 +633,44 @@ export function createBattlefieldView(stageEl, options = {}) {
     return stageEl.querySelector(`[data-unit-id="${unitId}"]`);
   }
 
-  function getUnitCenter(unitId) {
+  function getStageBox() {
+    if (typeof stageEl.getBoundingClientRect !== "function") {
+      return { left: 0, top: 0, width: 800, height: 400 };
+    }
+    const r = stageEl.getBoundingClientRect();
+    return {
+      left: r.left || 0,
+      top: r.top || 0,
+      width: r.width || 800,
+      height: r.height || 400
+    };
+  }
+
+  function getUnitBox(unitId) {
     const unitEl = getUnitEl(unitId);
     const frameEl = unitEl?.querySelector(".hero-portrait-frame") || unitEl;
-    if (!frameEl || typeof frameEl.getBoundingClientRect !== "function") return null;
-    const stageRect = stageEl.getBoundingClientRect();
-    const rect = frameEl.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return null;
-    return {
-      x: rect.left - stageRect.left + rect.width / 2,
-      y: rect.top - stageRect.top + rect.height / 2
-    };
+    if (frameEl && typeof frameEl.getBoundingClientRect === "function" && typeof stageEl.getBoundingClientRect === "function") {
+      // 冲锋过程中优先读取未位移的基准坐标快照，防止二次采样产生累积漂移
+      if (activeDashUnits.has(unitId) && lastKnownUnitGeo.has(unitId)) {
+        return { ...lastKnownUnitGeo.get(unitId) };
+      }
+      const stageRect = stageEl.getBoundingClientRect();
+      const rect = frameEl.getBoundingClientRect();
+      const geo = rectToStageCenter(rect, stageRect);
+      if (geo) {
+        lastKnownUnitGeo.set(unitId, geo);
+        return { ...geo };
+      }
+    }
+    if (lastKnownUnitGeo.has(unitId)) {
+      return { ...lastKnownUnitGeo.get(unitId) };
+    }
+    return null;
+  }
+
+  function getUnitCenter(unitId) {
+    const box = getUnitBox(unitId);
+    return box ? { x: box.x, y: box.y } : null;
   }
 
   function getLivingSideCenters(side, excludeUnitId = null) {
@@ -528,6 +755,11 @@ export function createBattlefieldView(stageEl, options = {}) {
         break;
 
       case "reserve_enter": {
+        // 先清理旧单位的残留位移，防止新替补继承前任任何状态
+        if (ev.defeatedUnitId) {
+          getUnitBox(ev.defeatedUnitId);
+          clearActorMotion(ev.defeatedUnitId);
+        }
         const seatKey = `${ev.side}-${ev.slotIndex}`;
         const entering = cloneUnitState(ev.unit);
         seatUnits.set(seatKey, entering);
@@ -637,12 +869,7 @@ export function createBattlefieldView(stageEl, options = {}) {
       }
 
       case "attack_action": {
-        const actor = unitById.get(ev.actorId);
-        const actorEl = getUnitEl(ev.actorId);
-        if (actor && actorEl) {
-          const lungeClass = actor.side === "player" ? "anim-lunge-right" : "anim-lunge-left";
-          pulseClass(actorEl, lungeClass, animScale);
-        }
+        // 攻击技已由统一时间轴动态平移冲锋驱动，不再叠旧的 26px 固定晃动；普攻轻突进也交由动态几何控制
         setCaption(
           `第 ${ev.round} 回合`,
           `${ev.actorName} → ${ev.targetName}（${ev.actionName}）`
@@ -656,7 +883,9 @@ export function createBattlefieldView(stageEl, options = {}) {
           target.hp = ev.hp;
           target.maxHp = ev.maxHp;
           updateUnitDom(ev.targetId);
-          pulseClass(getUnitEl(ev.targetId), "anim-hit", animScale);
+          if (reducedMotion) {
+            pulseClass(getUnitEl(ev.targetId), "anim-hit", 220);
+          }
           const hitPrefix = ev.hitIndex ? `第${ev.hitIndex}段 ` : "";
           const tag =
             ev.source === "attack"
@@ -687,6 +916,9 @@ export function createBattlefieldView(stageEl, options = {}) {
       }
 
       case "unit_defeated": {
+        // 阵亡前先保存最后有效战场坐标，供郭嘉遗计阵亡必发稳定定位
+        getUnitBox(ev.unitId);
+        clearActorMotion(ev.unitId);
         const u = unitById.get(ev.unitId);
         if (u) {
           u.alive = false;
@@ -747,10 +979,24 @@ export function createBattlefieldView(stageEl, options = {}) {
     initUnits: initBattleState,
     applyEvent,
     clearEffects,
+    clearAllMotions,
+    setActorMotion,
+    clearActorMotion,
+    triggerHitFeedback,
+    triggerStageShake,
     setPaused,
+    setReducedMotion,
     closeInspectModal,
+    getStageBox,
+    getUnitBox,
     getUnitCenter,
     getLivingSideCenters,
-    getUnitSide
+    getUnitSide,
+    getMotionDebugState: () => ({
+      activeDashCount: activeDashUnits.size,
+      activeKnockbackCount: activeKnockbackRafs.size,
+      stageShaking: stageShakeRaf !== null,
+      cachedAnchors: lastKnownUnitGeo.size
+    })
   };
 }

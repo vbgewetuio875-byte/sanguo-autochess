@@ -101,6 +101,18 @@ function bootstrapApp() {
       playback?.setHiddenPaused?.(Boolean(document.hidden));
     });
   }
+  // [MVP-1.6] 监听运行期系统“减少动态效果”变化，实时归零位移并降级特效
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    try {
+      const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+      presentation.setReducedMotion(Boolean(mql.matches));
+      mql.addEventListener?.("change", (e) => {
+        presentation.setReducedMotion(Boolean(e.matches));
+      });
+    } catch {
+      // ignore
+    }
+  }
 
   function persistCurrentFormation() {
     const res = saveFormation(currentFormation, {

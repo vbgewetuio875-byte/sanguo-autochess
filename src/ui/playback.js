@@ -185,6 +185,7 @@ export function createPlaybackController({
           <div class="audio-popover" id="audio-popover" hidden>
             <label for="audio-volume-slider">音量 <strong id="audio-volume-pct">35%</strong></label>
             <input type="range" id="audio-volume-slider" min="0" max="100" step="5" value="35" />
+            <button type="button" class="btn-secondary" id="btn-toggle-motion" data-pb="toggle-motion">动效：跟随系统</button>
           </div>
         </div>
         <button type="button" class="btn-secondary" id="btn-toggle-log" data-pb="toggle-log">日志</button>
@@ -204,6 +205,7 @@ export function createPlaybackController({
   const audioPopover = controlsEl.querySelector("#audio-popover");
   const volumeSlider = controlsEl.querySelector("#audio-volume-slider");
   const volumePctEl = controlsEl.querySelector("#audio-volume-pct");
+  const btnToggleMotion = controlsEl.querySelector("#btn-toggle-motion");
   const speedBtns = [...controlsEl.querySelectorAll("[data-pb='speed']")];
 
   function syncAudioUi() {
@@ -216,6 +218,11 @@ export function createPlaybackController({
     }
     if (volumeSlider) volumeSlider.value = String(pct);
     if (volumePctEl) volumePctEl.textContent = `${pct}%`;
+    if (btnToggleMotion) {
+      const reduced = Boolean(presentation?.getState?.().reducedMotion);
+      btnToggleMotion.textContent = reduced ? "动效：减动效（点此全开）" : "动效：全特效演出";
+      btnToggleMotion.setAttribute("aria-pressed", String(!reduced));
+    }
   }
 
   function setLogCollapsed(collapsed) {
@@ -237,7 +244,11 @@ export function createPlaybackController({
     }
   }
 
-  function getStepDelay(ev) {
+  function getStepDelay(ev, eventIndex = null) {
+    const customDelay = presentation?.getStepDelay?.(ev, speed, { eventIndex });
+    if (typeof customDelay === "number" && Number.isFinite(customDelay)) {
+      return customDelay;
+    }
     let base = 360;
     if (ev.type === "round_start") base = 280;
     else if (ev.type === "round_end") base = 110;
@@ -301,10 +312,11 @@ export function createPlaybackController({
       return;
     }
 
+    const eventIndex = cursor;
     const ev = battleResult.events[cursor];
     cursor += 1;
     battlefieldView.applyEvent(ev, speed);
-    presentation?.handleEvent?.(ev, speed);
+    presentation?.handleEvent?.(ev, speed, { eventIndex });
     appendLog(ev);
 
     if (cursor >= battleResult.events.length) {
@@ -314,7 +326,7 @@ export function createPlaybackController({
     }
 
     syncControls();
-    timerId = scheduleTimer(stepNext, getStepDelay(ev));
+    timerId = scheduleTimer(stepNext, getStepDelay(ev, eventIndex));
   }
 
   function loadBattle(result, autoStart = true) {
@@ -330,6 +342,7 @@ export function createPlaybackController({
     battlefieldView.clearEffects?.();
     battlefieldView.setPaused?.(keepHidden);
     presentation?.clear?.();
+    presentation?.prepareBattle?.(result?.events || []);
     presentation?.setSpeed?.(speed);
     if (keepHidden) {
       presentation?.pause?.();
@@ -487,6 +500,10 @@ export function createPlaybackController({
     else if (action === "toggle-sfx") {
       const cur = sfx?.getState?.().muted || false;
       sfx?.setMuted?.(!cur);
+      syncAudioUi();
+    } else if (action === "toggle-motion") {
+      const curReduced = Boolean(presentation?.getState?.().reducedMotion);
+      presentation?.setReducedMotion?.(!curReduced);
       syncAudioUi();
     } else if (action === "audio-popover") {
       if (audioPopover) {

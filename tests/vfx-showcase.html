@@ -3,26 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MVP-1.5 · 12 武将技能特效与音效演出验收台</title>
+  <title>MVP-1.6 · 神兵降临 · 十二技能演出与关键帧定格验收台</title>
   <link rel="stylesheet" href="../styles/main.css" />
   <style>
     .showcase-shell {
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 0 auto;
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
     .showcase-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+      gap: 6px;
     }
     .showcase-btn {
       min-height: 44px;
-      padding: 6px 10px;
-      border-radius: 10px;
+      padding: 5px 9px;
+      border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--panel-alt);
       color: var(--text);
@@ -31,12 +31,44 @@
       cursor: pointer;
       text-align: left;
     }
+    .showcase-btn.is-active,
     .showcase-btn:hover { border-color: var(--gold); }
     .showcase-toolbar {
       display: flex;
       flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .showcase-scrubber {
+      display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: center;
+      padding: 6px 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 12px;
+    }
+    .showcase-scrubber input[type="range"] {
+      flex: 1 1 200px;
+      min-height: 36px;
+      accent-color: var(--gold);
+    }
+    .showcase-select {
+      min-height: 44px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      font-size: 12px;
+    }
+    @media (max-height: 460px) {
+      .showcase-shell { padding: 4px; gap: 4px; }
+      .showcase-controls-panel { padding: 4px 6px; gap: 4px; }
+      .showcase-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+      .showcase-btn { min-height: 36px; font-size: 11px; padding: 2px 5px; }
     }
   </style>
 </head>
@@ -44,8 +76,8 @@
   <div class="showcase-shell">
     <header class="app-header">
       <div class="brand-group">
-        <h1>MVP-1.5 十二技能特效与音效演出验收台</h1>
-        <span class="mvp-badge">开发验收专用 · 不修改核心数据</span>
+        <h1>MVP-1.6 十二技能神兵演出与关键帧定格验收台</h1>
+        <span class="mvp-badge">生产渲染器直连 · 支持进度拖动与定格抓拍</span>
       </div>
       <nav class="header-links">
         <a class="header-link" href="./test-runner.html">返回测试套件</a>
@@ -53,17 +85,49 @@
       </nav>
     </header>
 
-    <div class="panel">
+    <div class="panel showcase-controls-panel">
       <div class="showcase-toolbar">
-        <button type="button" class="btn-primary" id="btn-play-all">连续演示全部 12 技能</button>
-        <button type="button" class="btn-secondary" id="btn-demo-normal">普攻</button>
-        <button type="button" class="btn-secondary" id="btn-demo-enter">后备入场</button>
-        <button type="button" class="btn-secondary" id="btn-demo-defeat">阵亡</button>
-        <button type="button" class="btn-secondary" id="btn-demo-win">我方胜利</button>
-        <button type="button" class="btn-secondary" id="btn-demo-reduced">减少动态效果：关</button>
-        <button type="button" class="btn-secondary" id="btn-demo-mute">🔊 音效开启</button>
-        <span id="showcase-status" class="hint-text">点击下方任意武将技能触发专属 VFX + Web Audio SFX</span>
+        <button type="button" class="btn-primary" id="btn-play-current">播放当前技能</button>
+        <button type="button" class="btn-secondary" id="btn-play-all">连续演示 12 技能</button>
+        <button type="button" class="btn-secondary" id="btn-pause">暂停</button>
+        <button type="button" class="btn-secondary" id="btn-clear">清空</button>
+        <select id="sel-side" class="showcase-select" aria-label="施法阵营">
+          <option value="player">我方 → 敌方</option>
+          <option value="enemy">敌方 → 我方</option>
+        </select>
+        <select id="sel-target" class="showcase-select" aria-label="目标席位">
+          <option value="0">目标：第 1 席</option>
+          <option value="1">目标：第 2 席</option>
+          <option value="2">目标：第 3 席</option>
+        </select>
+        <select id="sel-speed" class="showcase-select" aria-label="播放倍速">
+          <option value="1">1× 标准</option>
+          <option value="2">2× 加速</option>
+          <option value="4">4× 极速</option>
+        </select>
+        <select id="sel-special" class="showcase-select" aria-label="特殊分支状态">
+          <option value="default">分支：默认/强化</option>
+          <option value="normal">分支：普通(无强化/1段)</option>
+          <option value="tier2">分支：连触×2 / 2段</option>
+          <option value="tier3">分支：破武/阵亡必发/×3/3段</option>
+        </select>
+        <button type="button" class="btn-secondary" id="btn-demo-reduced">减动效：关</button>
+        <button type="button" class="btn-secondary" id="btn-demo-mute">🔊 音效开</button>
       </div>
+
+      <div class="showcase-scrubber">
+        <label for="phase-slider">关键帧定格进度：<strong id="phase-val">0.58</strong></label>
+        <input type="range" id="phase-slider" min="0" max="100" step="1" value="58" />
+        <button type="button" class="btn-secondary" data-preset-phase="0.06">0.06 蓄势</button>
+        <button type="button" class="btn-secondary" data-preset-phase="0.18">0.18 冲锋</button>
+        <button type="button" class="btn-secondary" data-preset-phase="0.30">0.30 召唤</button>
+        <button type="button" class="btn-secondary" data-preset-phase="0.44">0.44 举兵/盘旋</button>
+        <button type="button" class="btn-secondary" data-preset-phase="0.58">0.58 重劈命中</button>
+        <button type="button" class="btn-secondary" data-preset-phase="0.76">0.76 昂首/护盾</button>
+        <button type="button" class="btn-secondary" data-preset-phase="0.96">0.96 回位</button>
+        <span id="showcase-status" class="hint-text">点击技能或拖动进度条实时定格</span>
+      </div>
+
       <div id="skill-buttons" class="showcase-grid"></div>
     </div>
 
@@ -77,10 +141,18 @@
     import { createVfxEngine } from "../src/ui/vfx.js";
     import { createSfxEngine } from "../src/ui/sfx.js";
     import { createPresentationCoordinator } from "../src/ui/presentation.js";
+    import { getSkillTimeline } from "../src/ui/skill-timeline.js";
+    import { computeDashGeometry } from "../src/ui/skill-geometry.js";
 
     const stageEl = document.getElementById("demo-stage");
     const statusEl = document.getElementById("showcase-status");
     const btnGrid = document.getElementById("skill-buttons");
+    const selSide = document.getElementById("sel-side");
+    const selTarget = document.getElementById("sel-target");
+    const selSpeed = document.getElementById("sel-speed");
+    const selSpecial = document.getElementById("sel-special");
+    const phaseSlider = document.getElementById("phase-slider");
+    const phaseValEl = document.getElementById("phase-val");
 
     const sampleBattle = runBattle({
       playerFormation: DEFAULT_PLAYER_FORMATION,
@@ -89,52 +161,187 @@
       heroMap: HERO_MAP
     });
 
-    const bf = createBattlefieldView(stageEl, { basePath: "../" });
-    const vfx = createVfxEngine({ stageEl });
+    const bf = createBattlefieldView(stageEl, { basePath: "../", reducedMotion: false });
+    const vfx = createVfxEngine({ stageEl, reducedMotion: false });
     const sfx = createSfxEngine();
     const coord = createPresentationCoordinator({ battlefieldView: bf, vfx, sfx });
+    coord.setReducedMotion(false);
 
-    bf.applyEvent(sampleBattle.events[0], 1);
-    vfx.init();
+    let currentHero = HEROES[0]; // 默认关羽·武圣
+    let reduced = false;
+    let isPaused = false;
+    let playAllTimers = [];
+
+    function rebuildStageForHero(hero, side) {
+      const baseStart = sampleBattle.events[0];
+      const clonedUnits = baseStart.units.map((u) => ({ ...u }));
+      const targetSlotId = side === "player" ? "player-starter-0" : "enemy-starter-0";
+      const idx = clonedUnits.findIndex((u) => u.id === targetSlotId);
+      if (idx >= 0) {
+        clonedUnits[idx] = {
+          ...clonedUnits[idx],
+          heroId: hero.id,
+          name: hero.name,
+          faction: hero.faction,
+          emblem: hero.emblem,
+          color: hero.color
+        };
+      }
+      bf.initUnits(clonedUnits, baseStart.reserves);
+      vfx.init();
+      vfx.resize();
+    }
+
+    function getExtraForHero(hero) {
+      const mode = selSpecial.value;
+      const isBoost = mode === "default" || mode === "tier3";
+      return {
+        bonusActive: hero.skill.id === "wu_sheng" && isBoost,
+        isDeathTrigger: hero.skill.id === "yi_ji" && isBoost,
+        triggerIndex: hero.skill.id === "ku_rou" ? (mode === "tier3" ? 3 : mode === "tier2" ? 2 : mode === "normal" ? 1 : 2) : 1,
+        actualHits: hero.skill.id === "pao_xiao" ? (mode === "normal" ? 1 : mode === "tier2" ? 2 : 3) : 1
+      };
+    }
+
+    function getActorAndTargets(hero) {
+      const side = selSide.value;
+      const enemySide = side === "player" ? "enemy" : "player";
+      const tgtIdx = Number(selTarget.value) || 0;
+      const actorId = `${side}-starter-0`;
+      const targetId = `${enemySide}-starter-${tgtIdx}`;
+      const from = bf.getUnitBox(actorId);
+      let targets = [];
+      if (hero.skill.id === "huo_ji") {
+        targets = bf.getLivingSideCenters(enemySide);
+      } else if (hero.skill.id === "ren_de") {
+        const ally = bf.getUnitCenter(`${side}-starter-1`);
+        if (ally) targets = [ally];
+      } else if (hero.skill.id === "yi_ji") {
+        const a1 = bf.getUnitCenter(`${side}-starter-1`);
+        const a2 = bf.getUnitCenter(`${side}-starter-2`);
+        targets = [a1, a2].filter(Boolean);
+      } else if (hero.skill.id === "long_dan" || hero.skill.id === "ku_rou" || hero.skill.id === "zhi_heng") {
+        targets = from ? [from] : [];
+      } else {
+        const tp = bf.getUnitCenter(targetId);
+        if (tp) targets = [tp];
+      }
+      return { side, actorId, targetId, from, targets };
+    }
 
     function triggerHeroSkill(hero) {
+      currentHero = hero;
+      highlightActiveBtn();
+      clearPlayAll();
       sfx.unlock();
-      statusEl.textContent = `正在演示：${hero.name} · 【${hero.skill.name}】（${hero.skill.id}）`;
-      const ev =
-        hero.skill.id === "zhi_heng"
-          ? { type: "passive_apply", round: 0, unitId: "player-starter-0", unitName: hero.name, skillId: "zhi_heng", skillName: "制衡", sourceHeroName: "孙权", hp: 1050, maxHp: 1050, might: 98, intellect: 87, command: 106, detail: "演示" }
-          : {
-              type: "skill_trigger",
-              round: 1,
-              actorId: "player-starter-0",
-              actorName: hero.name,
-              targetId: "enemy-starter-0",
-              targetName: "张飞",
-              skillId: hero.skill.id,
-              skillName: hero.skill.name,
-              skillType: hero.skill.type,
-              bonusActive: hero.skill.id === "wu_sheng",
-              isAoe: hero.skill.id === "huo_ji",
-              isDeathTrigger: hero.skill.id === "yi_ji",
-              triggerIndex: hero.skill.id === "ku_rou" ? 2 : 1
-            };
-      bf.applyEvent(ev, 1);
-      coord.handleEvent(ev, 1);
-      if (hero.skill.id === "ren_de" || hero.skill.id === "yi_ji") {
-        const follow = {
-          type: "status_apply",
-          round: 1,
-          actorId: "player-starter-0",
-          targetId: "player-starter-1",
-          targetName: "诸葛亮",
-          skillName: hero.skill.name,
-          field: hero.skill.id === "ren_de" ? "nextDealBonus" : "nextTakenReduction",
-          applied: 60,
-          value: 60,
-          statuses: { nextDealBonus: hero.skill.id === "ren_de" ? 60 : 0, nextDealPenalty: 0, nextTakenReduction: hero.skill.id === "yi_ji" ? 60 : 0 }
+      isPaused = false;
+      document.getElementById("btn-pause").textContent = "暂停";
+      const spd = Number(selSpeed.value) || 1;
+      coord.setSpeed(spd);
+      vfx.resume();
+      sfx.resume();
+      rebuildStageForHero(hero, selSide.value);
+
+      const { actorId, targetId } = getActorAndTargets(hero);
+      const extra = getExtraForHero(hero);
+      statusEl.textContent = `动态演示：${hero.name}·【${hero.skill.name}】(${spd}×)`;
+
+      if (hero.skill.id === "zhi_heng") {
+        const ev = {
+          type: "passive_apply",
+          round: 0,
+          unitId: actorId,
+          unitName: hero.name,
+          skillId: "zhi_heng",
+          skillName: "制衡",
+          sourceHeroName: "孙权",
+          hp: 1050,
+          maxHp: 1050,
+          might: 98,
+          intellect: 87,
+          command: 106,
+          detail: "演示"
         };
-        coord.handleEvent(follow, 1);
+        bf.applyEvent(ev, spd);
+        coord.handleEvent(ev, spd);
+        return;
       }
+
+      const ev = {
+        type: "skill_trigger",
+        round: 1,
+        actorId,
+        actorName: hero.name,
+        targetId,
+        targetName: "目标",
+        skillId: hero.skill.id,
+        skillName: hero.skill.name,
+        skillType: hero.skill.type,
+        bonusActive: extra.bonusActive,
+        isAoe: hero.skill.id === "huo_ji",
+        isDeathTrigger: extra.isDeathTrigger,
+        triggerIndex: extra.triggerIndex,
+        totalHits: extra.actualHits
+      };
+      // 构建模拟只读关联让展示台与实战保持完全一致（含多目标/实际受益队友）
+      const mockEvents = [ev];
+      if (hero.skill.id === "ren_de") {
+        mockEvents.push({ type: "status_apply", actorId, targetId: `${selSide.value}-starter-1`, skillName: "仁德", field: "nextDealBonus" });
+      } else if (hero.skill.id === "yi_ji") {
+        mockEvents.push({ type: "status_apply", actorId, targetId: `${selSide.value}-starter-1`, skillName: "遗计", field: "nextTakenReduction" });
+        mockEvents.push({ type: "status_apply", actorId, targetId: `${selSide.value}-starter-2`, skillName: "遗计", field: "nextTakenReduction" });
+      }
+      coord.prepareBattle(mockEvents);
+      bf.applyEvent(ev, spd);
+      coord.handleEvent(ev, spd, { eventIndex: 0 });
+    }
+
+    function freezeAtPhase(phase) {
+      clearPlayAll();
+      const p = Math.max(0, Math.min(1, Number(phase) || 0));
+      phaseSlider.value = String(Math.round(p * 100));
+      phaseValEl.textContent = p.toFixed(2);
+      rebuildStageForHero(currentHero, selSide.value);
+
+      const { actorId, targetId, from, targets } = getActorAndTargets(currentHero);
+      const extra = getExtraForHero(currentHero);
+      const tl = getSkillTimeline(currentHero.skill.id);
+      const mode = tl?.movement || "in-place";
+      const geometry =
+        mode !== "in-place"
+          ? computeDashGeometry({
+              start: from,
+              target: bf.getUnitBox(targetId),
+              actorBox: from,
+              targetBox: bf.getUnitBox(targetId),
+              stageBox: bf.getStageBox(),
+              mode,
+              reducedMotion: reduced
+            })
+          : { valid: false, mode: "in-place", actorBox: from };
+
+      vfx.renderSkillAtPhase(currentHero.skill.id, p, {
+        from,
+        targets,
+        extra,
+        geometry,
+        actorId,
+        onMotionFrame: (uid, m) => bf.setActorMotion(uid, m)
+      });
+      statusEl.textContent = `定格抓拍：${currentHero.name}·【${currentHero.skill.name}】phase=${p.toFixed(2)}`;
+      stageEl.dataset.showcaseSkill = currentHero.skill.id;
+      stageEl.dataset.showcasePhase = p.toFixed(2);
+    }
+
+    function clearPlayAll() {
+      for (const tid of playAllTimers) window.clearTimeout(tid);
+      playAllTimers = [];
+    }
+
+    function highlightActiveBtn() {
+      btnGrid.querySelectorAll(".showcase-btn").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.skillId === currentHero.skill.id);
+      });
     }
 
     for (const hero of HEROES) {
@@ -147,47 +354,76 @@
       btnGrid.appendChild(btn);
     }
 
+    document.getElementById("btn-play-current").addEventListener("click", () => triggerHeroSkill(currentHero));
     document.getElementById("btn-play-all").addEventListener("click", () => {
+      clearPlayAll();
       sfx.unlock();
       HEROES.forEach((hero, i) => {
-        window.setTimeout(() => triggerHeroSkill(hero), i * 850);
+        playAllTimers.push(window.setTimeout(() => triggerHeroSkill(hero), i * 1150));
       });
     });
-    document.getElementById("btn-demo-normal").addEventListener("click", () => {
-      sfx.unlock();
-      const ev = { type: "attack_action", round: 1, actorId: "player-starter-0", actorName: "关羽", targetId: "enemy-starter-0", targetName: "张飞", source: "normal", actionName: "普攻" };
-      bf.applyEvent(ev, 1);
-      coord.handleEvent(ev, 1);
+    document.getElementById("btn-pause").addEventListener("click", (e) => {
+      isPaused = !isPaused;
+      if (isPaused) coord.pause();
+      else coord.resume();
+      e.target.textContent = isPaused ? "继续" : "暂停";
     });
-    document.getElementById("btn-demo-enter").addEventListener("click", () => {
-      sfx.unlock();
-      const ev = sampleBattle.events.find((e) => e.type === "reserve_enter");
-      if (ev) { bf.applyEvent(ev, 1); coord.handleEvent(ev, 1); }
-    });
-    document.getElementById("btn-demo-defeat").addEventListener("click", () => {
-      sfx.unlock();
-      const ev = { type: "unit_defeated", round: 1, unitId: "enemy-starter-2", unitName: "关羽", byName: "关羽" };
-      bf.applyEvent(ev, 1);
-      coord.handleEvent(ev, 1);
-    });
-    document.getElementById("btn-demo-win").addEventListener("click", () => {
-      sfx.unlock();
+    document.getElementById("btn-clear").addEventListener("click", () => {
+      clearPlayAll();
       coord.clear();
-      const ev = { type: "battle_end", round: 10, winner: "player" };
-      bf.applyEvent(ev, 1);
-      coord.handleEvent(ev, 1);
+      bf.clearEffects();
+      statusEl.textContent = "已清空全部特效与位移";
     });
-    let reduced = false;
     document.getElementById("btn-demo-reduced").addEventListener("click", (e) => {
       reduced = !reduced;
-      vfx.setReducedMotion(reduced);
-      e.target.textContent = `减少动态效果：${reduced ? "开" : "关"}`;
+      coord.setReducedMotion(reduced);
+      e.target.textContent = `减动效：${reduced ? "开" : "关"}`;
     });
     document.getElementById("btn-demo-mute").addEventListener("click", (e) => {
       const m = !sfx.getState().muted;
       sfx.setMuted(m);
-      e.target.textContent = m ? "🔇 已静音" : "🔊 音效开启";
+      e.target.textContent = m ? "🔇 已静音" : "🔊 音效开";
     });
+    phaseSlider.addEventListener("input", () => freezeAtPhase(Number(phaseSlider.value) / 100));
+    document.querySelectorAll("[data-preset-phase]").forEach((btn) => {
+      btn.addEventListener("click", () => freezeAtPhase(Number(btn.dataset.presetPhase)));
+    });
+
+    // 支持调试 URL 参数：?skill=wu_sheng&phase=0.58&bonus=1&side=player&target=0&reduced=0
+    const params = new URLSearchParams(window.location.search);
+    const qSkill = params.get("skill");
+    const qPhase = params.get("phase");
+    const qSide = params.get("side");
+    const qTarget = params.get("target");
+    const qBonus = params.get("bonus");
+    const qTier = params.get("tier");
+    const qReduced = params.get("reduced");
+
+    if (qSide === "enemy" || qSide === "player") selSide.value = qSide;
+    if (qTarget === "0" || qTarget === "1" || qTarget === "2") selTarget.value = qTarget;
+    if (qBonus === "1" || qTier === "3") selSpecial.value = "tier3";
+    else if (qBonus === "0" || qTier === "1") selSpecial.value = "normal";
+    else if (qTier === "2") selSpecial.value = "tier2";
+    if (qReduced === "1") {
+      reduced = true;
+      coord.setReducedMotion(true);
+      document.getElementById("btn-demo-reduced").textContent = "减动效：开";
+    }
+    if (qSkill) {
+      const found = HEROES.find((h) => h.skill.id === qSkill || h.id === qSkill);
+      if (found) currentHero = found;
+    }
+
+    rebuildStageForHero(currentHero, selSide.value);
+    highlightActiveBtn();
+
+    if (qPhase !== null && qPhase !== "") {
+      // 等待一帧确保布局尺寸稳定后再精确采样定格
+      window.requestAnimationFrame(() => freezeAtPhase(Number(qPhase)));
+    }
+
+    // 暴露调试钩子，便于自动化验收读取真实位移与 Canvas 状态
+    window.__SHOWCASE__ = { triggerHeroSkill, freezeAtPhase, bf, vfx, sfx, coord, HEROES };
   </script>
 </body>
 </html>
