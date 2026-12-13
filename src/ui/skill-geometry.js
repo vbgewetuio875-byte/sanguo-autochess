@@ -123,10 +123,16 @@ export function computeDashGeometry({
   const uy = rawDy / distance;
   const facing = ux >= 0 ? 1 : -1;
 
-  // 基于双方画框半尺寸与最小画框宽度 12% 间距计算防穿透安全分离距离
+  // [P2-02] 计入命中峰值姿态（1.09× 缩放、7° 旋转与 8px 前探）的扩展半宽/半高，确保斜向与横屏均不穿透、不越界
+  const poseScale = mode === "full-dash" ? 1.12 : mode === "short-counter" ? 1.08 : 1.04;
+  const poseLean = mode === "full-dash" ? 8 : mode === "short-counter" ? 5 : 2;
+  const effHalfW = aBox.halfW * poseScale + poseLean * Math.abs(ux);
+  const effHalfH = aBox.halfH * poseScale + poseLean * Math.abs(uy);
+
+  // 基于双方扩展画框半尺寸与最小画框宽度 12% 间距计算防穿透安全分离距离
   const gap = Math.min(aBox.width, tBox.width) * 0.12;
-  const stopX = Math.abs(ux) > 1e-4 ? (aBox.halfW + tBox.halfW + gap) / Math.abs(ux) : Infinity;
-  const stopY = Math.abs(uy) > 1e-4 ? (aBox.halfH + tBox.halfH + gap) / Math.abs(uy) : Infinity;
+  const stopX = Math.abs(ux) > 1e-4 ? (effHalfW + tBox.halfW + gap) / Math.abs(ux) : Infinity;
+  const stopY = Math.abs(uy) > 1e-4 ? (effHalfH + tBox.halfH + gap) / Math.abs(uy) : Infinity;
   const stopDistance = Math.min(stopX, stopY);
   const maxSafeTravel = Math.max(0, distance - stopDistance);
 
@@ -140,11 +146,11 @@ export function computeDashGeometry({
   const rawEndX = safeStart.x + ux * desiredTravel;
   const rawEndY = safeStart.y + uy * desiredTravel;
 
-  // 严格限制在战场安全边界内，避免任何分辨率下越界或裁切
-  const minX = aBox.halfW + padding;
-  const maxX = Math.max(minX, stage.width - aBox.halfW - padding);
-  const minY = aBox.halfH + padding;
-  const maxY = Math.max(minY, stage.height - aBox.halfH - padding);
+  // 严格按最终峰值姿态包围盒限制在战场安全边界内，避免斜向/跨行/横屏越界裁切
+  const minX = effHalfW + padding;
+  const maxX = Math.max(minX, stage.width - effHalfW - padding);
+  const minY = effHalfH + padding;
+  const maxY = Math.max(minY, stage.height - effHalfH - padding);
 
   const clampedEndX = clamp(rawEndX, minX, maxX);
   const clampedEndY = clamp(rawEndY, minY, maxY);

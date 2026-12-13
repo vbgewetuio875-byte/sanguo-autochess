@@ -18,7 +18,7 @@ export const SKILL_SFX_PRESETS = Object.freeze({
     ]
   }),
 
-  // 02. 张飞 · 咆哮：战鼓起势(0.04) → 冲锋虎吼(0.18) → 3 段递进蛇矛穿刺命中(0.38 / 0.56 / 0.74，按 actualHits 过滤)
+  // 02. 张飞 · 咆哮：战鼓起势(0.04) → 冲锋虎吼(0.18) → 第 1 段蛇矛穿刺(0.38)；后续 2/3 段由真实 damage 事件精确同步触发（防嵌套反击偏移且严格 ≤ 6 实声部）
   pao_xiao: Object.freeze({
     id: "pao_xiao",
     heroId: "zhangfei",
@@ -27,12 +27,8 @@ export const SKILL_SFX_PRESETS = Object.freeze({
     layers: [
       { kind: "kick", cue: "war-drum", phase: 0.04, startFreq: 130, endFreq: 46, delay: 0.043, dur: 0.14, gain: 0.32, priority: 2 },
       { kind: "noise", cue: "tiger-roar", phase: 0.18, filterType: "bandpass", startFreq: 520, endFreq: 210, q: 3.2, delay: 0.194, dur: 0.22, gain: 0.30, saturate: true, priority: 3 },
-      { kind: "transient", cue: "hit-1", hitIndex: 1, phase: 0.38, startFreq: 2200, endFreq: 640, delay: 0.410, dur: 0.055, gain: 0.30, priority: 4 },
-      { kind: "kick", cue: "hit-1-body", hitIndex: 1, phase: 0.38, startFreq: 145, endFreq: 58, delay: 0.410, dur: 0.11, gain: 0.30, priority: 4 },
-      { kind: "transient", cue: "hit-2", hitIndex: 2, phase: 0.56, startFreq: 2500, endFreq: 720, delay: 0.605, dur: 0.06, gain: 0.34, priority: 4 },
-      { kind: "kick", cue: "hit-2-body", hitIndex: 2, phase: 0.56, startFreq: 155, endFreq: 55, delay: 0.605, dur: 0.12, gain: 0.36, priority: 4 },
-      { kind: "kick", cue: "hit-3-finisher", hitIndex: 3, phase: 0.74, startFreq: 175, endFreq: 44, punchFreq: 240, delay: 0.799, dur: 0.20, gain: 0.48, saturate: true, priority: 5 },
-      { kind: "transient", cue: "hit-3-crack", hitIndex: 3, phase: 0.74, startFreq: 3000, endFreq: 700, delay: 0.799, dur: 0.06, gain: 0.38, priority: 5 }
+      { kind: "kick", cue: "hit-1-body", hitIndex: 1, phase: 0.38, startFreq: 145, endFreq: 58, delay: 0.410, dur: 0.12, gain: 0.34, priority: 5 },
+      { kind: "transient", cue: "hit-1", hitIndex: 1, phase: 0.38, startFreq: 2200, endFreq: 640, delay: 0.410, dur: 0.055, gain: 0.32, priority: 5 }
     ]
   }),
 
@@ -206,7 +202,31 @@ export const COMMON_SFX_PRESETS = Object.freeze({
     id: "hit_crisp",
     priority: 2,
     layers: [
-      { kind: "transient", startFreq: 2600, endFreq: 850, delay: 0, dur: 0.036, gain: 0.18, priority: 2 }
+      { kind: "transient", cue: "hit-crisp", startFreq: 2600, endFreq: 850, delay: 0, dur: 0.036, gain: 0.20, priority: 2 }
+    ]
+  }),
+  hit_heavy: Object.freeze({
+    id: "hit_heavy",
+    priority: 5,
+    layers: [
+      { kind: "kick", cue: "fallback-heavy-impact", startFreq: 160, endFreq: 48, delay: 0, dur: 0.18, gain: 0.46, saturate: true, priority: 5 },
+      { kind: "transient", cue: "fallback-heavy-crack", startFreq: 2800, endFreq: 720, delay: 0, dur: 0.048, gain: 0.36, priority: 5 }
+    ]
+  }),
+  pao_xiao_hit2: Object.freeze({
+    id: "pao_xiao_hit2",
+    priority: 5,
+    layers: [
+      { kind: "kick", cue: "hit-2-body", startFreq: 155, endFreq: 55, delay: 0, dur: 0.13, gain: 0.38, priority: 5 },
+      { kind: "transient", cue: "hit-2", startFreq: 2500, endFreq: 720, delay: 0, dur: 0.055, gain: 0.34, priority: 5 }
+    ]
+  }),
+  pao_xiao_hit3: Object.freeze({
+    id: "pao_xiao_hit3",
+    priority: 5,
+    layers: [
+      { kind: "kick", cue: "hit-3-finisher", startFreq: 175, endFreq: 44, punchFreq: 240, delay: 0, dur: 0.20, gain: 0.48, saturate: true, priority: 5 },
+      { kind: "transient", cue: "hit-3-crack", startFreq: 3000, endFreq: 700, delay: 0, dur: 0.06, gain: 0.38, priority: 5 }
     ]
   }),
   self_cost: Object.freeze({

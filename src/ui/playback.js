@@ -499,7 +499,9 @@ export function createPlaybackController({
     else if (action === "speed") setSpeed(Number(btn.dataset.speed));
     else if (action === "toggle-sfx") {
       const cur = sfx?.getState?.().muted || false;
-      sfx?.setMuted?.(!cur);
+      const next = !cur;
+      sfx?.setMuted?.(next);
+      presentation?.onMuteChanged?.(next);
       syncAudioUi();
     } else if (action === "toggle-motion") {
       const curReduced = Boolean(presentation?.getState?.().reducedMotion);
@@ -545,6 +547,7 @@ export function createPlaybackController({
     replay,
     setSpeed,
     stop,
+    syncAudioUi,
     getState: () => ({ status, speed, cursor, battleResult, pauseReasons: [...pauseReasons] })
   };
 }

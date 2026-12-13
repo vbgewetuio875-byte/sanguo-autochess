@@ -101,17 +101,24 @@ function bootstrapApp() {
       playback?.setHiddenPaused?.(Boolean(document.hidden));
     });
   }
-  // [MVP-1.6] 监听运行期系统“减少动态效果”变化，实时归零位移并降级特效
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    try {
-      const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-      presentation.setReducedMotion(Boolean(mql.matches));
-      mql.addEventListener?.("change", (e) => {
-        presentation.setReducedMotion(Boolean(e.matches));
-      });
-    } catch {
-      // ignore
+  // [MVP-1.6 / P1-04 / P1-03] 监听运行期系统“减少动态效果”与窗口尺寸变化，同步按钮状态与移动端声部上限
+  if (typeof window !== "undefined") {
+    if (typeof window.matchMedia === "function") {
+      try {
+        const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+        presentation.setReducedMotion(Boolean(mql.matches));
+        playback?.syncAudioUi?.();
+        mql.addEventListener?.("change", (e) => {
+          presentation.setReducedMotion(Boolean(e.matches));
+          playback?.syncAudioUi?.();
+        });
+      } catch {
+        // ignore
+      }
     }
+    window.addEventListener("resize", () => {
+      sfx.enforceVoiceLimit?.();
+    });
   }
 
   function persistCurrentFormation() {

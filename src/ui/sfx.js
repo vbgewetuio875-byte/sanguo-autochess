@@ -86,7 +86,7 @@ function getSoftClipCurve() {
 export function createSfxEngine(options = {}) {
   const storage = options.storage;
   const key = options.key || AUDIO_SETTINGS_KEY;
-  const explicitMaxVoices =
+  let explicitMaxVoices =
     Number.isInteger(options.maxVoices) && options.maxVoices > 0 ? options.maxVoices : null;
 
   const getAudioCtxCtor = () => {
@@ -216,7 +216,7 @@ export function createSfxEngine(options = {}) {
     clearScheduledTimers();
     for (const voice of [...activeVoices]) {
       try {
-        voice.stop();
+        voice.stop("cancelled");
       } catch {
         // 安全忽略已停止节点
       }
@@ -224,8 +224,44 @@ export function createSfxEngine(options = {}) {
     activeVoices.clear();
   }
 
+  function recordCueEvent(entry) {
+    scheduledCueLog.push(entry);
+    if (scheduledCueLog.length > 96) {
+      scheduledCueLog.shift();
+    }
+  }
+
+  // [P1-03] 窗口从桌面(12)缩小至移动端(8)或满载时，循环按优先级淘汰多余声部直至满足当前上限
+  function enforceVoiceLimit(targetMax = getVoiceLimit()) {
+    let evicted = 0;
+    while (activeVoices.size > targetMax) {
+      let lowest = null;
+      for (const v of activeVoices) {
+        if (
+          !lowest ||
+          v.priority < lowest.priority ||
+          (v.priority === lowest.priority && v.createdAt < lowest.createdAt)
+        ) {
+          lowest = v;
+        }
+      }
+      if (!lowest) break;
+      try {
+        lowest.stop("evicted");
+      } catch {
+        // ignore
+      }
+      activeVoices.delete(lowest);
+      evicted += 1;
+    }
+    return evicted;
+  }
+
   function evictIfNeeded(incomingPriority) {
     const limit = getVoiceLimit();
+    if (activeVoices.size > limit) {
+      enforceVoiceLimit(limit);
+    }
     if (activeVoices.size < limit) return true;
     let lowest = null;
     for (const v of activeVoices) {
@@ -239,7 +275,7 @@ export function createSfxEngine(options = {}) {
     }
     if (lowest && incomingPriority >= lowest.priority) {
       try {
-        lowest.stop();
+        lowest.stop("evicted");
       } catch {
         // ignore
       }
@@ -249,13 +285,39 @@ export function createSfxEngine(options = {}) {
     return false;
   }
 
-  function registerVoice({ sourceNode, nodesToDisconnect, envGain, priority, startAt, endAt, delay, dur }) {
+  function registerVoice({ sourceNode, nodesToDisconnect, envGain, priority, startAt, endAt, delay, dur, cueName = "voice", phase = null }) {
     const genSnapshot = generation;
+    const cueRecord = {
+      cue: cueName,
+      phase,
+      startAt,
+      endAt,
+      delayMs: Math.round(delay * 1000),
+      priority,
+      status: "played"
+    };
+    recordCueEvent(cueRecord);
+
+    const cleanupNodes = () => {
+      for (const n of nodesToDisconnect) {
+        try {
+          n?.disconnect?.();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
     const voice = {
+      cue: cueName,
       priority,
       createdAt: startAt,
+      endAt,
       gen: genSnapshot,
-      stop() {
+      stop(reason = "cancelled") {
+        if (reason === "evicted" || reason === "cancelled") {
+          cueRecord.status = reason;
+        }
         try {
           envGain?.gain?.cancelScheduledValues?.(audioCtx?.currentTime || 0);
         } catch {
@@ -266,13 +328,7 @@ export function createSfxEngine(options = {}) {
         } catch {
           // ignore already stopped
         }
-        for (const n of nodesToDisconnect) {
-          try {
-            n?.disconnect?.();
-          } catch {
-            // ignore
-          }
-        }
+        cleanupNodes();
         activeVoices.delete(voice);
       }
     };
@@ -282,31 +338,41 @@ export function createSfxEngine(options = {}) {
     }
 
     sourceNode.onended = () => {
-      // 旧会话回调绝不误删新会话节点
       if (genSnapshot !== generation) return;
       activeVoices.delete(voice);
-      for (const n of nodesToDisconnect) {
-        try {
-          n?.disconnect?.();
-        } catch {
-          // ignore
-        }
-      }
+      cleanupNodes();
     };
 
     try {
       sourceNode.start?.(startAt);
       sourceNode.stop?.(endAt + 0.025);
     } catch {
+      // [P2-04] start/stop 异常路径同样彻底释放已连接节点并标记失败
+      cueRecord.status = "failed";
+      cleanupNodes();
       activeVoices.delete(voice);
       return false;
     }
 
+    // [P2-04] 兜底清理严格检查 AudioContext 状态与真实音频时钟，suspended 期间绝不提前摘除管理记录
     const cleanupMs = Math.max(60, Math.round((delay + dur + 0.1) * 1000));
     if (typeof globalThis.setTimeout === "function") {
       const tid = globalThis.setTimeout(() => {
         scheduledTimers.delete(tid);
-        if (genSnapshot === generation) {
+        if (genSnapshot !== generation || !activeVoices.has(voice)) return;
+        const ctxNow = audioCtx?.currentTime;
+        const isSuspended = audioCtx?.state === "suspended";
+        if (isSuspended) {
+          // AudioContext 暂停/未解锁时保留引用，确保后续 stopAll() 能完整停止该节点
+          return;
+        }
+        if (typeof ctxNow === "number" && ctxNow >= endAt + 0.02) {
+          try {
+            sourceNode.stop?.();
+          } catch {
+            // ignore
+          }
+          cleanupNodes();
           activeVoices.delete(voice);
         }
       }, cleanupMs);
@@ -345,9 +411,12 @@ export function createSfxEngine(options = {}) {
     return nodes;
   }
 
-  function spawnOscVoice(ctx, { wave = "triangle", startFreq, endFreq, startAt, endAt, delay, dur, peakGain, attack = 0.008, filterFreq = null, saturate = false, pan = 0, priority = 2 }) {
+  function spawnOscVoice(ctx, { wave = "triangle", startFreq, endFreq, startAt, endAt, delay, dur, peakGain, attack = 0.008, filterFreq = null, saturate = false, pan = 0, priority = 2, cueName = "tone", phase = null }) {
     if (typeof ctx.createOscillator !== "function") return false;
-    if (!evictIfNeeded(priority)) return false;
+    if (!evictIfNeeded(priority)) {
+      recordCueEvent({ cue: cueName, phase, startAt, delayMs: Math.round(delay * 1000), priority, status: "failed" });
+      return false;
+    }
 
     const osc = ctx.createOscillator();
     osc.type = wave;
@@ -381,13 +450,16 @@ export function createSfxEngine(options = {}) {
     }
     nodes.push(...connectOutputChain(ctx, envGain, { saturate, pan }));
 
-    return registerVoice({ sourceNode: osc, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur });
+    return registerVoice({ sourceNode: osc, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase });
   }
 
-  function spawnNoiseVoice(ctx, { filterType = "bandpass", startFreq = 1200, endFreq = 400, q = 1.6, startAt, endAt, delay, dur, peakGain, attack = 0.005, saturate = false, pan = 0, priority = 2 }) {
+  function spawnNoiseVoice(ctx, { filterType = "bandpass", startFreq = 1200, endFreq = 400, q = 1.6, startAt, endAt, delay, dur, peakGain, attack = 0.005, saturate = false, pan = 0, priority = 2, cueName = "noise", phase = null }) {
     const buf = ensureNoiseBuffer(ctx);
     if (!buf || typeof ctx.createBufferSource !== "function") return false;
-    if (!evictIfNeeded(priority)) return false;
+    if (!evictIfNeeded(priority)) {
+      recordCueEvent({ cue: cueName, phase, startAt, delayMs: Math.round(delay * 1000), priority, status: "failed" });
+      return false;
+    }
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -417,7 +489,7 @@ export function createSfxEngine(options = {}) {
     }
     nodes.push(...connectOutputChain(ctx, envGain, { saturate, pan }));
 
-    return registerVoice({ sourceNode: src, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur });
+    return registerVoice({ sourceNode: src, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase });
   }
 
   function playLayer(ctx, layer, opts) {
@@ -446,19 +518,10 @@ export function createSfxEngine(options = {}) {
     const startAt = now + schedulingLead + delay;
     const endAt = startAt + dur;
     const peakGain = Math.max(0.01, Math.min(0.88, (layer.gain || 0.22) * gainScale));
+    const cueName = layer.cue || layer.kind;
+    const isTightBudget = getVoiceLimit() <= MAX_MOBILE_VOICES;
 
-    scheduledCueLog.push({
-      cue: layer.cue || layer.kind,
-      phase: layer.phase ?? null,
-      startAt,
-      delayMs: Math.round(delay * 1000),
-      priority
-    });
-    if (scheduledCueLog.length > 64) {
-      scheduledCueLog.shift();
-    }
-
-    // 1) 低频重击 Kick：快速下扫正弦主体 + 中低频冲击泛音（确保手机扬声器同样具备重量感）
+    // 1) 低频重击 Kick：移动端紧预算下优先单声部强饱和下扫，桌面端附加中低频泛音层（绝不自淘汰关键音）
     if (layer.kind === "kick") {
       const ok1 = spawnOscVoice(ctx, {
         wave: "sine",
@@ -472,9 +535,11 @@ export function createSfxEngine(options = {}) {
         attack: 0.003,
         saturate: Boolean(layer.saturate),
         pan: layer.pan || 0,
-        priority
+        priority,
+        cueName,
+        phase: layer.phase ?? null
       });
-      if (layer.punchFreq && speed < 4) {
+      if (layer.punchFreq && speed < 4 && !isTightBudget) {
         spawnOscVoice(ctx, {
           wave: "triangle",
           startFreq: layer.punchFreq * pitchScale,
@@ -487,13 +552,15 @@ export function createSfxEngine(options = {}) {
           attack: 0.002,
           saturate: Boolean(layer.saturate),
           pan: layer.pan || 0,
-          priority: Math.max(2, priority - 1)
+          priority: Math.max(2, priority - 1),
+          cueName: `${cueName}-punch`,
+          phase: layer.phase ?? null
         });
       }
       return ok1;
     }
 
-    // 2) 瞬态打击脆响 Transient：极短高能量带通冲击噪声
+    // 2) 瞬态打击脆响 Transient
     if (layer.kind === "transient") {
       return spawnNoiseVoice(ctx, {
         filterType: "bandpass",
@@ -508,11 +575,13 @@ export function createSfxEngine(options = {}) {
         attack: 0.002,
         saturate: false,
         pan: layer.pan || 0,
-        priority
+        priority,
+        cueName,
+        phase: layer.phase ?? null
       });
     }
 
-    // 3) 金属神兵共鸣 Metal：主频 + 非整数倍金属泛音（双独立计费声部，高倍速保留主频）
+    // 3) 金属神兵共鸣 Metal：桌面端双泛音，移动端紧预算单主频（保证强化武圣 ≤ 7 声部零自淘汰）
     if (layer.kind === "metal") {
       const base = (layer.baseFreq || 620) * pitchScale;
       const ratio = layer.ratio || 2.76;
@@ -527,9 +596,11 @@ export function createSfxEngine(options = {}) {
         peakGain,
         attack: 0.004,
         pan: layer.pan || 0,
-        priority
+        priority,
+        cueName,
+        phase: layer.phase ?? null
       });
-      if (speed < 4) {
+      if (speed < 4 && !isTightBudget) {
         spawnOscVoice(ctx, {
           wave: "sine",
           startFreq: base * ratio,
@@ -541,7 +612,9 @@ export function createSfxEngine(options = {}) {
           peakGain: peakGain * 0.56,
           attack: 0.002,
           pan: layer.pan || 0,
-          priority: Math.max(1, priority - 1)
+          priority: Math.max(1, priority - 1),
+          cueName: `${cueName}-partial`,
+          phase: layer.phase ?? null
         });
       }
       return ok1;
@@ -561,7 +634,9 @@ export function createSfxEngine(options = {}) {
         peakGain,
         saturate: Boolean(layer.saturate),
         pan: layer.pan || 0,
-        priority
+        priority,
+        cueName,
+        phase: layer.phase ?? null
       });
     }
 
@@ -578,7 +653,9 @@ export function createSfxEngine(options = {}) {
       filterFreq: layer.filterFreq || null,
       saturate: Boolean(layer.saturate),
       pan: layer.pan || 0,
-      priority
+      priority,
+      cueName,
+      phase: layer.phase ?? null
     });
   }
 
@@ -648,11 +725,11 @@ export function createSfxEngine(options = {}) {
       actualHits: skillId === "pao_xiao" ? extra.actualHits || 3 : null
     });
 
-    // 关羽破武强化附加一次短促高阶龙鸣金属泛音（严禁二次重击）
+    // 关羽破武强化附加一次短促高阶龙鸣金属泛音（单声部，确保移动端总声部 ≤ 7 零自淘汰，严禁二次重击）
     if (ok && skillId === "wu_sheng" && extra.bonusActive && audioCtx && !muted && !paused) {
       playLayer(
         audioCtx,
-        { kind: "metal", cue: "bonus-overtone", phase: 0.60, baseFreq: 1180, ratio: 1.5, dur: 0.16, gain: 0.22, priority: 3 },
+        { kind: "tone", wave: "sine", cue: "bonus-overtone", phase: 0.60, startFreq: 1180, endFreq: 1760, dur: 0.16, gain: 0.22, priority: 3 },
         { pitchScale: 1, gainScale: 1, fallbackPriority: 3, durationSec: durationMs / 1000, startPhase: extra.startPhase || 0 }
       );
     }
@@ -717,6 +794,11 @@ export function createSfxEngine(options = {}) {
     noiseBuffer = null;
   }
 
+  function setMaxVoices(nextLimit) {
+    explicitMaxVoices = Number.isInteger(nextLimit) && nextLimit > 0 ? nextLimit : null;
+    enforceVoiceLimit(getVoiceLimit());
+  }
+
   return {
     unlock,
     playSkill,
@@ -724,10 +806,13 @@ export function createSfxEngine(options = {}) {
     setMuted,
     setVolume,
     setSpeed,
+    setMaxVoices,
+    enforceVoiceLimit,
     pause,
     resume,
     stopAll,
     destroy,
+    getCurrentTime: () => (audioCtx ? audioCtx.currentTime || 0 : 0),
     getState: () => ({
       muted,
       volume,

@@ -1610,12 +1610,23 @@ export function createVfxEngine(options = {}) {
     canvas = null;
   }
 
+  function getEffectProgress(skillId = null) {
+    for (let i = activeEffects.length - 1; i >= 0; i -= 1) {
+      const eff = activeEffects[i];
+      if (!skillId || eff.preset?.id === skillId) {
+        return clamp01(eff.progress || 0);
+      }
+    }
+    return null;
+  }
+
   return {
     init,
     resize,
     playSkill,
     playCommon,
     renderSkillAtPhase,
+    getEffectProgress,
     step,
     pause,
     resume,

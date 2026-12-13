@@ -1,4 +1,4 @@
-// 表现层协调器（MVP-1.6：只读事件流关联、统一时间轴动态位移+Canvas 12 技能+多拍同步 Web Audio 音效与命中去重）
+// 表现层协调器（MVP-1.6-R1：只读事件关联、嵌套反击同步、四态命中音生命周期、恢复/变速未来拍点重排与事件级归属治理）
 
 import {
   getScaledDurationMs,
@@ -9,16 +9,19 @@ import {
 import { computeDashGeometry } from "./skill-geometry.js";
 
 /**
- * 纯只读事件关联分析器：绝不修改核心事件对象，准确建立 skill_trigger → 真实伤害/自损/治疗/受益队友关联，
- * 并严格隔离嵌套反击边界（刚烈/奸雄/遗计绝不被原攻击吞并）。
+ * 纯只读事件关联分析器：绝不修改核心事件对象，建立事件索引级归属，
+ * 准确检测多段/群攻中间插入的嵌套反击、阵亡与替补事件，严禁误吞反击。
  */
 export function analyzeBattleEvents(events) {
   const plansByTrigger = new Map();
   const damageOwner = new Map();
+  const selfCostOwner = new Map();
+  const statusOwner = new Map();
+  const healOwner = new Map();
   const stepWaitRatios = new Map();
 
   if (!Array.isArray(events)) {
-    return { plansByTrigger, damageOwner, stepWaitRatios };
+    return { plansByTrigger, damageOwner, selfCostOwner, statusOwner, healOwner, stepWaitRatios };
   }
 
   for (let i = 0; i < events.length; i += 1) {
@@ -44,43 +47,66 @@ export function analyzeBattleEvents(events) {
       damageTargetIds: [],
       benefitTargetIds: [],
       benefitEventIndexes: [],
+      nestedEventIndexes: [],
+      hasInterleavedNested: false,
       actualHits: 0
     };
 
-    // 在安全前瞻窗口内按 actorId + skillName 精确收集直属结果事件，遇到不同主技能/回合边界立即停步
-    const maxLookahead = Math.min(events.length, i + 26);
+    const maxLookahead = Math.min(events.length, i + 30);
     for (let j = i + 1; j < maxLookahead; j += 1) {
       const next = events[j];
       if (!next) continue;
       if (next.type === "round_start" || next.type === "round_end" || next.type === "battle_end") {
         break;
       }
-      // 遇到新的主动技能触发：如果是同回合由受击触发的卖血反击，不中断张飞/火计后续直属伤害，但绝不吞并反击事件！
       if (next.type === "skill_trigger") {
         if (next.skillType === "counter") {
+          // 记录嵌套反击位置但不吞并反击事件，后续伤害将通过真实事件同步而非提前盲播
+          if (plan.damageIndexes.length > 0) {
+            plan.nestedEventIndexes.push(j);
+          }
           continue;
         }
         break;
+      }
+      if (next.type === "unit_defeated" || next.type === "reserve_enter") {
+        if (plan.damageIndexes.length > 0) {
+          plan.nestedEventIndexes.push(j);
+        }
+        continue;
       }
       if (next.type === "attack_action") {
         if (next.actorId === actorId && next.actionName === skillName && plan.attackActionIndex === null) {
           plan.attackActionIndex = j;
           continue;
         }
-        // 新普攻开始，说明当前控场/攻击技能窗口已结束
         break;
       }
       if (next.type === "self_cost" && next.unitId === actorId && next.skillName === skillName) {
-        if (plan.selfCostIndex === null) plan.selfCostIndex = j;
+        if (plan.selfCostIndex === null) {
+          plan.selfCostIndex = j;
+          selfCostOwner.set(j, { triggerIndex: i, skillId });
+        }
         continue;
       }
       if (next.type === "heal" && next.actorId === actorId && next.skillName === skillName) {
-        if (plan.healIndex === null) plan.healIndex = j;
+        if (plan.healIndex === null) {
+          plan.healIndex = j;
+          healOwner.set(j, { triggerIndex: i, skillId });
+        }
         continue;
       }
       if (next.type === "damage" && next.actorId === actorId && next.skillName === skillName) {
-        // 确认不是普通攻击且尚未归属他人
         if (next.source !== "normal" && !damageOwner.has(j)) {
+          // 检查本次伤害与上一次伤害之间是否插入了嵌套反击/阵亡/替补
+          const afterNested =
+            plan.damageIndexes.length > 0 &&
+            plan.nestedEventIndexes.some(
+              (nIdx) => nIdx > plan.damageIndexes[plan.damageIndexes.length - 1] && nIdx < j
+            );
+          if (afterNested) {
+            plan.hasInterleavedNested = true;
+          }
           plan.damageIndexes.push(j);
           if (next.targetId && !plan.damageTargetIds.includes(next.targetId)) {
             plan.damageTargetIds.push(next.targetId);
@@ -90,9 +116,9 @@ export function analyzeBattleEvents(events) {
             skillId,
             actorId,
             hitOrder: plan.damageIndexes.length,
-            hitIndex: next.hitIndex || plan.damageIndexes.length
+            hitIndex: next.hitIndex || plan.damageIndexes.length,
+            afterNested
           });
-          // 单体攻击技（武圣/强袭/反间/刚烈）收集到 1 次直属伤害即完成伤害关联
           if (skillId === "wu_sheng" || skillId === "qiang_xi" || skillId === "gang_lie") {
             break;
           }
@@ -104,6 +130,7 @@ export function analyzeBattleEvents(events) {
       }
       if (next.type === "status_apply" && next.actorId === actorId && next.skillName === skillName) {
         plan.benefitEventIndexes.push(j);
+        statusOwner.set(j, { triggerIndex: i, skillId });
         if (next.targetId && next.targetId !== actorId && !plan.benefitTargetIds.includes(next.targetId)) {
           plan.benefitTargetIds.push(next.targetId);
         }
@@ -114,12 +141,15 @@ export function analyzeBattleEvents(events) {
     plan.actualHits = plan.damageIndexes.length;
     plansByTrigger.set(i, plan);
 
-    // 计算合并后的事件等待比例（将总技能演出时长精准分配给 trigger → action → damage → return，绝不重复叠加）
+    // 合并事件步进等待预算
     if (skillId === "wu_sheng" && plan.damageIndexes.length === 1) {
       const dIdx = plan.damageIndexes[0];
       if (plan.attackActionIndex !== null) {
         stepWaitRatios.set(i, { skillId, ratio: phases.dashEnd ?? 0.24 });
-        stepWaitRatios.set(plan.attackActionIndex, { skillId, ratio: Math.max(0.12, (phases.impact ?? 0.58) - (phases.dashEnd ?? 0.24)) });
+        stepWaitRatios.set(plan.attackActionIndex, {
+          skillId,
+          ratio: Math.max(0.12, (phases.impact ?? 0.58) - (phases.dashEnd ?? 0.24))
+        });
       } else {
         stepWaitRatios.set(i, { skillId, ratio: phases.impact ?? 0.58 });
       }
@@ -141,7 +171,7 @@ export function analyzeBattleEvents(events) {
       for (let h = 0; h < plan.damageIndexes.length; h += 1) {
         const dIdx = plan.damageIndexes[h];
         const nextP = h + 1 < hitPhases.length ? hitPhases[h + 1] : 1;
-        stepWaitRatios.set(dIdx, { skillId, ratio: Math.max(0.12, nextP - hitPhases[h]) });
+        stepWaitRatios.set(dIdx, { skillId, ratio: Math.max(0.14, nextP - hitPhases[h]) });
       }
     } else if (skillId === "huo_ji" && plan.damageIndexes.length >= 1) {
       if (plan.attackActionIndex !== null) {
@@ -188,20 +218,25 @@ export function analyzeBattleEvents(events) {
     }
   }
 
-  return { plansByTrigger, damageOwner, stepWaitRatios };
+  return { plansByTrigger, damageOwner, selfCostOwner, statusOwner, healOwner, stepWaitRatios };
 }
 
 export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
   let enabledVfx = true;
   let enabledSfx = true;
   let reducedMotion = false;
+  let currentSpeed = 1;
   let sessionId = 0;
+  let fallbackSeq = 0;
   let endedPlayed = false;
 
-  // 只读关联表与去重集合
+  // 只读事件关联表
   let correlation = analyzeBattleEvents([]);
-  const consumedImpactKeys = new Set();
-  const activeSkillByActor = new Map();
+
+  // [P1-02] 显式四态命中音生命周期：pending | scheduled | played | cancelled
+  const impactStates = new Map();
+  // [P1-02] 当前正在进行的技能演出音画上下文（供暂停恢复/静音解除/中途变速精确重排未来拍点）
+  let activeTimeline = null;
 
   function getBox(unitId) {
     return battlefieldView?.getUnitBox?.(unitId) || battlefieldView?.getUnitCenter?.(unitId) || null;
@@ -223,11 +258,80 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     return battlefieldView?.getUnitSide?.(unitId) || null;
   }
 
+  function impactKey(eventIndex, impactIndex = 0) {
+    const idx = eventIndex >= 0 ? eventIndex : `fb-${++fallbackSeq}`;
+    return `${sessionId}:${idx}:${impactIndex}`;
+  }
+
+  function getCurrentActiveProgress() {
+    if (!activeTimeline) return 1;
+    const vfxProg = vfx?.getEffectProgress?.(activeTimeline.skillId);
+    if (typeof vfxProg === "number" && Number.isFinite(vfxProg)) {
+      activeTimeline.progress = Math.max(activeTimeline.progress, Math.min(1, vfxProg));
+    } else if (activeTimeline.startedAtMs !== null && activeTimeline.durationMs > 0) {
+      const elapsed = Date.now() - activeTimeline.startedAtMs;
+      activeTimeline.progress = Math.max(activeTimeline.progress, Math.min(1, elapsed / activeTimeline.durationMs));
+    }
+    return activeTimeline.progress;
+  }
+
+  function cancelPendingScheduledImpacts(progressAtCancel) {
+    for (const st of impactStates.values()) {
+      if (st.state !== "scheduled") continue;
+      const audioNow = sfx?.getCurrentTime?.() ?? 0;
+      const alreadyFired =
+        progressAtCancel >= st.impactPhase ||
+        (st.fireAtAudioTime > 0 && audioNow >= st.fireAtAudioTime);
+      st.state = alreadyFired ? "played" : "cancelled";
+    }
+  }
+
+  function rescheduleActiveAudio(nextSpeed = currentSpeed, explicitProgress = null) {
+    if (!activeTimeline || !enabledSfx || !sfx) return false;
+    const sfxState = sfx.getState?.() || {};
+    if (sfxState.muted || sfxState.paused || sfxState.destroyed) return false;
+
+    const p =
+      typeof explicitProgress === "number"
+        ? Math.max(0, Math.min(1, explicitProgress))
+        : getCurrentActiveProgress();
+    if (p >= 0.98) return false;
+
+    const newDurationMs = getScaledDurationMs(activeTimeline.skillId, nextSpeed);
+    activeTimeline.durationMs = newDurationMs;
+    activeTimeline.speed = nextSpeed;
+    activeTimeline.progress = p;
+    activeTimeline.startedAtMs = Date.now() - p * newDurationMs;
+
+    const ok = sfx.playSkill?.(activeTimeline.skillId, {
+      bonusActive: activeTimeline.bonusActive,
+      isDeathTrigger: activeTimeline.isDeathTrigger,
+      triggerIndex: activeTimeline.triggerIndex,
+      actualHits: activeTimeline.actualHits,
+      durationMs: newDurationMs,
+      startPhase: p
+    });
+
+    if (ok) {
+      const nowAudio = sfx.getCurrentTime?.() ?? 0;
+      for (const st of impactStates.values()) {
+        if (st.triggerIndex === activeTimeline.triggerIndex && st.state === "cancelled") {
+          if (st.impactPhase > p + 0.001) {
+            st.state = "scheduled";
+            st.fireAtAudioTime = nowAudio + ((st.impactPhase - p) * newDurationMs) / 1000;
+          }
+        }
+      }
+    }
+    return Boolean(ok);
+  }
+
   function prepareBattle(events) {
     sessionId += 1;
+    fallbackSeq = 0;
     endedPlayed = false;
-    consumedImpactKeys.clear();
-    activeSkillByActor.clear();
+    impactStates.clear();
+    activeTimeline = null;
     correlation = analyzeBattleEvents(events);
   }
 
@@ -268,22 +372,16 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     return ev.source === "attack" ? "heavy" : "medium";
   }
 
-  function markImpactConsumed(eventIndex, impactIndex = 0) {
-    const key = `${sessionId}:${eventIndex}:${impactIndex}`;
-    if (consumedImpactKeys.has(key)) return false;
-    consumedImpactKeys.add(key);
-    return true;
-  }
-
   function handleEvent(ev, speed = 1, ctx = {}) {
     if (!ev || typeof ev !== "object") return;
+    currentSpeed = speed;
     const eventIndex = typeof ctx.eventIndex === "number" ? ctx.eventIndex : -1;
 
     switch (ev.type) {
       case "battle_start":
         endedPlayed = false;
-        consumedImpactKeys.clear();
-        activeSkillByActor.clear();
+        impactStates.clear();
+        activeTimeline = null;
         battlefieldView?.clearAllMotions?.();
         vfx?.clear?.();
         sfx?.stopAll?.();
@@ -293,18 +391,18 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
 
       case "passive_apply": {
         const from = getBox(ev.unitId);
+        const skillId = ev.skillId || "zhi_heng";
+        const durationMs = getScaledDurationMs(skillId, speed);
         if (enabledVfx) {
-          vfx?.playSkill?.(ev.skillId || "zhi_heng", {
+          vfx?.playSkill?.(skillId, {
             from,
             targets: from ? [from] : [],
-            actorId: ev.unitId
+            actorId: ev.unitId,
+            durationMs
           });
         }
         if (enabledSfx) {
-          sfx?.playSkill?.(ev.skillId || "zhi_heng", {
-            round: ev.round,
-            durationMs: getScaledDurationMs(ev.skillId || "zhi_heng", speed)
-          });
+          sfx?.playSkill?.(skillId, { round: ev.round, durationMs });
         }
         break;
       }
@@ -314,12 +412,6 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         const tl = getSkillTimeline(skillId);
         const plan = eventIndex >= 0 ? correlation.plansByTrigger.get(eventIndex) : null;
         const durationMs = getScaledDurationMs(skillId, speed);
-
-        activeSkillByActor.set(ev.actorId, {
-          skillId,
-          triggerIndex: eventIndex,
-          sessionId
-        });
 
         const from = getBox(ev.actorId);
         const actorSide = getUnitSide(ev.actorId);
@@ -355,13 +447,6 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
             ? Math.max(1, Math.min(3, plan?.actualHits || ev.totalHits || 3))
             : 1;
 
-        // 标记该技能时间轴已承担主重击音效的关联伤害，防止后续 damage 事件重复播放主重击
-        if (plan && plan.damageIndexes.length > 0) {
-          for (const dIdx of plan.damageIndexes) {
-            markImpactConsumed(dIdx, 0);
-          }
-        }
-
         if (enabledVfx) {
           vfx?.playSkill?.(skillId, {
             from,
@@ -385,15 +470,72 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
             }
           });
         }
+
+        let scheduledAudio = false;
         if (enabledSfx) {
-          sfx?.playSkill?.(skillId, {
-            bonusActive: Boolean(ev.bonusActive),
-            isDeathTrigger: Boolean(ev.isDeathTrigger),
-            triggerIndex: ev.triggerIndex || 1,
-            actualHits,
-            durationMs
-          });
+          scheduledAudio = Boolean(
+            sfx?.playSkill?.(skillId, {
+              bonusActive: Boolean(ev.bonusActive),
+              isDeathTrigger: Boolean(ev.isDeathTrigger),
+              triggerIndex: ev.triggerIndex || 1,
+              actualHits,
+              durationMs
+            })
+          );
         }
+
+        // [P1-01 / P1-02] 仅当音频真实调度成功才登记为 scheduled；咆哮第 2/3 段保持 pending 由真实 damage 精确触发，杜绝嵌套反击偏移
+        const impactPhase = tl?.phases?.impact ?? 0.58;
+        const nowAudio = sfx?.getCurrentTime?.() ?? 0;
+        if (plan && plan.damageIndexes.length > 0) {
+          for (let h = 0; h < plan.damageIndexes.length; h += 1) {
+            const dIdx = plan.damageIndexes[h];
+            const key = impactKey(dIdx, 0);
+            const isDeferredMultiHit = skillId === "pao_xiao" && h >= 1;
+            const isDeferredAoe = skillId === "huo_ji" && h >= 1;
+            if (isDeferredMultiHit) {
+              impactStates.set(key, {
+                state: "pending",
+                skillId,
+                triggerIndex: eventIndex,
+                hitOrder: h + 1,
+                impactPhase
+              });
+            } else if (isDeferredAoe) {
+              impactStates.set(key, {
+                state: scheduledAudio ? "scheduled" : "pending",
+                skillId,
+                triggerIndex: eventIndex,
+                hitOrder: h + 1,
+                impactPhase,
+                fireAtAudioTime: nowAudio + (impactPhase * durationMs) / 1000
+              });
+            } else {
+              impactStates.set(key, {
+                state: scheduledAudio ? "scheduled" : "pending",
+                skillId,
+                triggerIndex: eventIndex,
+                hitOrder: 1,
+                impactPhase,
+                fireAtAudioTime: nowAudio + (impactPhase * durationMs) / 1000
+              });
+            }
+          }
+        }
+
+        activeTimeline = {
+          skillId,
+          triggerIndex: eventIndex,
+          actorId: ev.actorId,
+          durationMs,
+          speed,
+          progress: 0,
+          startedAtMs: Date.now(),
+          bonusActive: Boolean(ev.bonusActive),
+          isDeathTrigger: Boolean(ev.isDeathTrigger),
+          triggerIdxMeta: ev.triggerIndex || 1,
+          actualHits
+        };
         break;
       }
 
@@ -432,8 +574,9 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         if (enabledVfx && pt) {
           vfx?.playCommon?.("self_cost", { targets: [pt] });
         }
-        // 强袭与苦肉已在技能时间轴包含自损低音，仅无所属技能时播放通用自损音
-        if (enabledSfx && !activeSkillByActor.has(ev.unitId)) {
+        // [P2-03] 按事件索引精确归属判断，绝不使用过期角色映射
+        const ownedSelfCost = eventIndex >= 0 && correlation.selfCostOwner.has(eventIndex);
+        if (enabledSfx && !ownedSelfCost) {
           sfx?.playCommon?.("self_cost");
         }
         break;
@@ -445,37 +588,53 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         const owner = eventIndex >= 0 ? correlation.damageOwner.get(eventIndex) : null;
         const intensity = resolveImpactIntensity(ev, owner);
 
-        // 方向性受击击退 + 局部高光闪 + 轻度舞台微震
         battlefieldView?.triggerHitFeedback?.(ev.targetId, {
           sourcePoint,
           intensity
         });
 
         if (enabledVfx && to) {
-          // 普攻与无关联伤害走通用受击火花；已关联大招（如武圣）已有专属大爆裂，此处补轻微局部闪光即可
-          if (!owner || owner.skillId === "huo_ji" || owner.skillId === "pao_xiao") {
+          // 咆哮第 2/3 段或嵌套插入后的多目标命中，按真实 damage 事件补发精准同步火花/重击闪光
+          if (!owner || owner.skillId === "huo_ji" || owner.skillId === "pao_xiao" || owner.afterNested) {
             vfx?.playCommon?.("hit", { targets: [to] });
           }
         }
 
-        // [P0 重复音效治理] 同一次命中严禁重复播放主重击！
+        // [P1-01 / P1-02] 严格依据四态命中生命周期决定是否发声：
+        // - played：已响过，严禁重复主重击；
+        // - scheduled：主重击已在统一时间轴预约且未被取消，确认转为 played（火计后续目标补轻脆响，若跨嵌套阵亡/遗计则补一次同步受击）；
+        // - cancelled / pending：例如暂停/静音取消了预定重击或咆哮第 2/3 段，此时按真实事件精准补发一次同步命中音并转为 played！
         if (enabledSfx) {
-          const alreadyScheduledMainImpact =
-            eventIndex >= 0 && consumedImpactKeys.has(`${sessionId}:${eventIndex}:0`);
+          const key = eventIndex >= 0 ? `${sessionId}:${eventIndex}:0` : impactKey(-1, 0);
+          const st = impactStates.get(key);
+
           if (ev.source === "normal") {
-            if (markImpactConsumed(eventIndex >= 0 ? eventIndex : Math.random(), 0)) {
+            if (!st || st.state !== "played") {
               sfx?.playCommon?.("hit");
+              impactStates.set(key, { state: "played", skillId: "normal_attack", triggerIndex: -1 });
             }
-          } else if (alreadyScheduledMainImpact) {
-            // 火计多目标：主爆已由 skill_trigger 触发一次，后续各目标仅补极轻脆响
+          } else if (owner?.skillId === "pao_xiao" && (owner.hitOrder >= 2 || ev.hitIndex >= 2)) {
+            if (!st || st.state !== "played") {
+              const hitNum = ev.hitIndex || owner.hitOrder;
+              sfx?.playCommon?.(hitNum >= 3 ? "pao_xiao_hit3" : "pao_xiao_hit2");
+              impactStates.set(key, { state: "played", skillId: "pao_xiao", triggerIndex: owner.triggerIndex });
+            }
+          } else if (st && st.state === "played") {
+            // 已经播放过，绝不重复
+          } else if (st && st.state === "scheduled") {
+            st.state = "played";
             if (owner?.skillId === "huo_ji" && owner.hitOrder > 1) {
-              sfx?.playCommon?.("hit_crisp");
+              // 若火计多目标中间插入了阵亡/遗计，给后续真实目标补一次同步轻脆冲击
+              sfx?.playCommon?.(owner.afterNested ? "hit" : "hit_crisp");
             }
+          } else if (st && (st.state === "cancelled" || st.state === "pending")) {
+            const isHeavy = intensity === "ultimate" || intensity === "heavy";
+            sfx?.playCommon?.(isHeavy ? "hit_heavy" : "hit");
+            st.state = "played";
           } else {
-            // 未关联（例如单发测试或边界场景）：安全降级播放一次受击音，绝不吞掉真实受击反馈
-            if (markImpactConsumed(eventIndex >= 0 ? eventIndex : Math.random(), 0)) {
-              sfx?.playCommon?.("hit");
-            }
+            // 无关联边界单发事件安全降级播一次，不吞真实受击
+            sfx?.playCommon?.("hit");
+            impactStates.set(key, { state: "played", skillId: owner?.skillId || "unknown", triggerIndex: -1 });
           }
         }
         break;
@@ -484,7 +643,10 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
       case "heal": {
         const to = getPoint(ev.targetId);
         if (enabledVfx && to) vfx?.playCommon?.("heal", { targets: [to] });
-        if (enabledSfx && ev.skillName !== "仁德") sfx?.playCommon?.("heal");
+        const ownedHeal = eventIndex >= 0 && correlation.healOwner.has(eventIndex);
+        if (enabledSfx && !ownedHeal && ev.skillName !== "仁德") {
+          sfx?.playCommon?.("heal");
+        }
         break;
       }
 
@@ -492,20 +654,17 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         const from = getPoint(ev.actorId);
         const to = getPoint(ev.targetId);
         const isDebuff = ev.field === "nextDealPenalty";
+        const ownedStatus = eventIndex >= 0 && correlation.statusOwner.has(eventIndex);
         if (enabledVfx) {
-          // 仁德/遗计在无预先关联（如单发测试/Showcase）时仍精确绘制连线
-          const hasPrePlanned =
-            eventIndex >= 0 &&
-            [...correlation.plansByTrigger.values()].some((p) => p.benefitEventIndexes.includes(eventIndex));
-          if (!hasPrePlanned && ev.skillName === "仁德" && from && to && ev.actorId !== ev.targetId) {
+          if (!ownedStatus && ev.skillName === "仁德" && from && to && ev.actorId !== ev.targetId) {
             vfx?.playSkill?.("ren_de", { from, targets: [to] });
-          } else if (!hasPrePlanned && ev.skillName === "遗计" && from && to && ev.actorId !== ev.targetId) {
+          } else if (!ownedStatus && ev.skillName === "遗计" && from && to && ev.actorId !== ev.targetId) {
             vfx?.playSkill?.("yi_ji", { from, targets: [to] });
           } else if (to) {
             vfx?.playCommon?.(isDebuff ? "debuff" : "buff", { targets: [to] });
           }
         }
-        if (enabledSfx && !activeSkillByActor.has(ev.actorId)) {
+        if (enabledSfx && !ownedStatus) {
           sfx?.playCommon?.(isDebuff ? "debuff" : "buff");
         }
         break;
@@ -528,6 +687,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
       case "battle_end": {
         if (endedPlayed) break;
         endedPlayed = true;
+        activeTimeline = null;
         battlefieldView?.clearAllMotions?.();
         const cue = ev.winner === "player" ? "victory" : ev.winner === "enemy" ? "battle_loss" : "battle_draw";
         if (enabledVfx) vfx?.playCommon?.(cue, {});
@@ -540,9 +700,28 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     }
   }
 
-  function setSpeed(speed) {
-    vfx?.setSpeed?.(speed);
-    sfx?.setSpeed?.(speed);
+  // [P1-02] 中途切换倍速：取消未播放的旧调度并按当前标准化进度重建未来拍点，绝不重播已过命中
+  function setSpeed(nextSpeed) {
+    const prevSpeed = currentSpeed;
+    currentSpeed = Number.isFinite(nextSpeed) && nextSpeed > 0 ? nextSpeed : 1;
+    vfx?.setSpeed?.(currentSpeed);
+    sfx?.setSpeed?.(currentSpeed);
+    if (activeTimeline && prevSpeed !== currentSpeed) {
+      const p = getCurrentActiveProgress();
+      cancelPendingScheduledImpacts(p);
+      sfx?.stopAll?.();
+      rescheduleActiveAudio(currentSpeed, p);
+    }
+  }
+
+  // [P1-02] 静音开关变更通知：静音时标记未到达重击为 cancelled；命中前解除静音则按当前进度重建未来拍点
+  function onMuteChanged(isMuted, explicitProgress = null) {
+    const p = typeof explicitProgress === "number" ? explicitProgress : getCurrentActiveProgress();
+    if (isMuted) {
+      cancelPendingScheduledImpacts(p);
+    } else if (activeTimeline && p < 0.98) {
+      rescheduleActiveAudio(currentSpeed, p);
+    }
   }
 
   function setReducedMotion(flag) {
@@ -551,22 +730,33 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     battlefieldView?.setReducedMotion?.(reducedMotion);
   }
 
-  function pause() {
+  function pause(explicitProgress = null) {
+    const p = typeof explicitProgress === "number" ? explicitProgress : getCurrentActiveProgress();
+    if (activeTimeline) {
+      activeTimeline.progress = p;
+      activeTimeline.startedAtMs = null;
+    }
+    cancelPendingScheduledImpacts(p);
     battlefieldView?.clearAllMotions?.();
     vfx?.pause?.();
     sfx?.pause?.();
   }
 
-  function resume() {
+  function resume(explicitProgress = null) {
     vfx?.resume?.();
     sfx?.resume?.();
+    if (activeTimeline) {
+      const p = typeof explicitProgress === "number" ? explicitProgress : activeTimeline.progress;
+      rescheduleActiveAudio(currentSpeed, p);
+    }
   }
 
   function clear() {
     sessionId += 1;
+    fallbackSeq = 0;
     endedPlayed = false;
-    consumedImpactKeys.clear();
-    activeSkillByActor.clear();
+    impactStates.clear();
+    activeTimeline = null;
     battlefieldView?.clearAllMotions?.();
     vfx?.clear?.();
     sfx?.stopAll?.();
@@ -582,7 +772,10 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     }
     if (sfxFlag !== undefined) {
       enabledSfx = Boolean(sfxFlag);
-      if (!enabledSfx) sfx?.stopAll?.();
+      if (!enabledSfx) {
+        cancelPendingScheduledImpacts(getCurrentActiveProgress());
+        sfx?.stopAll?.();
+      }
     }
   }
 
@@ -591,6 +784,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     getStepDelay,
     handleEvent,
     setSpeed,
+    onMuteChanged,
     setReducedMotion,
     pause,
     resume,
@@ -600,8 +794,12 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
       enabledVfx,
       enabledSfx,
       reducedMotion,
+      speed: currentSpeed,
       sessionId,
-      consumedImpactCount: consumedImpactKeys.size
+      consumedImpactCount: [...impactStates.values()].filter((s) => s.state === "played").length,
+      impactStates: Object.fromEntries(
+        [...impactStates.entries()].map(([k, v]) => [k, v.state])
+      )
     })
   };
 }

@@ -4,6 +4,39 @@
 
 ---
 
+## [2026-12-13] MVP-1.6-R1 发布前整改完成（150/150 全通，4×P1 + 4×P2 全关闭），送交 Codex 最终复审 — 执行者：Antigravity
+
+### 整改内容（严格限定在 Codex R1 授权范围内，`src/core/*` 零改动）
+- **P1-01（嵌套反击与多段/群攻音画同步，`src/ui/presentation.js`, `sfx-presets.js`）**：
+  - `analyzeBattleEvents()` 记录多段/群攻中间插入的嵌套反击/阵亡/替补并标注 `afterNested`；
+  - 张飞·咆哮第 2/3 段不再于 `skill_trigger` 提前盲播，而是由对应真实 `damage` 事件精准触发 `pao_xiao_hit2` / `pao_xiao_hit3`；火计中间插入阵亡/遗计时后续真实目标补发同步反馈，嵌套反击零吞并、零偏移。
+- **P1-02（四态命中音生命周期与恢复/静音/变速重排，`src/ui/presentation.js`, `vfx.js`, `playback.js`）**：
+  - 建立显式四态命中状态机 `pending | scheduled | played | cancelled`；仅音频真实调度成功才标记 `scheduled`；
+  - 暂停/静音时按当前进度区分已过拍点（转 `played` 绝不补播）与未到达拍点（转 `cancelled`）；恢复/解除静音/中途变速（`1×↔4×`）时取消旧未来节点并调用 `startPhase` 仅重建未来拍点；若 `damage` 到达时处于 `cancelled/pending` 则安全补发一次同步重击，保证每次真实命中最多 1 次主重击、不丢音。
+- **P1-03（移动端 8 声部上限零自淘汰与动态裁剪，`src/ui/sfx.js`, `sfx-presets.js`, `main.js`）**：
+  - 移动端紧预算（`<= 8`）下精简次级谐波伴音并将破武强化附加音收敛为单声部正弦泛音，实测强化武圣与三段咆哮均 `<= 7-8` 实声部、`0` 次自淘汰且保留全部关键音源；
+  - 新增 `enforceVoiceLimit()` 与 `setMaxVoices()`，并在 `window.resize` 时实时执行循环优先级裁剪（12→8 立即压降）；`recentCues` 显式区分 `played | failed | evicted | cancelled`。
+- **P1-04（手动减动效全量禁用 CSS 动画与运行期同步，`styles/main.css`, `battlefield.js`, `playback.js`, `main.js`）**：
+  - 新增独立于 `@media` 的 `.battle-stage-wrap[data-reduced-motion="true"]` 规则禁用全部入场/受击/起势/冲锋/震屏 CSS 动画；减动效受击改用静态高亮 `.is-hit-static`；`main.js` 在系统偏好变化时同步调用 `playback.syncAudioUi()`。
+- **P2-01..P2-04 同步关闭**：
+  - `battlefield.js` 在 `initBattleState()` 清空旧战斗 `lastKnownUnitGeo` 缓存（同场阵亡锚点仍保留）；
+  - `skill-geometry.js` 将峰值姿态（`1.12×` 缩放与 `8px` 前探）纳入安全驻停与边界裁剪，斜向跨排冲锋零穿透零越界；
+  - `presentation.js` 改用事件索引级 `selfCostOwner` / `statusOwner` / `healOwner` 归属并移除 `Math.random()` 改为会话递增序号；
+  - `sfx.js` 兜底清理检查 `audioCtx.state === "running"` 与 `audioCtx.currentTime >= endAt`，`suspended` 期间保留引用且异常路径彻底断开节点。
+- **新增 18 项回归测试（`tests/mvp16-r1.test.js`）**：完整覆盖 `R1-01 .. R1-18`。
+
+### 复验结果
+- **核心绝对冻结核验**：`git diff --exit-code ef77c82 -- src/core/` 退出码 `0`，`git status --short -- src/core/` 为空。
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**150 / 150 全部通过（失败 0）**（原有 132/132 无删改 + 新增 R1 18/18）；`12/12` 透明 PNG 通过（`495.8 KB`）；黄金基准 `Seed: 20261212 | Winner: enemy | Rounds: 17 | Events: 519`；`0` 报错、`0` 外部请求。
+- **主界面真实连续战斗实测（`http://127.0.0.1:8080/index.html`）**：
+  - 桌面 `1280×800`：动态切换「动效：全特效演出」（`data-reduced-motion="false"`）→ `1×` 播放 → `4×` → 中途暂停（`.is-dashing=0`、`transform=0`）→ 继续 → 切回减动效（`data-reduced-motion="true"`，`#btn-toggle-motion=154×44px`）→ 重播并 `4×` 完赛（`敌方胜利 519/519`，终局 `.is-dashing=0`、`transform=0`）。
+  - 横屏 `844×390`：6 席最大 `bottom=380px <= 390`、`bodyWidth=829 <= 844`、21 个可见按钮及音量滑块/动效按钮均 `>= 44×44px`、6 个 `.hero-portrait-frame` 严格仅含 4 子节点、`0` 控制台报错、`0` 外部请求；验证结束后已关闭临时本机预览服务。
+
+### 下一步建议
+- 提交本次 `3defe1c..HEAD` 整改提交给 Codex（`gpt-6.3-astra`）最终复审，获准放行后立即推送 `origin/main` 发布 GitHub Pages。
+
+---
+
 ## [2026-12-13] MVP-1.6「神兵降临 · 龙魂觉醒」落地完成（132/132 全通），送交 Codex 最终只读审核 — 执行者：Antigravity
 
 ### 修改内容（严格遵循 Codex MVP-1.6 指令书，`src/core/*` 绝对冻结零改动）

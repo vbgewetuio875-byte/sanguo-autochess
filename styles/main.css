@@ -2405,8 +2405,32 @@ input {
   filter: brightness(1.48) saturate(1.25) drop-shadow(0 0 12px rgba(239, 68, 68, 0.85));
 }
 
+.battle-seat-unit.is-hit-static .hero-portrait-frame {
+  filter: brightness(1.22);
+  outline: 2px solid rgba(248, 113, 113, 0.85);
+}
+
 .battle-arena.is-stage-shaking {
   will-change: transform;
+}
+
+/* [P1-04] 独立于媒体查询的游戏内手动减动效 CSS 规则（系统正常时手动开启减动效同样彻底禁用全部 CSS 动画与位移） */
+.battle-stage-wrap[data-reduced-motion="true"] .anim-lunge-right,
+.battle-stage-wrap[data-reduced-motion="true"] .anim-lunge-left,
+.battle-stage-wrap[data-reduced-motion="true"] .anim-hit,
+.battle-stage-wrap[data-reduced-motion="true"] .anim-enter,
+.battle-stage-wrap[data-reduced-motion="true"] .anim-cast-glow .hero-portrait-frame,
+.battle-stage-wrap[data-reduced-motion="true"] [class*="anim-pose-"] .hero-portrait-frame {
+  animation: none !important;
+}
+
+.battle-stage-wrap[data-reduced-motion="true"] .battle-seat-unit.is-dashing .hero-portrait-frame,
+.battle-stage-wrap[data-reduced-motion="true"] .battle-arena.is-stage-shaking {
+  transform: none !important;
+}
+
+.battle-stage-wrap[data-reduced-motion="true"] .battle-seat-unit.anim-cast-glow .hero-portrait-frame {
+  outline: 2px solid #fde047;
 }
 
 /* ===== 减少动态效果模式兼容（支持运行期显式切换 data-reduced-motion="false"） ===== */

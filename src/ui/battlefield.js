@@ -168,7 +168,8 @@ export function createBattlefieldView(stageEl, options = {}) {
     const cfg = IMPACT_INTENSITY_CONFIG[intensity] || IMPACT_INTENSITY_CONFIG.light;
 
     if (reducedMotion) {
-      pulseClass(unitEl, "anim-hit", 220);
+      // [P1-04] 减动效模式使用静态高亮类，禁止触发 anim-hit 抖动动画
+      pulseClass(unitEl, "is-hit-static", 200);
       return;
     }
 
@@ -228,7 +229,7 @@ export function createBattlefieldView(stageEl, options = {}) {
     stageEl.querySelectorAll(".float-pop").forEach((n) => n.remove());
     stageEl
       .querySelectorAll(
-        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow, .is-hit-flash, [class*='anim-pose-']"
+        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow, .is-hit-flash, .is-hit-static, [class*='anim-pose-']"
       )
       .forEach((n) => {
         n.classList.remove(
@@ -237,7 +238,8 @@ export function createBattlefieldView(stageEl, options = {}) {
           "anim-hit",
           "anim-enter",
           "anim-cast-glow",
-          "is-hit-flash"
+          "is-hit-flash",
+          "is-hit-static"
         );
         for (const cls of [...n.classList]) {
           if (cls.startsWith("anim-pose-")) n.classList.remove(cls);
@@ -305,6 +307,8 @@ export function createBattlefieldView(stageEl, options = {}) {
   function initBattleState(units, reserves = { player: [], enemy: [] }) {
     closeInspectModal(false);
     clearEffects();
+    // [P2-01] 新战斗/重播彻底清空旧会话坐标锚点缓存（同场战斗内仍保留阵亡单位锚点）
+    lastKnownUnitGeo.clear();
     stageEl.classList.remove("is-paused");
     seatUnits = new Map();
     unitById = new Map();
@@ -884,7 +888,7 @@ export function createBattlefieldView(stageEl, options = {}) {
           target.maxHp = ev.maxHp;
           updateUnitDom(ev.targetId);
           if (reducedMotion) {
-            pulseClass(getUnitEl(ev.targetId), "anim-hit", 220);
+            pulseClass(getUnitEl(ev.targetId), "is-hit-static", 200);
           }
           const hitPrefix = ev.hitIndex ? `第${ev.hitIndex}段 ` : "";
           const tag =
