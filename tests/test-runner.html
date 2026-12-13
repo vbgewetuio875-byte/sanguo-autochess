@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>三国主副将 · MVP-1.4 自动化测试套件</title>
+  <title>三国主副将 · MVP-1.5 自动化测试套件</title>
   <style>
     :root {
       color-scheme: dark;
@@ -23,7 +23,7 @@
       color: var(--text);
     }
     main {
-      max-width: 960px;
+      max-width: 980px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -78,15 +78,24 @@
       max-height: 360px;
       overflow-y: auto;
     }
+    .nav-links {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
     a { color: #fde68a; }
   </style>
 </head>
 <body>
   <main>
     <div id="summary" class="summary">正在运行自动化测试...</div>
+    <section>
+      <h2>12 武将 PNG 透明立绘实时资产核验（A02 / A03 浏览器解码实测）</h2>
+      <pre id="asset-audit" class="sample-log">正在核验 12 张本地立绘 PNG...</pre>
+    </section>
     <div id="cases" class="case-list"></div>
     <section>
-      <h2>固定种子 #20261212 默认 3+2 阵容战报样本（供送审复核）</h2>
+      <h2>固定种子 #20261212 默认 3+2 阵容战报样本（核心冻结黄金基准复核）</h2>
       <pre id="sample-log" class="sample-log"></pre>
     </section>
   </main>
@@ -96,13 +105,16 @@
     import "./rules.test.js";
     import "./battle.test.js";
     import "./storage.test.js";
-    import { DEFAULT_PLAYER_FORMATION, HERO_MAP, PRESET_ENEMY_FORMATION } from "../src/core/heroes.js";
+    import "./presentation.test.js";
+    import { DEFAULT_PLAYER_FORMATION, HEROES, HERO_MAP, PRESET_ENEMY_FORMATION } from "../src/core/heroes.js";
     import { runBattle } from "../src/core/battle.js";
+    import { getPortraitUrl } from "../src/ui/portraits.js";
 
     const report = runAllTests();
     const summaryEl = document.getElementById("summary");
     const casesEl = document.getElementById("cases");
     const sampleEl = document.getElementById("sample-log");
+    const assetEl = document.getElementById("asset-audit");
 
     summaryEl.className = `summary ${report.allPassed ? "all-pass" : "has-fail"}`;
     summaryEl.dataset.passed = String(report.passed);
@@ -113,7 +125,10 @@
         <strong>${report.allPassed ? "✅ 全部自动化断言通过" : "❌ 存在失败用例"}</strong>
         <span style="margin-left:12px;color:#94a3b8">通过 ${report.passed} / 总计 ${report.total}（失败 ${report.failed}）</span>
       </div>
-      <a href="../index.html">返回游戏界面</a>
+      <div class="nav-links">
+        <a href="./vfx-showcase.html">12 技能特效与音效演出台</a>
+        <a href="../index.html">返回游戏界面</a>
+      </div>
     `;
 
     for (const r of report.results) {
@@ -148,11 +163,62 @@
       `RemainingReserves: player=${sample.remainingReserves.player.map((r) => r.name).join(",") || "无"} | enemy=${sample.remainingReserves.enemy.map((r) => r.name).join(",") || "无"}`,
       `FinalUnits: ${finalSummary}`,
       `ReserveEnterSequence (${reserveEnterEvents.length}):`,
-      ...reserveTrace,
-      `--- First 40 Events ---`,
-      ...sample.events.slice(0, 40).map((e, i) => `${String(i + 1).padStart(2, "0")}. ${JSON.stringify(e)}`)
+      ...reserveTrace
     ];
     sampleEl.textContent = lines.join("\n");
+
+    // 异步实时核验 12 张本地立绘 PNG 可读、尺寸合法、真实透明像素占比与总体积预算（≤1MB）
+    (async () => {
+      const rows = [];
+      let totalBytes = 0;
+      let okCount = 0;
+      const probeCanvas = document.createElement("canvas");
+      const probeCtx = probeCanvas.getContext("2d");
+
+      for (const h of HEROES) {
+        const url = getPortraitUrl(h.id, "../");
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          totalBytes += blob.size;
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = () => reject(new Error("decode error"));
+            img.src = URL.createObjectURL(blob);
+          });
+          probeCanvas.width = img.naturalWidth;
+          probeCanvas.height = img.naturalHeight;
+          probeCtx.clearRect(0, 0, probeCanvas.width, probeCanvas.height);
+          probeCtx.drawImage(img, 0, 0);
+          const pixels = probeCtx.getImageData(0, 0, probeCanvas.width, probeCanvas.height).data;
+          let transparentPx = 0;
+          let opaquePx = 0;
+          for (let i = 3; i < pixels.length; i += 4) {
+            if (pixels[i] === 0) transparentPx += 1;
+            else if (pixels[i] > 200) opaquePx += 1;
+          }
+          URL.revokeObjectURL(img.src);
+          const valid = img.naturalWidth >= 320 && img.naturalWidth <= 384 && transparentPx > 1000 && opaquePx > 1000;
+          if (valid) okCount += 1;
+          rows.push(
+            `${valid ? "✅" : "❌"} ${h.id.padEnd(11)} | ${h.name}(${h.faction}) | ${img.naturalWidth}×${img.naturalHeight} | ${(blob.size / 1024).toFixed(1)} KB | 透明像素 ${Math.round((transparentPx * 100) / (pixels.length / 4))}%`
+          );
+        } catch (err) {
+          rows.push(`❌ ${h.id} | 校验失败: ${err.message}`);
+        }
+      }
+      const totalKB = (totalBytes / 1024).toFixed(1);
+      const budgetOk = okCount === 12 && totalBytes <= 1024 * 1024;
+      assetEl.dataset.ok = String(budgetOk);
+      assetEl.dataset.count = String(okCount);
+      assetEl.dataset.totalKb = totalKB;
+      assetEl.textContent = [
+        `汇总：${budgetOk ? "✅ 全部 12 张透明 PNG 校验通过" : "❌ 存在不达标立绘"}（${okCount}/12，总计 ${totalKB} KB / 上限 1024 KB）`,
+        ...rows
+      ].join("\n");
+    })();
   </script>
 </body>
 </html>

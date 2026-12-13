@@ -1,10 +1,16 @@
-// 2D 3v3 自动战斗舞台渲染：左上/右上角后备队列 + 左三右三固定席位 + 替补补位动效
+// 2D 3v3 自动战斗舞台（MVP-1.5：华丽国别边框、框内仅Q版破框立绘+左上角国籍、框外姓名/兵力/状态/阵亡、详情浮层、动态坐标供 VFX 使用）
 
-import { SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
+import { HERO_MAP, SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
 import { MAX_STARTERS, getEffectivePowerInfo } from "../core/rules.js";
+import {
+  bindPortraitFallbacks,
+  getFactionTheme,
+  renderFactionFrameSvg,
+  renderPortraitMarkup
+} from "./portraits.js";
 
 function escapeHtml(text) {
-  return String(text)
+  return String(text ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -13,25 +19,45 @@ function escapeHtml(text) {
 
 const ORDER_CIRCLES = ["①", "②", "③"];
 
-export function createBattlefieldView(stageEl) {
+export function createBattlefieldView(stageEl, options = {}) {
+  const { onInspectOpen, onInspectClose, basePath = "./" } = options;
+
   // seatKey ("player-0".."enemy-2") -> 当前占据该席位的单位对象（含已阵亡且未补位者）
   let seatUnits = new Map();
   // unitId -> 当前单位对象（供事件精准定位）
   let unitById = new Map();
   let reservesState = { player: [], enemy: [] };
+  let inspectingUnitId = null;
+  let floatSeqByUnit = new Map();
   const activeTimers = new Set();
+
+  bindPortraitFallbacks(stageEl);
 
   function clearEffects() {
     for (const id of activeTimers) {
       window.clearTimeout(id);
     }
     activeTimers.clear();
+    floatSeqByUnit.clear();
     stageEl.querySelectorAll(".float-pop").forEach((n) => n.remove());
     stageEl
-      .querySelectorAll(".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .is-triggered")
+      .querySelectorAll(
+        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow"
+      )
       .forEach((n) => {
-        n.classList.remove("anim-lunge-right", "anim-lunge-left", "anim-hit", "anim-enter", "is-triggered");
+        n.classList.remove(
+          "anim-lunge-right",
+          "anim-lunge-left",
+          "anim-hit",
+          "anim-enter",
+          "anim-cast-glow"
+        );
       });
+    const banner = stageEl.querySelector("#stage-skill-banner");
+    if (banner) {
+      banner.classList.remove("is-visible");
+      banner.textContent = "";
+    }
   }
 
   function scheduleEffect(fn, delayMs) {
@@ -45,9 +71,6 @@ export function createBattlefieldView(stageEl) {
 
   function setPaused(paused) {
     stageEl.classList.toggle("is-paused", Boolean(paused));
-    if (paused) {
-      clearEffects();
-    }
   }
 
   function cloneUnitState(u) {
@@ -62,7 +85,21 @@ export function createBattlefieldView(stageEl) {
     };
   }
 
+  function closeInspectModal(notify = true) {
+    if (!inspectingUnitId) return;
+    inspectingUnitId = null;
+    const modal = stageEl.querySelector("#unit-detail-modal");
+    if (modal) {
+      modal.hidden = true;
+      modal.innerHTML = "";
+    }
+    if (notify) {
+      onInspectClose?.();
+    }
+  }
+
   function initBattleState(units, reserves = { player: [], enemy: [] }) {
+    closeInspectModal(false);
     clearEffects();
     stageEl.classList.remove("is-paused");
     seatUnits = new Map();
@@ -80,23 +117,16 @@ export function createBattlefieldView(stageEl) {
     renderStage();
   }
 
-  function formatUnitMetrics(unit) {
-    const info = getEffectivePowerInfo(unit);
-    const mMark = info.powerType === "might" || info.powerType === "hybrid" ? "★" : "";
-    const iMark = info.powerType === "intellect" || info.powerType === "hybrid" ? "★" : "";
-    return `武${unit.might}${mMark} 智${unit.intellect}${iMark} 统${unit.command}`;
-  }
-
   function renderStatusChips(unit) {
     const chips = [];
     if (unit.nextDealBonus > 0) {
-      chips.push(`<span class="status-chip status-chip-bonus">↑增伤+${unit.nextDealBonus}</span>`);
+      chips.push(`<span class="status-chip status-chip-bonus">↑+${unit.nextDealBonus}</span>`);
     }
     if (unit.nextDealPenalty > 0) {
-      chips.push(`<span class="status-chip status-chip-penalty">↓输出-${unit.nextDealPenalty}</span>`);
+      chips.push(`<span class="status-chip status-chip-penalty">↓-${unit.nextDealPenalty}</span>`);
     }
     if (unit.nextTakenReduction > 0) {
-      chips.push(`<span class="status-chip status-chip-shield">🛡减免${unit.nextTakenReduction}</span>`);
+      chips.push(`<span class="status-chip status-chip-shield">🛡${unit.nextTakenReduction}</span>`);
     }
     return chips.join("");
   }
@@ -110,6 +140,15 @@ export function createBattlefieldView(stageEl) {
       .map((item, idx) => {
         const orderIcon = ORDER_CIRCLES[idx] || `${idx + 1}.`;
         const deps = item.deputyNames?.length ? `副:${item.deputyNames.join("/")}` : "无副将";
+        const portraitThumb = renderPortraitMarkup({
+          heroId: item.heroId,
+          name: item.name,
+          emblem: item.emblem,
+          color: item.color,
+          className: "reserve-portrait-thumb",
+          basePath,
+          slotToken: item.id
+        });
         return `
           <button
             type="button"
@@ -119,7 +158,7 @@ export function createBattlefieldView(stageEl) {
           >
             <span class="reserve-pill-chip">
               <span class="reserve-order">${orderIcon}</span>
-              <span class="reserve-mini-emblem" style="background:${item.color}">${escapeHtml(item.emblem)}</span>
+              ${portraitThumb}
               <span class="reserve-pill-text">
                 <strong>${escapeHtml(item.name)}</strong>
                 <span class="reserve-deputies-text">${escapeHtml(deps)}</span>
@@ -131,60 +170,64 @@ export function createBattlefieldView(stageEl) {
       .join("");
   }
 
+  /**
+   * 严格落实“战斗中武将框内只显示立绘（允许轻微破框）+ 足够华丽的国别边框 + 左上角标注国籍”：
+   * - 框外上方：席位、姓名、替补/阵亡标识、一次性状态微徽章
+   * - 中部画框（.hero-portrait-frame）：严格仅包含底纹、Q版立绘、华丽国别 SVG 边框与左上角国籍徽章
+   * - 框外下方：兵力条与兵力数字
+   */
   function renderUnitCard(unit) {
+    const theme = getFactionTheme(unit.faction);
     const hpPercent =
       unit.maxHp > 0 ? Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100)) : 0;
-    const skillBadges = SKILL_TYPE_ORDER.map((type) => {
-      const s = unit.skills[type];
-      const meta = SKILL_TYPE_META[type];
-      return `
-        <span
-          class="unit-skill-chip type-${type} ${s ? "has-skill" : "no-skill"}"
-          data-skill-type="${type}"
-          title="${s ? `${meta.name}：${escapeHtml(s.name)}（${escapeHtml(s.heroName)}）` : `无${meta.name}`}"
-        >
-          ${meta.short}${s ? `·${escapeHtml(s.name)}` : ""}
-        </span>
-      `;
-    }).join("");
+    const isEnemy = unit.side === "enemy";
+    const portraitHtml = renderPortraitMarkup({
+      heroId: unit.heroId,
+      name: unit.name,
+      emblem: unit.emblem,
+      color: unit.color,
+      className: "battle-portrait-popout",
+      mirror: isEnemy,
+      basePath,
+      slotToken: unit.id
+    });
 
     return `
       <div
-        class="battle-unit side-${unit.side} ${unit.alive ? "" : "is-dead"}"
+        class="battle-unit battle-seat-unit side-${unit.side} faction-${theme.key} ${unit.alive ? "" : "is-dead"}"
         data-unit-id="${unit.id}"
       >
         <div class="float-layer" data-float-layer="${unit.id}"></div>
-        <div class="unit-card-top">
-          <div class="unit-avatar" style="background:${unit.color}">
-            <span class="unit-emblem">${escapeHtml(unit.emblem)}</span>
-            <span class="unit-faction">${escapeHtml(unit.faction)}</span>
-          </div>
-          <div class="unit-identity">
-            <div class="unit-name-row">
-              <strong>${escapeHtml(unit.name)}</strong>
-              <span class="seat-tag">${unit.side === "player" ? "我" : "敌"}${unit.slotIndex + 1}</span>
-              ${unit.origin === "reserve" ? `<span class="sub-tag">替补</span>` : ""}
-            </div>
-            <div class="unit-deputies" title="副将：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join(" / ")) : "无"}">
-              副：${unit.deputyNames.length > 0 ? escapeHtml(unit.deputyNames.join("/")) : "无"}
-            </div>
-            <div class="unit-metrics" data-metrics="${unit.id}">
-              ${formatUnitMetrics(unit)}
-            </div>
-          </div>
+
+        <div class="unit-outside-top">
+          <span class="unit-outside-name-group">
+            <span class="seat-tag">${isEnemy ? "敌" : "我"}${unit.slotIndex + 1}</span>
+            <strong class="unit-outside-name">${escapeHtml(unit.name)}</strong>
+            ${unit.origin === "reserve" ? `<span class="sub-tag">替</span>` : ""}
+            <span class="defeat-outside-badge" data-defeat-badge="${unit.id}" ${unit.alive ? "hidden" : ""}>阵亡</span>
+          </span>
+          <span class="unit-status-row" data-status-row="${unit.id}">${renderStatusChips(unit)}</span>
         </div>
 
-        <div class="unit-status-row" data-status-row="${unit.id}">${renderStatusChips(unit)}</div>
+        <button
+          type="button"
+          class="hero-portrait-frame faction-${theme.key}"
+          data-inspect-unit="${unit.id}"
+          aria-label="查看${escapeHtml(unit.name)}战斗详情"
+          title="点击查看${escapeHtml(unit.name)}四维与副将技能"
+        >
+          <span class="portrait-backdrop faction-${theme.key}" aria-hidden="true"></span>
+          ${portraitHtml}
+          ${renderFactionFrameSvg(unit.faction)}
+          <span class="faction-corner-badge faction-${theme.key}" aria-label="国籍：${escapeHtml(theme.label)}">${escapeHtml(theme.label)}</span>
+        </button>
 
-        <div class="hp-bar-wrap">
+        <div class="unit-outside-bottom">
           <div class="hp-bar-track">
             <div class="hp-bar-fill" data-hp-fill="${unit.id}" style="width:${hpPercent}%"></div>
           </div>
           <span class="hp-text" data-hp-text="${unit.id}">${unit.hp}/${unit.maxHp}</span>
         </div>
-
-        <div class="unit-skills-row">${skillBadges}</div>
-        <div class="defeated-stamp">阵亡</div>
       </div>
     `;
   }
@@ -210,6 +253,9 @@ export function createBattlefieldView(stageEl) {
   }
 
   function renderStage() {
+    // 保留已有 Canvas 节点（若 VFX 引擎已挂载）避免反复销毁上下文
+    const existingCanvas = stageEl.querySelector(".vfx-canvas-overlay");
+
     stageEl.innerHTML = `
       <div class="battle-stage-inner">
         <div class="battle-reserves-header">
@@ -230,6 +276,7 @@ export function createBattlefieldView(stageEl) {
           <div class="arena-center">
             <div class="round-banner" id="arena-round-banner">准备开战</div>
             <div class="versus-emblem">VS</div>
+            <div class="stage-skill-banner" id="stage-skill-banner" aria-live="polite"></div>
             <div class="arena-action-caption" id="arena-action-caption">按确定性事件流播放</div>
           </div>
           <div class="arena-side arena-enemy">
@@ -237,7 +284,138 @@ export function createBattlefieldView(stageEl) {
           </div>
         </div>
       </div>
+      <div class="unit-detail-modal" id="unit-detail-modal" role="dialog" aria-modal="true" aria-label="武将战斗详情" hidden></div>
     `;
+
+    if (existingCanvas) {
+      stageEl.appendChild(existingCanvas);
+    }
+  }
+
+  function openInspectModal(unitId) {
+    const unit = unitById.get(unitId);
+    const modal = stageEl.querySelector("#unit-detail-modal");
+    if (!unit || !modal) return;
+
+    const alreadyOpen = Boolean(inspectingUnitId);
+    inspectingUnitId = unitId;
+    if (!alreadyOpen) {
+      onInspectOpen?.();
+    }
+
+    const theme = getFactionTheme(unit.faction);
+    const powerInfo = getEffectivePowerInfo(unit);
+    const heroLookup = Object.values(HERO_MAP);
+    const deputyChips =
+      unit.deputyNames.length > 0
+        ? unit.deputyNames
+            .map((dName) => {
+              const found = heroLookup.find((h) => h.name === dName);
+              const thumb = found
+                ? renderPortraitMarkup({
+                    heroId: found.id,
+                    name: found.name,
+                    emblem: found.emblem,
+                    color: found.color,
+                    className: "modal-deputy-thumb",
+                    basePath,
+                    slotToken: `modal-dep-${found.id}`
+                  })
+                : "";
+              return `
+                <div class="modal-deputy-item">
+                  ${thumb}
+                  <div>
+                    <strong>${escapeHtml(dName)}</strong>
+                    <span>${found ? `${escapeHtml(found.skill.name)}（${escapeHtml(SKILL_TYPE_META[found.skill.type].name)}）` : ""}</span>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<p class="modal-empty-text">未携带副将</p>`;
+
+    const skillRows = SKILL_TYPE_ORDER.map((type) => {
+      const meta = SKILL_TYPE_META[type];
+      const slot = unit.skills[type];
+      const skillDesc = slot
+        ? heroLookup.find((h) => h.name === slot.heroName)?.skill?.description || ""
+        : "未配置";
+      return `
+        <div class="modal-skill-row type-${type}">
+          <div class="modal-skill-head">
+            <span class="skill-pill type-${type}">${meta.name}</span>
+            <strong>${slot ? `${escapeHtml(slot.name)}（源自 ${escapeHtml(slot.heroName)}）` : "空槽"}</strong>
+          </div>
+          <p>${escapeHtml(skillDesc)}</p>
+        </div>
+      `;
+    }).join("");
+
+    const portraitHtml = renderPortraitMarkup({
+      heroId: unit.heroId,
+      name: unit.name,
+      emblem: unit.emblem,
+      color: unit.color,
+      className: "modal-portrait-box",
+      basePath,
+      slotToken: `modal-${unit.id}`
+    });
+
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-close-modal="1"></div>
+      <div class="modal-card faction-${theme.key}">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="faction-tag faction-${unit.faction}">${escapeHtml(unit.faction)}</span>
+            <h3>${escapeHtml(unit.name)}</h3>
+            <span class="seat-tag">${unit.side === "player" ? "我方" : "敌方"}第 ${unit.slotIndex + 1} 席</span>
+            ${unit.alive ? "" : `<span class="defeat-outside-badge">阵亡</span>`}
+          </div>
+          <button type="button" class="btn-secondary modal-close-x" data-close-modal="1" aria-label="关闭详情">×</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-hero-overview">
+            <div class="modal-portrait-stage faction-${theme.key}">
+              ${portraitHtml}
+              ${renderFactionFrameSvg(unit.faction)}
+            </div>
+            <div class="modal-stats-summary">
+              <div class="modal-hp-line">当前兵力：<strong>${unit.hp} / ${unit.maxHp}</strong></div>
+              <div class="stat-pills">
+                <div class="${powerInfo.powerType === "might" || powerInfo.powerType === "hybrid" ? "is-primary-power" : ""}">
+                  <span>武力</span><strong>${unit.might}</strong>
+                </div>
+                <div class="${powerInfo.powerType === "intellect" || powerInfo.powerType === "hybrid" ? "is-primary-power" : ""}">
+                  <span>智力</span><strong>${unit.intellect}</strong>
+                </div>
+                <div><span>统率</span><strong>${unit.command}</strong></div>
+                <div><span>兵力上限</span><strong>${unit.maxHp}</strong></div>
+              </div>
+              <div class="modal-status-line">
+                当前状态：${renderStatusChips(unit) || `<span class="muted-inline">无一次性状态</span>`}
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-section">
+            <h4>携带副将</h4>
+            <div class="modal-deputy-list">${deputyChips}</div>
+          </div>
+
+          <div class="modal-section">
+            <h4>生效技能（四类互斥）</h4>
+            <div class="modal-skill-list">${skillRows}</div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-primary modal-close-btn" data-close-modal="1">关闭详情</button>
+        </div>
+      </div>
+    `;
+    modal.hidden = false;
   }
 
   function updateReservesDom(side) {
@@ -251,6 +429,33 @@ export function createBattlefieldView(stageEl) {
     return stageEl.querySelector(`[data-unit-id="${unitId}"]`);
   }
 
+  function getUnitCenter(unitId) {
+    const unitEl = getUnitEl(unitId);
+    const frameEl = unitEl?.querySelector(".hero-portrait-frame") || unitEl;
+    if (!frameEl || typeof frameEl.getBoundingClientRect !== "function") return null;
+    const stageRect = stageEl.getBoundingClientRect();
+    const rect = frameEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return null;
+    return {
+      x: rect.left - stageRect.left + rect.width / 2,
+      y: rect.top - stageRect.top + rect.height / 2
+    };
+  }
+
+  function getLivingSideCenters(side, excludeUnitId = null) {
+    const pts = [];
+    for (const u of seatUnits.values()) {
+      if (u.side !== side || !u.alive || u.id === excludeUnitId) continue;
+      const pt = getUnitCenter(u.id);
+      if (pt) pts.push(pt);
+    }
+    return pts;
+  }
+
+  function getUnitSide(unitId) {
+    return unitById.get(unitId)?.side || null;
+  }
+
   function updateUnitDom(unitId) {
     const u = unitById.get(unitId);
     const el = getUnitEl(unitId);
@@ -258,14 +463,14 @@ export function createBattlefieldView(stageEl) {
 
     const fill = el.querySelector(`[data-hp-fill="${unitId}"]`);
     const hpText = el.querySelector(`[data-hp-text="${unitId}"]`);
-    const metrics = el.querySelector(`[data-metrics="${unitId}"]`);
     const statusRow = el.querySelector(`[data-status-row="${unitId}"]`);
+    const defeatBadge = el.querySelector(`[data-defeat-badge="${unitId}"]`);
 
     const pct = u.maxHp > 0 ? Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)) : 0;
     if (fill) fill.style.width = `${pct}%`;
     if (hpText) hpText.textContent = `${u.hp}/${u.maxHp}`;
-    if (metrics) metrics.textContent = formatUnitMetrics(u);
     if (statusRow) statusRow.innerHTML = renderStatusChips(u);
+    if (defeatBadge) defeatBadge.hidden = u.alive;
     el.classList.toggle("is-dead", !u.alive);
   }
 
@@ -280,11 +485,26 @@ export function createBattlefieldView(stageEl) {
   function spawnFloat(unitId, text, variant) {
     const layer = stageEl.querySelector(`[data-float-layer="${unitId}"]`);
     if (!layer) return;
+    const seq = (floatSeqByUnit.get(unitId) || 0) % 3;
+    floatSeqByUnit.set(unitId, seq + 1);
     const node = document.createElement("div");
     node.className = `float-pop float-${variant}`;
+    node.style.setProperty("--float-offset-y", `${seq * -18}px`);
     node.textContent = text;
     layer.appendChild(node);
-    scheduleEffect(() => node.remove(), 900);
+    scheduleEffect(() => node.remove(), 920);
+  }
+
+  function flashSkillBanner(text, variant, durationMs = 760) {
+    const banner = stageEl.querySelector("#stage-skill-banner");
+    if (!banner) return;
+    banner.textContent = text;
+    banner.className = `stage-skill-banner is-visible banner-${variant || "attack"}`;
+    scheduleEffect(() => {
+      if (banner.textContent === text) {
+        banner.classList.remove("is-visible");
+      }
+    }, durationMs);
   }
 
   function setCaption(roundText, actionText) {
@@ -315,15 +535,14 @@ export function createBattlefieldView(stageEl) {
 
         const seatSlotEl = stageEl.querySelector(`[data-seat="${seatKey}"]`);
         if (seatSlotEl) {
+          // 彻底清空旧武将席位内容与残余动效，避免新武将继承前任任何样式/飘字
           seatSlotEl.innerHTML = renderUnitCard(entering);
           const newEl = getUnitEl(entering.id);
-          pulseClass(newEl, "anim-enter", animScale + 160);
+          pulseClass(newEl, "anim-enter", animScale + 180);
           spawnFloat(entering.id, "替补上阵!", "enter");
         }
-        setCaption(
-          `第 ${ev.round} 回合`,
-          `${entering.name} 接替第 ${ev.slotIndex + 1} 席上阵！`
-        );
+        flashSkillBanner(`【后备补位】${entering.name} 上阵！`, "reserve", animScale + 260);
+        setCaption(`第 ${ev.round} 回合`, `${entering.name} 接替第 ${ev.slotIndex + 1} 席上阵！`);
         break;
       }
 
@@ -336,8 +555,10 @@ export function createBattlefieldView(stageEl) {
           u.intellect = ev.intellect;
           u.command = ev.command;
           updateUnitDom(ev.unitId);
+          pulseClass(getUnitEl(ev.unitId), "anim-cast-glow", animScale + 120);
           spawnFloat(ev.unitId, `被动·${ev.skillName}`, "passive");
         }
+        flashSkillBanner(`${ev.unitName} · 【${ev.skillName}】`, "passive", animScale + 200);
         setCaption(
           ev.round > 0 ? `第 ${ev.round} 回合` : "开战被动",
           `${ev.unitName} 激活【${ev.skillName}】`
@@ -351,8 +572,7 @@ export function createBattlefieldView(stageEl) {
 
       case "skill_trigger": {
         const el = getUnitEl(ev.actorId);
-        const chip = el?.querySelector(`[data-skill-type="${ev.skillType}"]`);
-        if (chip) pulseClass(chip, "is-triggered", animScale + 180);
+        pulseClass(el, "anim-cast-glow", animScale + 160);
         const suffix = ev.isDeathTrigger
           ? "·阵亡必发"
           : ev.isChain
@@ -360,6 +580,7 @@ export function createBattlefieldView(stageEl) {
             : ev.bonusActive
               ? "·破武"
               : "";
+        flashSkillBanner(`${ev.actorName} · 【${ev.skillName}${suffix}】`, ev.skillType, animScale + 260);
         spawnFloat(ev.actorId, `【${ev.skillName}${suffix}】`, ev.skillType);
         setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.skillName}${suffix}】`);
         break;
@@ -479,6 +700,7 @@ export function createBattlefieldView(stageEl) {
             : ev.winner === "enemy"
               ? "敌方胜利"
               : `${ev.round} 回合平局`;
+        flashSkillBanner(label, ev.winner === "player" ? "victory" : "defeat", 1600);
         setCaption("战斗结束", label);
         break;
       }
@@ -488,16 +710,39 @@ export function createBattlefieldView(stageEl) {
     }
   }
 
-  // 横屏紧凑模式下点击武将卡或后备胶囊可展开/收起副将详情
   stageEl.addEventListener("click", (event) => {
-    const toggleTarget = event.target.closest(".battle-unit, .reserve-pill");
-    if (toggleTarget) {
-      const expanded = toggleTarget.classList.toggle("is-expanded");
-      if (toggleTarget.hasAttribute("aria-expanded")) {
-        toggleTarget.setAttribute("aria-expanded", String(expanded));
-      }
+    if (event.target.closest("[data-close-modal='1']")) {
+      closeInspectModal(true);
+      return;
+    }
+    const inspectBtn = event.target.closest("[data-inspect-unit]");
+    if (inspectBtn) {
+      openInspectModal(inspectBtn.dataset.inspectUnit);
+      return;
+    }
+    const reservePill = event.target.closest(".reserve-pill");
+    if (reservePill) {
+      const expanded = reservePill.classList.toggle("is-expanded");
+      reservePill.setAttribute("aria-expanded", String(expanded));
     }
   });
 
-  return { initUnits: initBattleState, applyEvent, clearEffects, setPaused };
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && inspectingUnitId) {
+        closeInspectModal(true);
+      }
+    });
+  }
+
+  return {
+    initUnits: initBattleState,
+    applyEvent,
+    clearEffects,
+    setPaused,
+    closeInspectModal,
+    getUnitCenter,
+    getLivingSideCenters,
+    getUnitSide
+  };
 }

@@ -20,6 +20,12 @@ import {
   getTeamUsedHeroIds,
   validateFormation
 } from "../core/rules.js";
+import {
+  bindPortraitFallbacks,
+  getFactionTheme,
+  renderFactionFrameSvg,
+  renderPortraitMarkup
+} from "./portraits.js";
 
 function getHeroPlacementLabel(formation, heroId) {
   const starters = formation?.starters || [];
@@ -46,6 +52,7 @@ function escapeHtml(text) {
 }
 
 export function createFormationView(container, callbacks) {
+  bindPortraitFallbacks(container);
   let state = {
     formation: { starters: [], reserves: [] },
     selectedHeroId: HEROES[0].id,
@@ -93,7 +100,14 @@ export function createFormationView(container, callbacks) {
             data-hero-id="${hero.id}"
             aria-pressed="${isSelected ? "true" : "false"}"
           >
-            <span class="hero-emblem" style="background:${hero.color}">${escapeHtml(hero.emblem)}</span>
+            ${renderPortraitMarkup({
+              heroId: hero.id,
+              name: hero.name,
+              emblem: hero.emblem,
+              color: hero.color,
+              className: "roster-portrait-thumb",
+              slotToken: `roster-${hero.id}`
+            })}
             <span class="hero-card-info">
               <span class="hero-card-top">
                 <strong>${escapeHtml(hero.name)}</strong>
@@ -158,7 +172,14 @@ export function createFormationView(container, callbacks) {
     const content = occupiedHero
       ? `
         <span class="slot-hero-line">
-          <span class="mini-emblem" style="background:${occupiedHero.color}">${escapeHtml(occupiedHero.emblem)}</span>
+          ${renderPortraitMarkup({
+            heroId: occupiedHero.id,
+            name: occupiedHero.name,
+            emblem: occupiedHero.emblem,
+            color: occupiedHero.color,
+            className: isMain ? "slot-main-portrait-thumb" : "slot-deputy-portrait-thumb",
+            slotToken: `slot-${section}-${squadIndex}-${role}-${slotIndex}-${occupiedHero.id}`
+          })}
           <strong>${escapeHtml(occupiedHero.name)}</strong>
           <span class="skill-pill type-${occupiedHero.skill.type}">${escapeHtml(SKILL_TYPE_META[occupiedHero.skill.type].short)}</span>
         </span>
@@ -377,7 +398,18 @@ export function createFormationView(container, callbacks) {
 
         <div class="detail-hero-box">
           <div class="detail-hero-title">
-            <span class="hero-emblem hero-emblem-lg" style="background:${hero.color}">${escapeHtml(hero.emblem)}</span>
+            <div class="detail-portrait-frame faction-${getFactionTheme(hero.faction).key}">
+              ${renderPortraitMarkup({
+                heroId: hero.id,
+                name: hero.name,
+                emblem: hero.emblem,
+                color: hero.color,
+                className: "detail-portrait-box",
+                slotToken: `detail-${hero.id}`
+              })}
+              ${renderFactionFrameSvg(hero.faction)}
+              <span class="faction-corner-badge faction-${getFactionTheme(hero.faction).key}">${escapeHtml(hero.faction)}</span>
+            </div>
             <div>
               <h3>${escapeHtml(hero.name)} <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span></h3>
               <div class="detail-badges-row">

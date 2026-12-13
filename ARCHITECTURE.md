@@ -20,30 +20,40 @@ sanguo-autochess/
 ├── HANDOFF.md                # 双 Agent 交接日志
 ├── .gitignore                # 敏感文件与临时文件防护
 ├── index.html                # 游戏主入口
+├── assets/
+│   └── portraits/            # 12 张 384×384 真透明 Q 版武将立绘 PNG（总计 ~496 KB，纯离线）
 ├── styles/
-│   └── main.css              # 2D 编队/战场样式、动效与移动横屏适配
+│   └── main.css              # 2D 编队/战场样式、华丽国别边框、详情浮层与横屏适配
 ├── scripts/
 │   └── serve-local.ps1       # 仅绑定 127.0.0.1 的零依赖静态服务器（带白名单与链接防护）
 ├── src/
-│   ├── main.js               # 应用入口：状态协调、视图切换与模块装配
-│   ├── core/
+│   ├── main.js               # 应用入口：状态协调、立绘预加载、VFX/SFX 装配与视图切换
+│   ├── core/                 # 纯逻辑战斗引擎（MVP-1.5 严格冻结零改动）
 │   │   ├── heroes.js         # 12 名三国武将四维/专属技能（攻4/控4/卖3/被1）与默认 3+2 阵容
 │   │   ├── rules.js          # 3 首发 + 0~2 后备编队校验、跨区查重、技能互斥与统一伤害管线
 │   │   ├── rng.js            # 确定性种子随机数生成器（Mulberry32）
 │   │   ├── skills.js         # 12 武将专属技能判定、自损保护、连触上限、入场被动与状态管理
 │   │   └── battle.js         # 最多 3v3 自动战斗引擎（独立 unitId、FIFO 后备补位与事件流）
 │   ├── ui/
-│   │   ├── formation.js      # 首发 3 席 + 后备 2 席编队面板、后备排序交换、互斥提示与详情卡
-│   │   ├── battlefield.js    # 3v3 2D 舞台（左上/右上后备队列、左三右三固定席位、补位动效）
-│   │   └── playback.js       # 播放控制（暂停/继续/1x/2x/4x/重播/折叠日志）与战报格式化
+│   │   ├── portraits.js      # 12 立绘映射、异步预加载、安全纹章降级与蜀/魏/吴内联 SVG 华丽边框
+│   │   ├── vfx-presets.js    # 12 技能专属特效预设（独立几何形态/轨迹/粒子）+ 通用特效预设
+│   │   ├── vfx.js            # Canvas 2D 特效引擎（单 rAF 循环、动态坐标、粒子上限、reduced-motion）
+│   │   ├── sfx-presets.js    # 12 技能多层次程序化合成音效预设 + 通用战斗音效预设
+│   │   ├── sfx.js            # 原生 Web Audio 音效引擎（手势解锁、并发限流、静音/音量持久化）
+│   │   ├── presentation.js   # 表现层单向协调器（同步立绘演出、VFX 与 SFX 生命周期）
+│   │   ├── formation.js      # 首发 3 席 + 后备 2 席编队面板（全量复用 12 张 Q 版立绘）
+│   │   ├── battlefield.js    # 3v3 舞台（框内仅立绘+左上角国籍、框外信息与暂停保护详情浮层）
+│   │   └── playback.js       # 播放控制（暂停/继续/倍速/重播/音效开关/音量浮层/折叠日志）
 │   └── storage/
 │       └── save.js           # 版本化本地存档读写（v2 存储键，支持旧 v1 2v2 存档自动迁移与回退）
 └── tests/
-    ├── test-runner.html      # 零 Node.js 浏览器端自动化测试页面（含 #20261212 替补序列样本）
+    ├── test-runner.html      # 零 Node.js 浏览器自动化测试页面（60 项断言 + 12 张 PNG 透明核验）
+    ├── vfx-showcase.html     # 12 技能专属特效与音效独立开发验收台
     ├── runner.js             # 轻量断言库与测试汇总渲染
     ├── rules.test.js         # 3+2 编队规则、空首发/超限/跨区查重与伤害公式测试
     ├── battle.test.js        # 12 技能全回归 + 3v3 与后备替补专项断言与确定性基准测试
-    └── storage.test.js       # v2 存档往返、v1→v2 自动迁移、坏档与存储异常回退测试
+    ├── storage.test.js       # v2 存档往返、v1→v2 自动迁移、坏档与存储异常回退测试
+    └── presentation.test.js  # MVP-1.5 A/B/C/D 四组 26 项立绘、VFX、SFX 与隔离断言测试
 ```
 
 ---

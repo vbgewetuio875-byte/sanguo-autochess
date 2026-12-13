@@ -1,4 +1,4 @@
-// 应用主协调入口（MVP-1.4：3v3 首发+后备编队、v2 存档与旧 v1 迁移、2D 战斗舞台）
+// 应用主协调入口（MVP-1.5：12 武将 Q 版立绘、华丽国别边框、Canvas 12 技能专属特效、Web Audio 合成音效与 3v3 后备替补）
 
 import {
   DEFAULT_PLAYER_FORMATION,
@@ -19,6 +19,10 @@ import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
 import { createFormationView } from "./ui/formation.js";
 import { createBattlefieldView } from "./ui/battlefield.js";
 import { createPlaybackController } from "./ui/playback.js";
+import { preloadPortraits } from "./ui/portraits.js";
+import { createVfxEngine } from "./ui/vfx.js";
+import { createSfxEngine } from "./ui/sfx.js";
+import { createPresentationCoordinator } from "./ui/presentation.js";
 
 function bootstrapApp() {
   const formationRoot = document.getElementById("formation-view");
@@ -26,6 +30,9 @@ function bootstrapApp() {
   const battleControlsEl = document.getElementById("battle-controls");
   const battleStageEl = document.getElementById("battle-stage");
   const battleLogEl = document.getElementById("battle-log");
+
+  // 后台预加载 12 张透明 Q 版立绘，绝不阻塞游戏启动
+  preloadPortraits();
 
   const loaded = loadFormation({ heroMap: HERO_MAP });
   let currentFormation = loaded.formation;
@@ -55,64 +62,65 @@ function bootstrapApp() {
     initialNoticeType = "warn";
   }
 
+  const sfx = createSfxEngine();
+  const vfx = createVfxEngine({ stageEl: battleStageEl });
+
+  let playback = null;
+  const battlefieldView = createBattlefieldView(battleStageEl, {
+    onInspectOpen: () => playback?.pauseForInspect?.(),
+    onInspectClose: () => playback?.resumeFromInspect?.()
+  });
+  const presentation = createPresentationCoordinator({ battlefieldView, vfx, sfx });
+
   function showMode(mode) {
     const isBattle = mode === "battle";
     formationRoot.hidden = isBattle;
     battleRoot.hidden = !isBattle;
+    if (isBattle) {
+      vfx.init();
+      vfx.resize();
+    } else {
+      presentation.clear();
+    }
   }
 
-  const battlefieldView = createBattlefieldView(battleStageEl);
-
-  const playback = createPlaybackController({
+  playback = createPlaybackController({
     controlsEl: battleControlsEl,
     logEl: battleLogEl,
     battlefieldView,
+    presentation,
+    sfx,
     onBackToFormation: () => {
       showMode("formation");
-      formationView.setState({
-        formation: currentFormation,
-        seed: currentSeed,
-        saveStatus: currentSaveStatus,
-        saveDetail: currentSaveDetail,
-        notice: "已返回编队，可继续调整 3 首发与 2 后备搭配。",
-        noticeType: "info"
-      });
     }
   });
 
-  function persistAndRefresh(actionText, actionNoticeType = "info") {
-    const saved = saveFormation(currentFormation, {
+  // 页面切到后台时自动安全静音与暂停无意义渲染
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        sfx.stopAll();
+        vfx.pause();
+      } else if (!battleRoot.hidden && playback?.getState?.().status === "playing") {
+        vfx.resume();
+      }
+    });
+  }
+
+  function persistCurrentFormation() {
+    const res = saveFormation(currentFormation, {
       seed: currentSeed,
       heroMap: HERO_MAP
     });
-    currentSaveStatus = saved.status;
-    currentSaveDetail = saved.error || "";
-
-    let notice = actionText;
-    let noticeType = actionNoticeType;
-    if (saved.ok) {
-      notice = `${actionText}（已自动保存）`;
-    } else if (saved.status === SAVE_STATUS.UNAVAILABLE) {
-      notice = `${actionText}（当前存储不可用，仅在本次会话生效）`;
-      noticeType = "warn";
-    } else {
-      notice = `${actionText}（保存失败，刷新后可能丢失）`;
-      noticeType = "warn";
-    }
-
-    formationView.setState({
-      formation: currentFormation,
-      seed: currentSeed,
-      saveStatus: currentSaveStatus,
-      saveDetail: currentSaveDetail,
-      notice,
-      noticeType
-    });
+    currentSaveStatus = res.status;
+    currentSaveDetail = res.ok ? "" : res.error || "保存未生效";
+    return res;
   }
 
   const formationView = createFormationView(formationRoot, {
     onAssign(section, squadIndex, role, slotIndex, heroId) {
-      const result = assignHeroToSlot(
+      sfx.unlock();
+      const res = assignHeroToSlot(
         currentFormation,
         section,
         squadIndex,
@@ -121,96 +129,131 @@ function bootstrapApp() {
         heroId,
         HERO_MAP
       );
-      if (!result.ok) {
-        formationView.setState({
-          notice: `无法配置：${result.reason}`,
-          noticeType: "warn"
-        });
+      if (!res.ok) {
+        formationView.setState({ notice: res.reason, noticeType: "error" });
         return;
       }
-      currentFormation = result.formation;
+      currentFormation = res.formation;
+      const saveRes = persistCurrentFormation();
       const hero = HERO_MAP[heroId];
-      const areaLabel = section === "starters" ? "首发" : "后备";
-      const posLabel = role === "main" ? "主将" : `副将 ${result.actualSlotIndex + 1}`;
-      persistAndRefresh(
-        `已将【${hero.name}】放入${areaLabel}第 ${result.actualSquadIndex + 1} 席${posLabel}`,
-        "success"
-      );
+      const secLabel = section === "starters" ? "首发" : "后备";
+      const posLabel = role === "main" ? "主将" : `副将 ${res.actualSlotIndex + 1}`;
+      const baseMsg = `已将 ${hero.name} 放入${secLabel}第 ${res.actualSquadIndex + 1} 席（${posLabel}）。`;
+      formationView.setState({
+        formation: currentFormation,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: saveRes.ok ? baseMsg : `${baseMsg}（${saveRes.error}）`,
+        noticeType: saveRes.ok ? "success" : "warn"
+      });
     },
 
     onRemove(section, squadIndex, role, slotIndex) {
-      const result = removeHeroFromSlot(
-        currentFormation,
-        section,
-        squadIndex,
-        role,
-        slotIndex
-      );
-      if (!result.ok) return;
-      currentFormation = result.formation;
-      const areaLabel = section === "starters" ? "首发" : "后备";
-      const posLabel = role === "main" ? "主将" : `副将 ${slotIndex + 1}`;
-      const extraParts = [];
-      if (result.clearedDeputies) extraParts.push("该席副将已同步清空");
-      if (result.shifted) {
-        extraParts.push(role === "main" ? "后续后备已自动前移" : "后续副将已自动前移");
+      const res = removeHeroFromSlot(currentFormation, section, squadIndex, role, slotIndex);
+      if (!res.ok) {
+        formationView.setState({ notice: res.reason, noticeType: "error" });
+        return;
       }
-      const extra = extraParts.length ? `（${extraParts.join("，")}）` : "";
-      persistAndRefresh(
-        `已卸下${areaLabel}第 ${squadIndex + 1} 席${posLabel}${extra}，相关互斥已解除`,
-        "info"
-      );
+      currentFormation = res.formation;
+      const saveRes = persistCurrentFormation();
+      const extraMsg =
+        section === "reserves" && role === "main" && res.shifted
+          ? "已移除后备第 1 位，后续后备自动前移。"
+          : section === "starters" && role === "main" && res.clearedDeputies
+            ? "已卸下主将并同步清空该席副将。"
+            : role === "deputy" && res.shifted
+              ? "已卸下副将，后续副将已自动前移。"
+              : "已卸下武将。";
+      formationView.setState({
+        formation: currentFormation,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: saveRes.ok ? extraMsg : `${extraMsg}（${saveRes.error}）`,
+        noticeType: saveRes.ok ? "info" : "warn"
+      });
     },
 
     onSwapReserves() {
       const res = swapReserveOrder(currentFormation, 0, 1);
-      if (!res.ok) return;
+      if (!res.ok) {
+        formationView.setState({ notice: res.reason, noticeType: "error" });
+        return;
+      }
       currentFormation = res.formation;
-      persistAndRefresh("已交换后备 ① 与 ② 的替补出场顺序", "success");
+      const saveRes = persistCurrentFormation();
+      formationView.setState({
+        formation: currentFormation,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: saveRes.ok
+          ? "已交换后备出战顺序（① ↔ ②）。"
+          : `已交换后备顺序（${saveRes.error}）`,
+        noticeType: saveRes.ok ? "success" : "warn"
+      });
+    },
+
+    onSeedChange(nextSeed) {
+      const safe = sanitizeSeed(nextSeed, currentSeed);
+      currentSeed = safe;
+      persistCurrentFormation();
+      formationView.setState({
+        seed: currentSeed,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail
+      });
     },
 
     onResetDefault() {
       currentFormation = cloneFormation(DEFAULT_PLAYER_FORMATION);
-      persistAndRefresh("已恢复默认 3 首发 + 2 后备推荐编队", "success");
+      currentSeed = DEFAULT_SEED;
+      const saveRes = persistCurrentFormation();
+      formationView.setState({
+        formation: currentFormation,
+        seed: currentSeed,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: saveRes.ok
+          ? "已恢复默认合法 3+2 阵容并重置种子。"
+          : `已恢复默认 3+2 阵容（${saveRes.error}）`,
+        noticeType: saveRes.ok ? "info" : "warn"
+      });
     },
 
-    onClear() {
+    onClearAll() {
       currentFormation = createEmptyFormation();
-      persistAndRefresh("已清空编队，请至少配置 1 名首发主将", "info");
-    },
-
-    onSeedChange(rawSeed) {
-      const sanitized = sanitizeSeed(rawSeed, currentSeed);
-      currentSeed = sanitized;
-      persistAndRefresh(`已更新战斗随机种子为 #${currentSeed}`, "info");
+      const saveRes = persistCurrentFormation();
+      formationView.setState({
+        formation: currentFormation,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: saveRes.ok ? "已清空我方所有首发与后备席位。" : `已清空席位（${saveRes.error}）`,
+        noticeType: saveRes.ok ? "info" : "warn"
+      });
     },
 
     onStartBattle() {
+      sfx.unlock();
       const check = validateFormation(currentFormation, HERO_MAP, {
         requireAtLeastOneStarter: true
       });
       if (!check.ok) {
-        formationView.setState({
-          notice: `无法开战：${check.errors[0]}`,
-          noticeType: "warn"
-        });
+        formationView.setState({ notice: check.errors[0], noticeType: "error" });
         return;
       }
-      const saved = saveFormation(currentFormation, {
-        seed: currentSeed,
-        heroMap: HERO_MAP
+      persistCurrentFormation();
+      formationView.setState({
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail
       });
-      currentSaveStatus = saved.status;
-      currentSaveDetail = saved.error || "";
 
-      const battleResult = runBattle({
+      const result = runBattle({
         playerFormation: currentFormation,
         enemyFormation: PRESET_ENEMY_FORMATION,
         seed: currentSeed,
         heroMap: HERO_MAP
       });
       showMode("battle");
-      playback.loadBattle(battleResult, true);
+      playback.loadBattle(result, true);
     }
   });
 
@@ -222,6 +265,7 @@ function bootstrapApp() {
     notice: initialNotice,
     noticeType: initialNoticeType
   });
+
   showMode("formation");
 }
 

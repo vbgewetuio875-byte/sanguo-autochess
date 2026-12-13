@@ -1655,3 +1655,806 @@ input {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =====================================================================
+ * MVP-1.5：Q版透明立绘、华丽国别边框、框内仅立绘、Canvas 特效、详情浮层与音效控制
+ * ===================================================================== */
+
+.battle-stage-wrap {
+  position: relative;
+}
+
+.vfx-canvas-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* 立绘通用容器与安全文字纹章降级 */
+.portrait-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.portrait-box .hero-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+}
+
+.portrait-box .hero-portrait-img.is-mirrored {
+  transform: scaleX(-1);
+}
+
+.portrait-box .portrait-fallback-emblem {
+  display: none;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.portrait-box.is-fallback .hero-portrait-img {
+  display: none;
+}
+
+.portrait-box.is-fallback .portrait-fallback-emblem {
+  display: inline-flex;
+}
+
+/* 编队页立绘复用缩略图 */
+.roster-portrait-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 45%, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  padding: 2px;
+  overflow: hidden;
+}
+
+.slot-main-portrait-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  overflow: visible;
+}
+
+.slot-deputy-portrait-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  overflow: hidden;
+}
+
+.reserve-portrait-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  overflow: hidden;
+}
+
+.detail-portrait-frame {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 35%, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98));
+  overflow: visible;
+}
+
+.detail-portrait-box {
+  width: 82px;
+  height: 82px;
+  transform: translateY(-4px);
+  z-index: 2;
+}
+
+/* ===== 战场单席：严格拆分为框外上方 + 中部纯立绘画框 + 框外下方 ===== */
+.battle-seat-unit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.battle-seat-unit.side-player,
+.battle-seat-unit.side-enemy {
+  border-left: none;
+  border-right: none;
+}
+
+.battle-seat-unit.is-dead .hero-portrait-frame {
+  filter: grayscale(0.92) brightness(0.62);
+}
+
+.battle-seat-unit .float-layer {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  transform: translateX(-50%);
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 35;
+}
+
+.battle-seat-unit .float-pop {
+  transform: translateY(var(--float-offset-y, 0px));
+}
+
+.unit-outside-top {
+  width: 100%;
+  max-width: 210px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 20px;
+  font-size: 12px;
+  z-index: 5;
+}
+
+.unit-outside-name-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.unit-outside-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.defeat-outside-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.88);
+  color: #fef2f2;
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid rgba(254, 202, 202, 0.65);
+}
+
+.defeat-outside-badge[hidden] {
+  display: none;
+}
+
+.unit-outside-top .unit-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+/* 华丽国别立绘画框（框内严格仅立绘 + 华丽边框 + 左上角国籍徽章） */
+.hero-portrait-frame {
+  position: relative;
+  width: 132px;
+  height: 122px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  overflow: visible;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transition: transform 0.16s ease, filter 0.2s ease;
+}
+
+.hero-portrait-frame:hover,
+.hero-portrait-frame:focus-visible {
+  transform: translateY(-2px);
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.hero-portrait-frame.faction-shu {
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28), inset 0 0 18px rgba(234, 198, 107, 0.22);
+}
+
+.hero-portrait-frame.faction-wei {
+  box-shadow: 0 8px 20px rgba(59, 130, 246, 0.32), inset 0 0 18px rgba(217, 212, 191, 0.22);
+}
+
+.hero-portrait-frame.faction-wu {
+  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.32), inset 0 0 18px rgba(240, 182, 88, 0.24);
+}
+
+.portrait-backdrop {
+  position: absolute;
+  inset: 5px;
+  border-radius: 9px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.portrait-backdrop.faction-shu {
+  background: radial-gradient(circle at 50% 34%, rgba(34, 139, 98, 0.42), rgba(10, 26, 20, 0.94) 76%);
+}
+
+.portrait-backdrop.faction-wei {
+  background: radial-gradient(circle at 50% 34%, rgba(40, 86, 152, 0.46), rgba(10, 18, 36, 0.94) 76%);
+}
+
+.portrait-backdrop.faction-wu {
+  background: radial-gradient(circle at 50% 34%, rgba(184, 59, 50, 0.46), rgba(28, 10, 12, 0.94) 76%);
+}
+
+/* 允许 Q 版头部与武器轻微破框而出（顶部约 8%～11%，左右 ≤ 5%，底部保持框内） */
+.battle-portrait-popout {
+  position: relative;
+  width: 110%;
+  height: 112%;
+  transform: translateY(-4%);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ornate-frame-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* 左上角独立悬挂国籍徽章（绝不镜像、绝不遮挡面部） */
+.faction-corner-badge {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  z-index: 6;
+  pointer-events: none;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
+}
+
+.faction-corner-badge.faction-shu {
+  background: linear-gradient(145deg, #2da473, #14533b);
+  color: #fef08a;
+  border: 2px solid #eac66b;
+  text-shadow: 0 1px 2px #052e16;
+}
+
+.faction-corner-badge.faction-wei {
+  background: linear-gradient(145deg, #3b6ec2, #172554);
+  color: #f8fafc;
+  border: 2px solid #d9d4bf;
+  text-shadow: 0 1px 2px #0f172a;
+}
+
+.faction-corner-badge.faction-wu {
+  background: linear-gradient(145deg, #dc2626, #7f1d1d);
+  color: #fef08a;
+  border: 2px solid #f0b658;
+  text-shadow: 0 1px 2px #450a0a;
+}
+
+/* 框外下方兵力区 */
+.unit-outside-bottom {
+  width: 100%;
+  max-width: 186px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 5;
+}
+
+.unit-outside-bottom .hp-bar-track {
+  flex: 1;
+  height: 8px;
+}
+
+.unit-outside-bottom .hp-text {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+/* 中央技能演出横幅 */
+.stage-skill-banner {
+  min-height: 22px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+  max-width: 160px;
+}
+
+.stage-skill-banner.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.stage-skill-banner.banner-attack {
+  background: rgba(220, 38, 38, 0.86);
+  color: #fef08a;
+  border: 1px solid #facc15;
+}
+
+.stage-skill-banner.banner-control {
+  background: rgba(124, 58, 237, 0.86);
+  color: #f5f3ff;
+  border: 1px solid #c4b5fd;
+}
+
+.stage-skill-banner.banner-counter {
+  background: rgba(37, 99, 235, 0.86);
+  color: #e0f2fe;
+  border: 1px solid #93c5fd;
+}
+
+.stage-skill-banner.banner-passive,
+.stage-skill-banner.banner-reserve,
+.stage-skill-banner.banner-victory {
+  background: rgba(217, 119, 6, 0.9);
+  color: #fffbeb;
+  border: 1px solid #fde047;
+}
+
+.stage-skill-banner.banner-defeat {
+  background: rgba(153, 27, 27, 0.9);
+  color: #fecaca;
+  border: 1px solid #f87171;
+}
+
+.anim-cast-glow .hero-portrait-frame {
+  animation: castPulse 0.42s ease;
+}
+
+@keyframes castPulse {
+  0% { filter: brightness(1); transform: scale(1); }
+  45% { filter: brightness(1.32) drop-shadow(0 0 12px rgba(250, 204, 21, 0.85)); transform: scale(1.06); }
+  100% { filter: brightness(1); transform: scale(1); }
+}
+
+/* ===== 音效开关与音量浮层 ===== */
+.audio-control-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-icon-audio {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+}
+
+.btn-icon-audio.is-muted {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+}
+
+.audio-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.98);
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 180px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.audio-popover[hidden] {
+  display: none;
+}
+
+.audio-popover input[type="range"] {
+  width: 100%;
+  min-height: 32px;
+  accent-color: var(--gold);
+}
+
+/* ===== 武将详情浮层 ===== */
+.unit-detail-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.unit-detail-modal[hidden] {
+  display: none;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.74);
+  backdrop-filter: blur(3px);
+}
+
+.modal-card {
+  position: relative;
+  z-index: 2;
+  width: min(520px, 100%);
+  max-height: min(88dvh, 660px);
+  background: #111c33;
+  border: 2px solid var(--gold);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-title-group h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.modal-close-x {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 20px;
+}
+
+.modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-hero-overview {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.modal-portrait-stage {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 35%, rgba(30, 41, 59, 0.95), rgba(10, 18, 36, 0.98));
+}
+
+.modal-portrait-box {
+  width: 104px;
+  height: 104px;
+  z-index: 2;
+}
+
+.modal-stats-summary {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal-hp-line,
+.modal-status-line {
+  font-size: 13px;
+}
+
+.muted-inline {
+  color: var(--muted);
+}
+
+.modal-section h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #fde68a;
+}
+
+.modal-deputy-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-deputy-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.modal-deputy-item div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.modal-deputy-item span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.modal-deputy-thumb {
+  width: 34px;
+  height: 34px;
+}
+
+.modal-empty-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.modal-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-skill-row {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.modal-skill-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.modal-skill-row p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.modal-footer {
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.modal-close-btn {
+  min-height: 44px;
+  min-width: 110px;
+}
+
+/* ===== 减少动态效果模式兼容 ===== */
+@media (prefers-reduced-motion: reduce) {
+  .anim-lunge-right,
+  .anim-lunge-left,
+  .anim-hit,
+  .anim-enter,
+  .anim-cast-glow .hero-portrait-frame {
+    animation: none !important;
+  }
+  .battle-seat-unit.anim-hit .hero-portrait-frame {
+    filter: brightness(1.3);
+  }
+  .battle-seat-unit.anim-cast-glow .hero-portrait-frame {
+    outline: 2px solid #fde047;
+  }
+}
+
+/* ===== 手机横屏 844×390：单屏六席完整可见 + 华丽纯立绘画框 + 全量 44×44px 触控 ===== */
+@media (max-height: 460px) {
+  .battle-controls-bar {
+    padding: 2px 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .battle-status-group {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .battle-status-badge {
+    padding: 3px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .battle-meta-text {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .battle-buttons-group,
+  .speed-group,
+  .audio-control-wrap {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .battle-buttons-group .btn-primary,
+  .battle-buttons-group .btn-secondary {
+    padding: 0 9px;
+    font-size: 12px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .battle-buttons-group .btn-speed {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .header-link {
+    min-height: 44px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .reserve-portrait-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  .battle-arena {
+    grid-template-columns: minmax(0, 1fr) 86px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .arena-column {
+    gap: 4px;
+  }
+  /* 横屏单席采用“左框右信息 / 左信息右框”水平排布：保持框内仅立绘、框外可读，且三行总高 ~216px 单屏无滚动 */
+  .battle-seat-unit {
+    display: grid;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 4px;
+    padding: 2px 4px;
+    min-height: 68px;
+  }
+  .battle-seat-unit.side-player {
+    grid-template-columns: 66px minmax(0, 1fr);
+  }
+  .battle-seat-unit.side-enemy {
+    grid-template-columns: minmax(0, 1fr) 66px;
+  }
+  .battle-seat-unit.side-player .hero-portrait-frame {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .battle-seat-unit.side-player .unit-outside-top {
+    grid-column: 2;
+    grid-row: 1;
+    max-width: none;
+  }
+  .battle-seat-unit.side-player .unit-outside-bottom {
+    grid-column: 2;
+    grid-row: 2;
+    max-width: none;
+  }
+  .battle-seat-unit.side-enemy .hero-portrait-frame {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .battle-seat-unit.side-enemy .unit-outside-top {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: none;
+    flex-direction: row-reverse;
+  }
+  .battle-seat-unit.side-enemy .unit-outside-bottom {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: none;
+    flex-direction: row-reverse;
+  }
+  .hero-portrait-frame {
+    width: 66px;
+    height: 64px;
+  }
+  .battle-portrait-popout {
+    width: 108%;
+    height: 110%;
+    transform: translateY(-4%);
+  }
+  .faction-corner-badge {
+    top: -4px;
+    left: -4px;
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+    border-radius: 6px;
+    border-width: 1.5px;
+  }
+  .unit-outside-name {
+    font-size: 12px;
+  }
+  .stage-skill-banner {
+    font-size: 10px;
+    padding: 2px 6px;
+    max-width: 84px;
+  }
+}
