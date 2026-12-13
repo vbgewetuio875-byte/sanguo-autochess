@@ -744,3 +744,186 @@ test("MVP-1.5-R1 整改", "[P2-04] 同国籍多武将华丽 SVG 边框渐变 ID 
   assertEqual(ids.length, 6, "3 个蜀国边框共应生成 6 个渐变 ID");
   assertEqual(new Set(ids).size, 6, "同国籍多武将同时渲染时 SVG 渐变 ID 不得重复");
 });
+
+// ===== MVP-1.5-R2 暂停生命周期专项回归（R2-01..R2-05，使用可控假定时器） =====
+
+function createFakeTimers() {
+  let seq = 0;
+  let now = 0;
+  const tasks = new Map();
+  return {
+    get activeCount() {
+      return tasks.size;
+    },
+    setTimeout(fn, ms) {
+      const id = ++seq;
+      tasks.set(id, { fn, due: now + Math.max(0, ms) });
+      return id;
+    },
+    clearTimeout(id) {
+      tasks.delete(id);
+    },
+    advance(ms) {
+      const targetNow = now + ms;
+      while (true) {
+        let nextId = null;
+        let nextTask = null;
+        for (const [id, t] of tasks.entries()) {
+          if (t.due <= targetNow && (!nextTask || t.due < nextTask.due)) {
+            nextId = id;
+            nextTask = t;
+          }
+        }
+        if (!nextTask) break;
+        now = nextTask.due;
+        tasks.delete(nextId);
+        nextTask.fn();
+      }
+      now = targetNow;
+    }
+  };
+}
+
+function createR2PlaybackRig({ initiallyHidden = false } = {}) {
+  let pageHidden = initiallyHidden;
+  const timers = createFakeTimers();
+  const controlsEl = document.createElement("div");
+  const logEl = document.createElement("div");
+  const fakeCtx = createFakeCanvasContext();
+  const fake = createFakeAudioContext();
+  const vfx = createVfxEngine({
+    stageEl: { getBoundingClientRect: () => ({ width: 800, height: 400 }) },
+    canvas: { width: 800, height: 400, getContext: () => fakeCtx },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {}
+  });
+  vfx.init();
+  const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null });
+  const bfStub = { applyEvent() {}, clearEffects() {}, setPaused() {}, closeInspectModal() {} };
+  const coord = createPresentationCoordinator({ battlefieldView: bfStub, vfx, sfx });
+  const pb = createPlaybackController({
+    controlsEl,
+    logEl,
+    battlefieldView: bfStub,
+    presentation: coord,
+    sfx,
+    onBackToFormation() {},
+    isPageHidden: () => pageHidden,
+    timers
+  });
+  const sampleBattle = {
+    seed: 20261212,
+    winner: "player",
+    events: [
+      { type: "battle_start", round: 0, seed: 20261212, units: [], reserves: { player: [], enemy: [] } },
+      { type: "skill_trigger", round: 1, actorId: "p0", actorName: "关羽", targetId: "e0", skillId: "wu_sheng", skillName: "武圣", skillType: "attack" },
+      { type: "attack_action", round: 1, actorId: "p0", actorName: "关羽", targetId: "e0", targetName: "张飞", source: "normal", actionName: "普攻" },
+      { type: "battle_end", round: 1, winner: "player" }
+    ]
+  };
+  return {
+    pb,
+    vfx,
+    sfx,
+    fake,
+    timers,
+    sampleBattle,
+    setHidden(val) {
+      pageHidden = Boolean(val);
+      pb.setHiddenPaused(pageHidden);
+    },
+    cleanup() {
+      pb.stop();
+      vfx.destroy();
+      sfx.destroy();
+    }
+  };
+}
+
+test("MVP-1.5-R2 整改", "[R2-01] 后台期间调用 play() 保持暂停且零新增演出，回前台后仅启动一次", () => {
+  if (typeof document === "undefined") return;
+  const rig = createR2PlaybackRig();
+  rig.pb.loadBattle(rig.sampleBattle, false);
+  rig.setHidden(true);
+  rig.pb.play();
+  assertEqual(rig.pb.getState().status, "paused", "后台调用 play() 不得解除 hidden 保护");
+  assertEqual(rig.timers.activeCount, 0, "后台期间严禁启动事件定时器");
+  assertEqual(rig.vfx.getDebugState().activeEffects, 0, "后台期间不得新增 VFX");
+  assertEqual(rig.fake.stats.oscillators, 0, "后台期间不得新增音源");
+
+  rig.setHidden(false);
+  assertEqual(rig.pb.getState().status, "playing", "回前台后按既有播放意图恢复播放");
+  assertEqual(rig.timers.activeCount, 1, "回前台后仅启动单个事件定时器");
+  rig.cleanup();
+});
+
+test("MVP-1.5-R2 整改", "[R2-02] 详情浮层打开期间调用 play() 保持暂停，关闭浮层后才恢复", () => {
+  if (typeof document === "undefined") return;
+  const rig = createR2PlaybackRig();
+  rig.pb.loadBattle(rig.sampleBattle, false);
+  rig.pb.pauseForInspect();
+  rig.pb.play();
+  assertEqual(rig.pb.getState().status, "paused", "详情浮层打开期间调用 play() 不得解除 inspect 保护");
+  assertEqual(rig.timers.activeCount, 0, "浮层期间不得启动事件定时器");
+
+  rig.pb.resumeFromInspect();
+  assertEqual(rig.pb.getState().status, "playing", "关闭详情浮层后应自动恢复播放");
+  assertEqual(rig.timers.activeCount, 1);
+  rig.cleanup();
+});
+
+test("MVP-1.5-R2 整改", "[R2-03] 后台期间调用 loadBattle 或 replay 必须保留后台保护，不启动定时器/VFX/SFX", () => {
+  if (typeof document === "undefined") return;
+  const rig = createR2PlaybackRig({ initiallyHidden: true });
+  rig.pb.loadBattle(rig.sampleBattle, true);
+  assertEqual(rig.pb.getState().status, "paused", "后台 loadBattle(autoStart=true) 必须保持暂停");
+  assertEqual(rig.timers.activeCount, 0);
+  assertEqual(rig.vfx.getDebugState().paused, true);
+  assertEqual(rig.sfx.getState().paused, true);
+
+  rig.pb.replay();
+  assertEqual(rig.pb.getState().status, "paused", "后台 replay() 必须继续保留后台保护");
+  assertEqual(rig.timers.activeCount, 0);
+  assertEqual(rig.fake.stats.oscillators, 0);
+
+  rig.setHidden(false);
+  assertEqual(rig.pb.getState().status, "playing", "切回前台后正常开始播放");
+  assertEqual(rig.timers.activeCount, 1);
+  rig.cleanup();
+});
+
+test("MVP-1.5-R2 整改", "[R2-04] 后台暂停后跨越多个事件定时周期（6000ms），游标零推进、音源与特效零增长", () => {
+  if (typeof document === "undefined") return;
+  const rig = createR2PlaybackRig();
+  rig.pb.loadBattle(rig.sampleBattle, true);
+  assertEqual(rig.pb.getState().status, "playing");
+  const cursorBefore = rig.pb.getState().cursor;
+  rig.setHidden(true);
+  const oscBefore = rig.fake.stats.oscillators;
+  const bufBefore = rig.fake.stats.bufferSources;
+
+  // 推进 10 个以上事件周期（6000ms）
+  rig.timers.advance(6000);
+  assertEqual(rig.pb.getState().cursor, cursorBefore, "跨越 6000ms 后台期间事件游标严禁推进");
+  assertEqual(rig.fake.stats.oscillators, oscBefore, "后台期间新增 Oscillator 必须为 0");
+  assertEqual(rig.fake.stats.bufferSources, bufBefore, "后台期间新增 BufferSource 必须为 0");
+  assertEqual(rig.vfx.getDebugState().activeEffects, 0, "后台期间 VFX 队列不得增长");
+  rig.cleanup();
+});
+
+test("MVP-1.5-R2 整改", "[R2-05] 战斗终局（finished）后反复切换前后台始终保持 finished 且零定时器重启", () => {
+  if (typeof document === "undefined") return;
+  const rig = createR2PlaybackRig();
+  rig.pb.loadBattle(rig.sampleBattle, true);
+  // 推进足够时间播完全部 4 条事件直至终局
+  rig.timers.advance(5000);
+  assertEqual(rig.pb.getState().status, "finished", "应正常播放至 finished 终局状态");
+  assertEqual(rig.timers.activeCount, 0);
+
+  rig.setHidden(true);
+  assertEqual(rig.pb.getState().status, "finished", "终局切后台必须保持 finished");
+  rig.setHidden(false);
+  assertEqual(rig.pb.getState().status, "finished", "终局切回前台必须保持 finished");
+  assertEqual(rig.timers.activeCount, 0, "终局切换前后台绝不得重启任何定时器");
+  rig.cleanup();
+});

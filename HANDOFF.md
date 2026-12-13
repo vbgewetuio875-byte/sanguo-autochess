@@ -4,6 +4,26 @@
 
 ---
 
+## [2026-12-13] MVP-1.5-R2 暂停生命周期最小范围整改完成（68/68 全通），送交 Codex 最终放行 — 执行者：Antigravity
+
+### 整改内容（严格限定在 Codex R2 授权 4 文件内，`src/core/*` 零改动）
+- **`src/ui/playback.js`（关闭最后 1 项 P1-01 缺口）**：
+  - `play()` 仅移除 `"manual"` 暂停原因，严禁无条件清除仍然有效的 `"hidden"` 或 `"inspect"`；若仍存在阻塞原因则记录 `wasPlayingBeforeTempPause = true` 并保持 `paused` 与表现层暂停，不启动任何事件定时器；
+  - `loadBattle()` 与 `replay()` 清除旧战斗的 `"manual"`/`"inspect"` 但保留或重新检测 `isPageHidden()`，后台开战/重播时保持 `paused`、不启动定时器、不恢复 VFX/SFX；
+  - `pause()`/`resume()` 在 `status === "finished"` 时保持 `finished` 不变，绝不因前后台切换重启定时器；全部暂停原因解除且具播放意图时通过 `startPlayingLoop()` 仅启动单个事件定时器；支持可选 `isPageHidden` 与 `timers` 注入以便可控假定时器验证。
+- **`tests/presentation.test.js`**：
+  - 新增 R2-01..R2-05 共 5 项独立专项回归（后台 `play()`、详情浮层 `play()`、后台 `loadBattle()`/`replay()`、可控假定时器推进 6000ms 游标/音源/特效零增长、终局切换前后台保持 `finished` 且零定时器重启）。
+
+### 验证结果
+- **核心冻结证明**：`git diff 5f01d75 -- src/core/` 输出为空。
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**68 / 68 全部通过（失败 0）**；12/12 PNG 透明资产通过（`495.8 KB`）；黄金基准零漂移（`#20261212 → enemy / 17 / 519`）；`0` 控制台错误、`0` 失败请求、`0` 外部请求。
+- **双分辨率冒烟**：桌面 `1280×800` 与横屏 `844×390` 开战 → 暂停 → 继续 → 重播全通过，`seatsOver390 = 0`，无横向溢出，`0` 报错、`0` 外链；验证后已关闭本机临时预览服务。
+
+### 下一步建议
+- 提交 `861e5aa..HEAD` 最小范围 R2 diff 给 Codex（`gpt-6.3-astra`）执行最终只读复审，获准放行后推送 `origin/main` 更新 GitHub Pages。
+
+---
+
 ## [2026-12-13] MVP-1.5-R1 定向整改闭环（63/63 全通，P1×3 与 P2×4 全部关闭），送交 Codex 复审放行 — 执行者：Antigravity
 
 ### 整改内容（全部关闭 Codex 审核 3×P1 + 4×P2，`src/core/*` 严格零改动）

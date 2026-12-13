@@ -144,15 +144,22 @@ export function createPlaybackController({
   battlefieldView,
   presentation,
   sfx,
-  onBackToFormation
+  onBackToFormation,
+  isPageHidden = () => Boolean(typeof document !== "undefined" && document.hidden),
+  timers = null
 }) {
+  const scheduleTimer = timers?.setTimeout || ((fn, ms) => window.setTimeout(fn, ms));
+  const cancelTimer = timers?.clearTimeout || ((id) => window.clearTimeout(id));
   let battleResult = null;
   let cursor = 0;
   let speed = 1;
   let status = "idle"; // idle | playing | paused | finished
   let timerId = null;
-  // [P1-01] 统一追踪多来源暂停原因（"manual" | "inspect" | "hidden"），防止多暂停叠加误恢复
+  // [P1-01 / R2] 统一追踪多来源暂停原因（"manual" | "inspect" | "hidden"），防止多暂停叠加误恢复
   const pauseReasons = new Set();
+  if (isPageHidden()) {
+    pauseReasons.add("hidden");
+  }
   let wasPlayingBeforeTempPause = false;
 
   controlsEl.innerHTML = `
@@ -225,7 +232,7 @@ export function createPlaybackController({
 
   function clearTimer() {
     if (timerId !== null) {
-      window.clearTimeout(timerId);
+      cancelTimer(timerId);
       timerId = null;
     }
   }
@@ -307,19 +314,28 @@ export function createPlaybackController({
     }
 
     syncControls();
-    timerId = window.setTimeout(stepNext, getStepDelay(ev));
+    timerId = scheduleTimer(stepNext, getStepDelay(ev));
   }
 
   function loadBattle(result, autoStart = true) {
     clearTimer();
+    // 新战斗清除旧战斗的手动暂停与已关闭浮层，但保留/重新检测当前页面后台状态
+    const keepHidden = pauseReasons.has("hidden") || isPageHidden();
     pauseReasons.clear();
+    if (keepHidden) {
+      pauseReasons.add("hidden");
+    }
     wasPlayingBeforeTempPause = false;
     battlefieldView.closeInspectModal?.(false);
     battlefieldView.clearEffects?.();
-    battlefieldView.setPaused?.(false);
+    battlefieldView.setPaused?.(keepHidden);
     presentation?.clear?.();
-    presentation?.resume?.();
     presentation?.setSpeed?.(speed);
+    if (keepHidden) {
+      presentation?.pause?.();
+    } else {
+      presentation?.resume?.();
+    }
     if (audioPopover) audioPopover.hidden = true;
     btnAudioPopover?.setAttribute("aria-expanded", "false");
 
@@ -330,7 +346,9 @@ export function createPlaybackController({
     status = "idle";
     if (result?.events?.[0]?.type === "battle_start") {
       battlefieldView.applyEvent(result.events[0], speed);
-      presentation?.handleEvent?.(result.events[0], speed);
+      if (!keepHidden) {
+        presentation?.handleEvent?.(result.events[0], speed);
+      }
       appendLog(result.events[0]);
       cursor = 1;
     }
@@ -350,20 +368,34 @@ export function createPlaybackController({
     syncControls();
   }
 
+  function startPlayingLoop(delayMs) {
+    clearTimer();
+    wasPlayingBeforeTempPause = false;
+    battlefieldView.setPaused?.(false);
+    presentation?.resume?.();
+    status = "playing";
+    syncControls();
+    timerId = scheduleTimer(stepNext, delayMs);
+  }
+
   function play() {
     if (!battleResult) return;
     if (status === "finished") {
       replay();
       return;
     }
-    pauseReasons.clear();
-    wasPlayingBeforeTempPause = false;
-    clearTimer();
-    battlefieldView.setPaused?.(false);
-    presentation?.resume?.();
-    status = "playing";
-    syncControls();
-    timerId = window.setTimeout(stepNext, 120);
+    // 仅解除手动暂停；严禁无条件清除仍然有效的 hidden / inspect 暂停保护
+    pauseReasons.delete("manual");
+    if (isPageHidden()) {
+      pauseReasons.add("hidden");
+    }
+    if (pauseReasons.size > 0) {
+      wasPlayingBeforeTempPause = true;
+      status = "paused";
+      applyPausedState();
+      return;
+    }
+    startPlayingLoop(120);
   }
 
   function pause(reason = "manual") {
@@ -374,9 +406,8 @@ export function createPlaybackController({
       applyPausedState();
       return;
     }
-    // 临时暂停（"inspect" | "hidden"）：无论当前是否播放中都暂停表现层与事件定时器，并仅在原本播放中时记录自动恢复意图
-    const wasPlaying = status === "playing";
-    if (wasPlaying) {
+    // 临时暂停（"inspect" | "hidden"）：已终局/待开始保持原状态不启动恢复意图，但仍暂停表现层
+    if (status === "playing") {
       wasPlayingBeforeTempPause = true;
     }
     pauseReasons.add(reason);
@@ -386,24 +417,19 @@ export function createPlaybackController({
   function resume(reason = "manual") {
     if (reason === "manual") {
       pauseReasons.delete("manual");
-      if (status !== "paused" || pauseReasons.size > 0) return;
-      wasPlayingBeforeTempPause = false;
-      battlefieldView.setPaused?.(false);
-      presentation?.resume?.();
-      status = "playing";
-      syncControls();
-      timerId = window.setTimeout(stepNext, 80);
+      if (status !== "paused") return;
+      if (pauseReasons.size > 0) {
+        // 手动解除但仍受 hidden/inspect 阻塞：记录待恢复意图，待全部原因解除后再恢复
+        wasPlayingBeforeTempPause = true;
+        return;
+      }
+      startPlayingLoop(80);
       return;
     }
     pauseReasons.delete(reason);
-    // 仅当全部暂停原因均已清除、且原本处于播放中（非手动暂停、非已终局）时才恢复
+    // 仅当全部暂停原因均已清除、具备播放意图且当前为 paused（非 finished/idle）时恢复一次
     if (pauseReasons.size === 0 && wasPlayingBeforeTempPause && status === "paused") {
-      wasPlayingBeforeTempPause = false;
-      battlefieldView.setPaused?.(false);
-      presentation?.resume?.();
-      status = "playing";
-      syncControls();
-      timerId = window.setTimeout(stepNext, 80);
+      startPlayingLoop(80);
     }
   }
 
@@ -437,7 +463,9 @@ export function createPlaybackController({
 
   function stop() {
     clearTimer();
+    const keepHidden = pauseReasons.has("hidden") || isPageHidden();
     pauseReasons.clear();
+    if (keepHidden) pauseReasons.add("hidden");
     wasPlayingBeforeTempPause = false;
     battlefieldView.closeInspectModal?.(false);
     battlefieldView.clearEffects?.();
