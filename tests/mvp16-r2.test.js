@@ -524,3 +524,153 @@ test("MVP-1.6-R2 整改", "[R2-13] 多重暂停恢复精确保留剩余等待时
   pb.stop();
   fakeVfx.destroy();
 });
+
+// ===== R2-14 .. R2-16：MVP-1.6-R2.1 主重击预约真实性专项回归 =====
+
+function createSelectiveFailAudioContext(shouldFailOsc) {
+  let oscIndex = 0;
+  let ctxRef = null;
+  class SelectiveAudioContext {
+    constructor() {
+      this.state = "running";
+      this.currentTime = 1.0;
+      this.sampleRate = 44100;
+      this.destination = {};
+      ctxRef = this;
+    }
+    resume() { this.state = "running"; return Promise.resolve(); }
+    close() { return Promise.resolve(); }
+    createGain() {
+      return {
+        gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} },
+        connect() {},
+        disconnect() {}
+      };
+    }
+    createDynamicsCompressor() { return { connect() {}, disconnect() {} }; }
+    createWaveShaper() { return { curve: null, oversample: "none", connect() {}, disconnect() {} }; }
+    createStereoPanner() { return { pan: { setValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    createBiquadFilter() {
+      return { type: "lowpass", Q: { value: 1 }, frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} };
+    }
+    createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+    createOscillator() {
+      const myIdx = ++oscIndex;
+      let startFreq = 0;
+      return {
+        type: "sine",
+        frequency: {
+          setValueAtTime(f) { startFreq = f; },
+          exponentialRampToValueAtTime() {}
+        },
+        connect() {},
+        disconnect() {},
+        start() {
+          if (shouldFailOsc({ index: myIdx, startFreq })) {
+            throw new Error("primary impact osc start failed");
+          }
+        },
+        stop() {}
+      };
+    }
+    createBufferSource() {
+      return { buffer: null, connect() {}, disconnect() {}, start() {}, stop() {} };
+    }
+  }
+  return { Ctor: SelectiveAudioContext, getCtx: () => ctxRef };
+}
+
+test("MVP-1.6-R2.1 补丁", "[R2-14] 首次调度普通音层成功、主重击单独失败：主重击标记 cancelled，真实 damage 补偿恰好一次有效重击", () => {
+  let failPrimary = true;
+  // 仅让武圣 heavy-impact (startFreq=160) 首次启动抛错，dash-whoosh / blade-summon / blade-swing 等普通音层保持成功
+  const fake = createSelectiveFailAudioContext(({ startFreq }) => failPrimary && Math.abs(startFreq - 160) < 2);
+  const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null, maxVoices: 8 });
+  const coord = createPresentationCoordinator({ battlefieldView: null, vfx: null, sfx });
+  const events = [
+    { type: "skill_trigger", round: 1, actorId: "p0", targetId: "e0", skillId: "wu_sheng", skillName: "武圣", skillType: "attack" },
+    { type: "damage", round: 1, actorId: "p0", targetId: "e0", source: "attack", skillName: "武圣", amount: 220 }
+  ];
+
+  coord.prepareBattle(events);
+  coord.handleEvent(events[0], 1, { eventIndex: 0 });
+  // 普通音层确实成功，但主重击失败后绝不得被误标为 scheduled
+  assert(sfx.getState().recentCues.some((c) => c.cue === "dash-whoosh" && c.status === "scheduled"));
+  assert(sfx.getState().recentCues.some((c) => c.cue === "heavy-impact" && c.status === "failed"));
+  assertEqual(Object.values(coord.getState().impactStates)[0], "cancelled", "普通音层成功不得覆盖主重击失败结果");
+
+  // 真实伤害到达时恢复音频能力，应恰好补偿一次有效 fallback-heavy-impact
+  failPrimary = false;
+  coord.handleEvent(events[1], 1, { eventIndex: 1 });
+  assertEqual(
+    sfx.getState().recentCues.filter((c) => c.cue === "fallback-heavy-impact" && c.status === "scheduled").length,
+    1,
+    "damage 补偿音应立即成功预约"
+  );
+  // 推进音频时钟跨过 6ms schedulingLead，验证补偿音实际到达 played
+  fake.getCtx().currentTime += 0.02;
+  const playedFallback = sfx.getState().recentCues.filter((c) => c.cue === "fallback-heavy-impact" && c.status === "played");
+  assertEqual(playedFallback.length, 1, "damage 到达必须恰好补偿 1 次有效 played 重击");
+  assertEqual(Object.values(coord.getState().impactStates)[0], "played");
+  sfx.destroy();
+});
+
+test("MVP-1.6-R2.1 补丁", "[R2-15] 暂停恢复/解除静音重排时普通音层成功但主重击单独失败：不被误标 scheduled 且 damage 补偿恰好一次", () => {
+  let failPrimary = false;
+  const fake = createSelectiveFailAudioContext(({ startFreq }) => failPrimary && Math.abs(startFreq - 160) < 2);
+  const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null, maxVoices: 8 });
+  const coord = createPresentationCoordinator({ battlefieldView: null, vfx: null, sfx });
+  const events = [
+    { type: "skill_trigger", round: 1, actorId: "p0", targetId: "e0", skillId: "wu_sheng", skillName: "武圣", skillType: "attack" },
+    { type: "damage", round: 1, actorId: "p0", targetId: "e0", source: "attack", skillName: "武圣", amount: 220 }
+  ];
+
+  coord.prepareBattle(events);
+  coord.handleEvent(events[0], 1, { eventIndex: 0 });
+  coord.pause(0.30);
+  assertEqual(Object.values(coord.getState().impactStates)[0], "cancelled");
+
+  // 恢复重排时仅让 heavy-impact 单独失败，blade-swing 等普通未来音层成功
+  failPrimary = true;
+  coord.resume(0.30);
+  assert(sfx.getState().recentCues.some((c) => c.cue === "blade-swing" && c.status === "scheduled"));
+  assertEqual(Object.values(coord.getState().impactStates)[0], "cancelled", "重排时主重击失败绝不得被普通音层成功覆盖为 scheduled");
+
+  // 真实伤害到达时补偿恰好一次有效重击
+  failPrimary = false;
+  coord.handleEvent(events[1], 1, { eventIndex: 1 });
+  assertEqual(
+    sfx.getState().recentCues.filter((c) => c.cue === "fallback-heavy-impact" && c.status === "scheduled").length,
+    1
+  );
+  fake.getCtx().currentTime += 0.02;
+  const playedFallback = sfx.getState().recentCues.filter((c) => c.cue === "fallback-heavy-impact" && c.status === "played");
+  assertEqual(playedFallback.length, 1, "重排主重击失败后 damage 必须恰好补偿 1 次有效 played 重击");
+  sfx.destroy();
+});
+
+test("MVP-1.6-R2.1 补丁", "[R2-16] 主重击正常预约、到达起播并由真实 damage 消费：全流程有效主重击恰好一次且无重复补偿", () => {
+  const fake = createSelectiveFailAudioContext(() => false);
+  const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null, maxVoices: 8 });
+  const coord = createPresentationCoordinator({ battlefieldView: null, vfx: null, sfx });
+  const events = [
+    { type: "skill_trigger", round: 1, actorId: "p0", targetId: "e0", skillId: "wu_sheng", skillName: "武圣", skillType: "attack" },
+    { type: "damage", round: 1, actorId: "p0", targetId: "e0", source: "attack", skillName: "武圣", amount: 220 }
+  ];
+
+  coord.prepareBattle(events);
+  coord.handleEvent(events[0], 1, { eventIndex: 0 });
+  assertEqual(Object.values(coord.getState().impactStates)[0], "scheduled");
+  assert(sfx.getState().recentCues.some((c) => c.cue === "heavy-impact" && c.status === "scheduled"));
+
+  // 时钟推进至 0.58 起播点后消费 damage
+  fake.getCtx().currentTime += 0.65;
+  coord.handleEvent(events[1], 1, { eventIndex: 1 });
+
+  const allEffectiveHeavy = sfx
+    .getState()
+    .recentCues.filter((c) => (c.cue === "heavy-impact" || c.cue === "fallback-heavy-impact") && c.status === "played");
+  assertEqual(allEffectiveHeavy.length, 1, "正常路径全流程有效主重击必须恰好 1 次，零重复补偿");
+  assertEqual(sfx.getState().recentCues.filter((c) => c.cue === "fallback-heavy-impact").length, 0);
+  assertEqual(Object.values(coord.getState().impactStates)[0], "played");
+  sfx.destroy();
+});

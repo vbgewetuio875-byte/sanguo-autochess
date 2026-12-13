@@ -286,17 +286,36 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     }
   }
 
-  function makeImpactCueHandler(triggerIdx) {
-    return ({ priority, status }) => {
-      if (priority < 5) return;
-      if (status === "evicted" || status === "failed" || status === "cancelled") {
-        for (const st of impactStates.values()) {
-          if (st.triggerIndex === triggerIdx && st.drivenBy === "timeline" && st.state === "scheduled") {
-            st.state = "cancelled";
+  function createCueTracker(triggerIdx) {
+    const tracker = {
+      sawCallback: false,
+      primaryScheduled: false,
+      primaryFailed: false,
+      handler({ priority, status }) {
+        tracker.sawCallback = true;
+        if (priority < 5) return;
+        if (status === "scheduled" || status === "played") {
+          tracker.primaryScheduled = true;
+        } else if (status === "evicted" || status === "failed" || status === "cancelled") {
+          tracker.primaryFailed = true;
+          for (const st of impactStates.values()) {
+            if (
+              st.triggerIndex === triggerIdx &&
+              st.drivenBy === "timeline" &&
+              (st.state === "scheduled" || st.state === "pending")
+            ) {
+              st.state = "cancelled";
+            }
           }
         }
+      },
+      isPrimaryScheduled(overallOk) {
+        if (tracker.primaryFailed) return false;
+        if (tracker.sawCallback) return tracker.primaryScheduled;
+        return Boolean(overallOk);
       }
     };
+    return tracker;
   }
 
   function rescheduleActiveAudio(nextSpeed = currentSpeed, explicitProgress = null) {
@@ -328,6 +347,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     activeTimeline.progress = p;
     activeTimeline.startedAtMs = Date.now() - p * newDurationMs;
 
+    const tracker = createCueTracker(activeTimeline.triggerIndex);
     const ok = sfx.playSkill?.(activeTimeline.skillId, {
       bonusActive: activeTimeline.bonusActive,
       isDeathTrigger: activeTimeline.isDeathTrigger,
@@ -336,22 +356,23 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
       durationMs: newDurationMs,
       startPhase: p,
       skipImpactCues: hasAnyTimelineImpact && allTimelineImpactsPlayed,
-      onCueStatus: makeImpactCueHandler(activeTimeline.triggerIndex)
+      onCueStatus: tracker.handler
     });
 
-    if (ok) {
-      const nowAudio = sfx.getCurrentTime?.() ?? 0;
-      for (const st of impactStates.values()) {
-        // [R2-A] 同时接管符合条件的 pending（如初始静音触发后中途解除静音）与 cancelled，但绝不接管 damage_event（咆哮第 2/3 段）
-        if (
-          st.triggerIndex === activeTimeline.triggerIndex &&
-          st.drivenBy === "timeline" &&
-          (st.state === "cancelled" || st.state === "pending")
-        ) {
-          if (st.impactPhase + 0.001 >= p) {
-            st.state = "scheduled";
-            st.fireAtAudioTime = nowAudio + 0.006 + Math.max(0, st.impactPhase - p) * (newDurationMs / 1000);
-          }
+    // [R2.1] 严格按主重击音层独立预约结果更新状态，严禁普通音层成功覆盖主重击失败
+    const primaryOk = tracker.isPrimaryScheduled(ok);
+    const nowAudio = sfx.getCurrentTime?.() ?? 0;
+    for (const st of impactStates.values()) {
+      if (
+        st.triggerIndex === activeTimeline.triggerIndex &&
+        st.drivenBy === "timeline" &&
+        (st.state === "cancelled" || st.state === "pending")
+      ) {
+        if (primaryOk && st.impactPhase + 0.001 >= p) {
+          st.state = "scheduled";
+          st.fireAtAudioTime = nowAudio + 0.006 + Math.max(0, st.impactPhase - p) * (newDurationMs / 1000);
+        } else if (tracker.primaryFailed) {
+          st.state = "cancelled";
         }
       }
     }
@@ -506,7 +527,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         }
 
         const impactPhase = tl?.phases?.impact ?? 0.58;
-        const cueHandler = makeImpactCueHandler(eventIndex);
+        const tracker = createCueTracker(eventIndex);
 
         // 先登记四态表，再调度音频，确保若调度瞬间发生淘汰/失败能即时回写 cancelled
         if (plan && plan.damageIndexes.length > 0) {
@@ -535,21 +556,26 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
               triggerIndex: ev.triggerIndex || 1,
               actualHits,
               durationMs,
-              onCueStatus: cueHandler
+              onCueStatus: tracker.handler
             })
           );
         }
 
-        // 在 playSkill() 惰性初始化 AudioContext 之后再采样 currentTime，避免首次播音取到 0 造成起播时刻偏差
+        // [R2.1] 仅当主重击音层自身预约成功（且未失败/被淘汰）时才转为 scheduled，普通音层成功不得覆盖主重击失败
+        const primaryOk = tracker.isPrimaryScheduled(scheduledAudio);
         const nowAudio = sfx?.getCurrentTime?.() ?? 0;
-        if (scheduledAudio && plan && plan.damageIndexes.length > 0) {
+        if (plan && plan.damageIndexes.length > 0) {
           for (let h = 0; h < plan.damageIndexes.length; h += 1) {
             const dIdx = plan.damageIndexes[h];
             const key = `${sessionId}:${dIdx}:0`;
             const st = impactStates.get(key);
-            if (st && st.drivenBy === "timeline" && st.state === "pending") {
-              st.state = "scheduled";
-              st.fireAtAudioTime = nowAudio + 0.006 + (impactPhase * durationMs) / 1000;
+            if (st && st.drivenBy === "timeline") {
+              if (primaryOk && st.state === "pending") {
+                st.state = "scheduled";
+                st.fireAtAudioTime = nowAudio + 0.006 + (impactPhase * durationMs) / 1000;
+              } else if (tracker.primaryFailed) {
+                st.state = "cancelled";
+              }
             }
           }
         }

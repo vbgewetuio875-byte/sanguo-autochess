@@ -4,6 +4,23 @@
 
 ---
 
+## [2026-12-13] MVP-1.6-R2.1 最小发布补丁完成（166/166 全通），送交 Codex 最终签署放行 — 执行者：Antigravity
+
+### 补丁内容（严格限定在 Codex R2.1 授权 5 文件内，`src/core/*` 零改动）
+- **`src/ui/sfx.js`**：在 `registerVoice()` 成功执行 `start()/stop()` 后同步触发 `onCueStatus({ cue, phase, priority, status: initialStatus })`，使主重击（`priority >= 5`）的预约结果与普通音层完全解耦。
+- **`src/ui/presentation.js`**：新增 `createCueTracker(triggerIdx)`，在首次调度与暂停恢复/解除静音/变速重排时均独立追踪 `primaryScheduled` 与 `primaryFailed`，仅当主重击音层自身预约成功且未失败时才置为 `scheduled`；普通音层成功绝不覆盖主重击失败，失败时保持 `cancelled` 由真实 `damage` 精确补偿一次有效重击。
+- **`tests/mvp16-r2.test.js`**：新增 `R2-14`（首次调度普通音层成功、主重击单独失败 → `damage` 补偿恰好 1 次有效 `played`）、`R2-15`（恢复重排时主重击单独失败 → 不被覆盖、`damage` 补偿恰好 1 次有效 `played`）、`R2-16`（正常路径主重击预约→起播→消费全流程恰好 1 次、零重复补偿）。
+
+### 复验结果
+- **核心绝对冻结核验**：`git diff --exit-code ef77c82 -- src/core/` 退出码 `0`，`git status --short -- src/core/` 为空。
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**166 / 166 全部通过（失败 0）**（68 + 64 + 18 + 16）；`12/12` 透明 PNG 校验通过（`495.8 KB`）；黄金基准 `Seed: 20261212 | Winner: enemy | Rounds: 17 | Events: 519`；`0` 报错、`0` 外部请求。
+- **双分辨率主界面冒烟复验（`http://127.0.0.1:8080/index.html`）**：`1280×800` 4× 完赛（`敌方胜利 519/519`、`.is-dashing=0`、`transform=0`）、`844×390` 六席 `maxBottom=380px <= 390`、`bodyWidth=829 <= 844`、`.is-dashing=0`、`transform=0`、`0` 报错、`0` 外部请求；临时预览服务已关闭。
+
+### 下一步建议
+- 提交 `a250b6e..HEAD`（含完整 40 位 SHA）给 Codex（`gpt-6.3-astra`）执行最终发布签署，获准放行后立即推送 `origin/main` 发布至 GitHub Pages。
+
+---
+
 ## [2026-12-13] MVP-1.6-R2 定向发布整改完成（163/163 全通，R2-A..R2-E 全关闭），送交 Codex 最终放行 — 执行者：Antigravity
 
 ### 整改内容（严格限定在 Codex R2 五项定向范围，`src/core/*` 零改动）

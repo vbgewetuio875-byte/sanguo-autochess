@@ -393,6 +393,15 @@ export function createSfxEngine(options = {}) {
       return false;
     }
 
+    // [R2.1] 真实 start/stop 成功后再回调通知预约/起播状态，确保主重击成功与普通音层完全解耦
+    if (typeof onCueStatus === "function") {
+      try {
+        onCueStatus({ cue: cueName, phase, priority, status: initialStatus });
+      } catch {
+        // ignore
+      }
+    }
+
     // [P2-04 / R2-E] 兜底清理检查 AudioContext 状态与真实音频时钟，suspended 期间绝不提前摘除管理记录
     const cleanupMs = Math.max(60, Math.round((delay + dur + 0.1) * 1000));
     const tid = scheduleHostTimeout(() => {
