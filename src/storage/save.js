@@ -140,8 +140,8 @@ export function loadFormation(options = {}) {
     return fallback("storage_read_error", SAVE_STATUS.FAILED);
   }
 
-  // 1) 优先读取并校验 v2 存档
-  if (rawV2) {
+  // 1) 优先读取并校验 v2 存档（严格区分键不存在 null 与空字符串损坏 ""，禁止空字符串误回退迁移旧 v1）
+  if (rawV2 !== null) {
     let parsed = null;
     try {
       parsed = JSON.parse(rawV2);
@@ -191,7 +191,7 @@ export function loadFormation(options = {}) {
     return fallback("storage_read_error", SAVE_STATUS.FAILED);
   }
 
-  if (!rawV1) {
+  if (rawV1 === null) {
     return fallback("empty", SAVE_STATUS.UNSAVED);
   }
 

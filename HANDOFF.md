@@ -4,6 +4,34 @@
 
 ---
 
+## [2026-12-12] MVP-1.4-R1 整改闭环（34/34 全通，全量 44×44px 触控达标），送交 Codex 复审放行 — 执行者：Antigravity
+
+### 整改内容（全部关闭 Codex 审核 1×P1 + 4×P2，未改动任何战斗数值/算法/黄金基准）
+- **P1-01（阻断：移动端后备胶囊触控区 ≥ 44×44px）**：
+  - `src/ui/battlefield.js` 与 `styles/main.css` 将 `.reserve-pill` 升级为语义化 `<button type="button" class="reserve-pill" aria-expanded="false">` 独立点击容器（`min-width: 44px; min-height: 44px`），内嵌 `.reserve-pill-chip` 保持紧凑视觉，同时同步维护 `aria-expanded` 与 `.is-expanded`；横屏页头测试链接与战场卡片同步保证 ≥ `44×44px` 且维持单屏六席可见。
+- **P2-01（v2 键缺失与空字符串损坏区分）**：
+  - `src/storage/save.js` 改用严格 `rawV2 !== null` / `rawV1 === null` 判断，使 `v2 = ""` 或坏 JSON 直接回退默认而不再回退迁移旧 v1；在 `tests/storage.test.js` 新增 4 种共存/损坏场景断言。
+- **P2-02（v1 迁移写失败提示区分）**：
+  - `src/main.js` 根据 `loaded.saveStatus === SAVE_STATUS.SAVED` 区分迁移通知，写入失败时显示 `warn` 警告（“旧版编队已载入，但 v2 保存失败，当前编队仅在本次会话生效。”）并同步底部保存详情。
+- **P2-03（编队页胜负文案修正）**：
+  - `src/ui/formation.js` 修正为“任一方场上武将全部阵亡且己方后备耗尽时，该方战败；同队 12 武将唯一且四类技能互斥。”与核心引擎及文档完全一致。
+- **P2-04（替补专项断言补强）**：
+  - `tests/battle.test.js` 补强专项 #05（显式断言阵亡者死前持有非零未消费增伤、替补三项状态均为 0、`allFinalUnits` 保留阵亡者独立档案）、#06（断言两条遗计 `status_apply` 均早于 `reserve_enter`）、#07（断言制衡判定失败后重复调用零 RNG 消耗）、#14（锁定每次补位 `defeatedUnitId`、剩余后备 ID 序列、`allFinalUnits` 10 个独立单位且 ID 全部唯一）。
+
+### 验证结果
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**34 / 34 全部通过（失败 0）**。
+- **固定种子 `#20261212` 黄金基准（零漂移，连跑 10 次一致）**：`Winner: enemy | Rounds: 17 | Events: 519 | RemainingReserves: player=无, enemy=无`。
+- **双分辨率浏览器复验**：
+  - 桌面 `1280×800`：编队胜负文案更新、编队/战场均无横向溢出、`0` 控制台报错、`0` 外部请求。
+  - 横屏 `844×390`：
+    - 编队页 `54/54` 可见交互元素全部 ≥ `44×44px`（`.slot-remove-btn` 全部 `44×44`、`#start-battle-btn` `151.69×44`、交换后备顺序 `133.42×44`、`.filter-chip` ≥ `50×44`、页头链接 `147×44`）；无横向溢出（`body=829 <= 844`）。
+    - 战场页 `18/18` 可见交互元素全部 ≥ `44×44px`（4 个 `.reserve-pill` 分别为 `75×44`、`75×44`、`86×44`、`75×44`，同侧间距 `6px` 零重叠；顶边内侧 `y+2` 点击实测准确切换 `.is-expanded` 与 `aria-expanded`；全部控制按钮 `>= 48×44`；6 张 `.battle-unit` 均为 `361×60`，最底席 `bottom=364 <= 390` 单屏完整可见）；无横向溢出（`body=844`），`0` 控制台报错，`0` 外部请求；验证后已关闭本机临时预览服务。
+
+### 下一步建议
+- 提交 `fc06274..HEAD` 整改 diff 给 Codex（`gpt-6.3-astra`）执行只读复审，获准放行后立即 `git push origin main` 发布到 GitHub Pages。
+
+---
+
 ## [2026-12-12] MVP-1.4 3v3 战场与后备按序补位落地完成（33/33 全通），送交 Codex 只读审核 — 执行者：Antigravity
 
 ### 修改内容（严格按 Codex MVP-1.4 规划与执行指令书实施）

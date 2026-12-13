@@ -135,6 +135,54 @@ test("本地存档", "[MVP-1.4 专项#13] 旧 v1 2v2 存档自动迁移至 v2（
   assertDeepEqual(legacyConflict.formation, DEFAULT_PLAYER_FORMATION, "冲突旧存档应安全回退至 MVP-1.4 默认 3+2 编队");
 });
 
+test("本地存档", "[MVP-1.4-R1 P2-01] v2 键缺失、空字符串损坏、JSON 损坏与旧 v1 合法共存时的精确分支", () => {
+  const validV1 = JSON.stringify({
+    version: LEGACY_SAVE_VERSION,
+    seed: 123456,
+    formation: [
+      { mainId: "guanyu", deputyIds: ["zhaoyun"] },
+      { mainId: "zhugeliang", deputyIds: ["liubei"] }
+    ]
+  });
+
+  // 1) v2 为空字符串 "" 且 v1 合法：必须判定 v2 损坏并回退默认，绝不得回退迁移旧 v1
+  const emptyV2Storage = createMemoryStorage();
+  emptyV2Storage.setItem(STORAGE_KEY, "");
+  emptyV2Storage.setItem(LEGACY_STORAGE_KEY, validV1);
+  const emptyV2Res = loadFormation({ storage: emptyV2Storage, heroMap: HERO_MAP });
+  assertEqual(emptyV2Res.restored, false, "v2 为空字符串时不得误恢复");
+  assertEqual(emptyV2Res.migratedFromV1, false, "v2 为空字符串时绝不得回退迁移旧 v1");
+  assertEqual(emptyV2Res.fallbackReason, "corrupted_json", "v2 为空字符串应识别为 corrupted_json");
+  assertEqual(emptyV2Res.saveStatus, SAVE_STATUS.FAILED);
+  assertDeepEqual(emptyV2Res.formation, DEFAULT_PLAYER_FORMATION);
+
+  // 2) v2 为损坏 JSON 且 v1 合法：同样回退默认，绝不得迁移旧 v1
+  const corruptV2Storage = createMemoryStorage();
+  corruptV2Storage.setItem(STORAGE_KEY, "{broken-v2");
+  corruptV2Storage.setItem(LEGACY_STORAGE_KEY, validV1);
+  const corruptV2Res = loadFormation({ storage: corruptV2Storage, heroMap: HERO_MAP });
+  assertEqual(corruptV2Res.restored, false);
+  assertEqual(corruptV2Res.migratedFromV1, false, "v2 JSON 损坏时绝不得迁移旧 v1");
+  assertEqual(corruptV2Res.fallbackReason, "corrupted_json");
+  assertDeepEqual(corruptV2Res.formation, DEFAULT_PLAYER_FORMATION);
+
+  // 3) v2 缺失且 v1 为空字符串 ""：应识别为 corrupted_json 而非 empty
+  const emptyV1Storage = createMemoryStorage();
+  emptyV1Storage.setItem(LEGACY_STORAGE_KEY, "");
+  const emptyV1Res = loadFormation({ storage: emptyV1Storage, heroMap: HERO_MAP });
+  assertEqual(emptyV1Res.restored, false);
+  assertEqual(emptyV1Res.fallbackReason, "corrupted_json", "v1 为空字符串也应视为损坏而非空键");
+  assertEqual(emptyV1Res.saveStatus, SAVE_STATUS.FAILED);
+
+  // 4) 两代键均不存在（null）：回退默认且 fallbackReason === "empty"
+  const freshStorage = createMemoryStorage();
+  const freshRes = loadFormation({ storage: freshStorage, heroMap: HERO_MAP });
+  assertEqual(freshRes.restored, false);
+  assertEqual(freshRes.migratedFromV1, false);
+  assertEqual(freshRes.fallbackReason, "empty");
+  assertDeepEqual(freshRes.formation, DEFAULT_PLAYER_FORMATION);
+});
+
 test("本地存档", "JSON 损坏、版本号不匹配与非法 v2 编队数据均安全回退默认阵容", () => {
   const storage = createMemoryStorage();
 

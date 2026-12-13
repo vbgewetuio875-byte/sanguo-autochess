@@ -111,14 +111,21 @@ export function createBattlefieldView(stageEl) {
         const orderIcon = ORDER_CIRCLES[idx] || `${idx + 1}.`;
         const deps = item.deputyNames?.length ? `副:${item.deputyNames.join("/")}` : "无副将";
         return `
-          <div class="reserve-pill side-${side}" title="${escapeHtml(item.name)}（${escapeHtml(deps)}）">
-            <span class="reserve-order">${orderIcon}</span>
-            <span class="reserve-mini-emblem" style="background:${item.color}">${escapeHtml(item.emblem)}</span>
-            <span class="reserve-pill-text">
-              <strong>${escapeHtml(item.name)}</strong>
-              <span class="reserve-deputies-text">${escapeHtml(deps)}</span>
+          <button
+            type="button"
+            class="reserve-pill side-${side}"
+            aria-expanded="false"
+            title="${escapeHtml(item.name)}（${escapeHtml(deps)}）"
+          >
+            <span class="reserve-pill-chip">
+              <span class="reserve-order">${orderIcon}</span>
+              <span class="reserve-mini-emblem" style="background:${item.color}">${escapeHtml(item.emblem)}</span>
+              <span class="reserve-pill-text">
+                <strong>${escapeHtml(item.name)}</strong>
+                <span class="reserve-deputies-text">${escapeHtml(deps)}</span>
+              </span>
             </span>
-          </div>
+          </button>
         `;
       })
       .join("");
@@ -485,7 +492,10 @@ export function createBattlefieldView(stageEl) {
   stageEl.addEventListener("click", (event) => {
     const toggleTarget = event.target.closest(".battle-unit, .reserve-pill");
     if (toggleTarget) {
-      toggleTarget.classList.toggle("is-expanded");
+      const expanded = toggleTarget.classList.toggle("is-expanded");
+      if (toggleTarget.hasAttribute("aria-expanded")) {
+        toggleTarget.setAttribute("aria-expanded", String(expanded));
+      }
     }
   });
 

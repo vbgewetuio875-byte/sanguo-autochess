@@ -829,6 +829,16 @@ test("MVP-1.4 3v3 专项", "[专项#05] 两名后备 FIFO 连续补位、独立 
     maxRounds: 2
   });
 
+  // [P2-04 ①] 显式证明原阵亡者死亡前确实持有非零增伤且未被消费，替补三项状态均为 0，且 allFinalUnits 保留原阵亡者独立档案
+  const eMainGain = res.events.find(
+    (e) => e.type === "status_apply" && e.targetId === "enemy-starter-0" && e.field === "nextDealBonus"
+  );
+  const eMainConsumes = res.events.filter(
+    (e) => e.type === "status_consume" && e.unitId === "enemy-starter-0"
+  );
+  assert(Boolean(eMainGain) && eMainGain.applied > 0 && eMainGain.value > 0, "原阵亡者死亡前必须明确持有非零增伤状态");
+  assertEqual(eMainConsumes.length, 0, "原阵亡者死亡前未曾消费该增伤");
+
   const enters = res.events.filter((e) => e.type === "reserve_enter");
   assertEqual(enters.length, 2, "两轮击杀应触发 2 次后备 FIFO 补位");
   assertEqual(enters[0].unit.id, "enemy-reserve-0", "先出队的必须是后备 1（enemy-reserve-0）");
@@ -836,8 +846,18 @@ test("MVP-1.4 3v3 专项", "[专项#05] 两名后备 FIFO 连续补位、独立 
   assertEqual(enters[0].defeatedUnitId, "enemy-starter-0");
   assertEqual(enters[0].unit.hp, 100);
   assertEqual(enters[0].unit.nextDealBonus, 0, "替补绝不得继承阵亡者的增伤状态");
+  assertEqual(enters[0].unit.nextDealPenalty, 0, "替补降伤状态必须为 0");
+  assertEqual(enters[0].unit.nextTakenReduction, 0, "替补受击减免状态必须为 0");
   assertEqual(enters[0].remainingReserves.length, 1);
   assertEqual(enters[0].remainingReserves[0].id, "enemy-reserve-1");
+
+  const deadStarterArchive = res.allFinalUnits.find((u) => u.id === "enemy-starter-0");
+  assert(Boolean(deadStarterArchive) && deadStarterArchive.alive === false, "allFinalUnits 必须保留原阵亡者独立档案");
+  assertEqual(
+    deadStarterArchive.nextDealBonus + deadStarterArchive.nextDealPenalty + deadStarterArchive.nextTakenReduction,
+    0,
+    "原阵亡者阵亡后一次性状态必须已清零"
+  );
 
   assertEqual(enters[1].unit.id, "enemy-reserve-1", "次出队的必须是后备 2（enemy-reserve-1）");
   assertEqual(enters[1].slotIndex, 0);
@@ -872,6 +892,15 @@ test("MVP-1.4 3v3 专项", "[专项#06] 郭嘉·遗计阵亡必发保护场上 2
 
   const shields = res.events.filter((e) => e.type === "status_apply" && e.skillName === "遗计");
   assertEqual(shields.length, 2, "3v3 场上另有 2 名存活队友时，遗计应恰好保护 2 人");
+  // [P2-04 ②] 显式断言两条遗计 status_apply 均发生于 reserve_enter 之前
+  const shieldIndices = res.events
+    .map((e, idx) => (e.type === "status_apply" && e.skillName === "遗计" ? idx : -1))
+    .filter((idx) => idx >= 0);
+  assertEqual(shieldIndices.length, 2);
+  assert(
+    shieldIndices.every((idx) => idx > yjIdx && idx < enterIdx),
+    "两条遗计 status_apply 均必须发生于 skill_trigger 之后、reserve_enter 之前"
+  );
   assertDeepEqual(
     shields.map((s) => s.targetId).sort(),
     ["player-starter-1", "player-starter-2"],
@@ -906,6 +935,40 @@ test("MVP-1.4 3v3 专项", "[专项#07] 后备携带孙权·制衡：待命期�
   const enterIdx = res.events.findIndex((e) => e.type === "reserve_enter" && e.unit.id === "player-reserve-0");
   const passiveIdx = res.events.findIndex((e) => e.type === "passive_apply" && e.unitId === "player-reserve-0");
   assert(enterIdx >= 0 && passiveIdx === enterIdx + 1, "入场被动必须紧跟在 reserve_enter 之后判定");
+
+  // [P2-04 ③] 制衡首次判定失败后的幂等性：重复调用不得再次判定且不得消耗任何 RNG
+  let rollCalls = 0;
+  const trackedRng = {
+    roll(chance) {
+      rollCalls += 1;
+      return chance >= 1;
+    }
+  };
+  const failUnit = {
+    id: "player-reserve-0",
+    name: "制衡失败测",
+    side: "player",
+    slotIndex: 0,
+    baseStats: { might: 80, intellect: 80, command: 90, troops: 1000 },
+    might: 80,
+    intellect: 80,
+    command: 90,
+    hp: 1000,
+    maxHp: 1000,
+    passiveEvaluated: false,
+    passiveApplied: false,
+    skills: { [SKILL_TYPES.PASSIVE]: { hero: HERO_MAP.sunquan, skill: { ...HERO_MAP.sunquan.skill, chance: 0 } } }
+  };
+  const failEvs = [];
+  assertEqual(applyPassiveSkill(failUnit, trackedRng, failEvs, 2), false, "0% 首次判定应失败");
+  assertEqual(rollCalls, 1, "首次判定恰好消耗 1 次 roll");
+  assertEqual(failUnit.passiveEvaluated, true, "判定失败后仍须标记 passiveEvaluated=true");
+  assertEqual(failUnit.passiveApplied, false);
+  // 即使将概率改为 100% 再次调用，也不得重新判定或消耗 RNG
+  failUnit.skills[SKILL_TYPES.PASSIVE].skill.chance = 1;
+  assertEqual(applyPassiveSkill(failUnit, trackedRng, failEvs, 3), false, "首次判定失败后重复调用不得重新触发");
+  assertEqual(rollCalls, 1, "重复调用必须零 RNG 消耗");
+  assertEqual(failEvs.length, 0, "未触发不得产生 passive_apply 事件");
 });
 
 test("MVP-1.4 3v3 专项", "[专项#08] 张飞·咆哮击杀原目标触发补位后立即停段，绝不攻击刚补位的新替补", () => {
@@ -1042,14 +1105,31 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
 
   const reserveEnters = first.events.filter((e) => e.type === "reserve_enter");
   assertDeepEqual(
-    reserveEnters.map((e) => `${e.round}:${e.unit.id}@${e.slotIndex}`),
+    reserveEnters.map((e) => `${e.round}:${e.defeatedUnitId}->${e.unit.id}@${e.slotIndex}`),
     [
-      "5:enemy-reserve-0@0",
-      "7:player-reserve-0@2",
-      "8:player-reserve-1@1",
-      "10:enemy-reserve-1@0"
+      "5:enemy-starter-0->enemy-reserve-0@0",
+      "7:player-starter-2->player-reserve-0@2",
+      "8:player-starter-1->player-reserve-1@1",
+      "10:enemy-reserve-0->enemy-reserve-1@0"
     ],
-    "MVP-1.4 实测后备 FIFO 补位序列基准"
+    "MVP-1.4 实测后备 FIFO 补位序列与 defeatedUnitId 基准"
+  );
+  // [P2-04 ④] 锁定每次补位后的剩余后备队列 ID、allFinalUnits 共 10 个独立参战单位且 ID 全部唯一
+  assertDeepEqual(
+    reserveEnters.map((e) => e.remainingReserves.map((r) => r.id)),
+    [
+      ["enemy-reserve-1"],
+      ["player-reserve-1"],
+      [],
+      []
+    ],
+    "每次补位后的剩余后备队列 ID 基准"
+  );
+  assertEqual(first.allFinalUnits.length, 10, "双方 6 首发 + 4 后备全部参战，allFinalUnits 应共计 10 个独立单位");
+  assertEqual(
+    new Set(first.allFinalUnits.map((u) => u.id)).size,
+    10,
+    "全部 10 个参战单位 ID 必须严格唯一"
   );
 
   const hpMap = Object.fromEntries(first.finalUnits.map((u) => [u.id, `${u.hp}/${u.maxHp}`]));

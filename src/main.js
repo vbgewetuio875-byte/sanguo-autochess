@@ -36,8 +36,14 @@ function bootstrapApp() {
   let initialNotice = "";
   let initialNoticeType = "info";
   if (loaded.migratedFromV1) {
-    initialNotice = "已将旧版 2v2 存档自动迁移为 3v3 编队（v2），您可继续补充第 3 席与后备武将。";
-    initialNoticeType = "success";
+    if (loaded.saveStatus === SAVE_STATUS.SAVED) {
+      initialNotice = "旧版编队已迁移并保存为 v2，您可继续补充第 3 席与后备武将。";
+      initialNoticeType = "success";
+    } else {
+      initialNotice = "旧版编队已载入，但 v2 保存失败，当前编队仅在本次会话生效。";
+      initialNoticeType = "warn";
+      currentSaveDetail = "v2 写入失败，仅本次会话生效";
+    }
   } else if (loaded.restored) {
     initialNotice = "已从本地存档自动恢复上次 3v3 编队。";
     initialNoticeType = "success";

@@ -934,12 +934,32 @@ input {
 .reserve-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.reserve-pill-chip {
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
   background: rgba(30, 45, 74, 0.92);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   font-size: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.reserve-pill.is-expanded .reserve-pill-chip {
+  border-color: var(--gold);
 }
 
 .reserve-order {
@@ -1489,19 +1509,19 @@ input {
 
 @media (max-height: 460px) {
   .app-shell {
-    padding: 4px 6px 6px;
-    gap: 4px;
+    padding: 3px 6px 5px;
+    gap: 3px;
   }
   .app-header {
-    padding: 4px 8px;
+    padding: 1px 8px;
     border-radius: 8px;
   }
   .app-header h1 {
     font-size: 14px;
   }
   .header-actions .btn-link {
-    min-height: 30px;
-    padding: 4px 10px;
+    min-height: 44px;
+    padding: 0 10px;
     font-size: 12px;
   }
   .mvp-badge,
@@ -1526,23 +1546,28 @@ input {
     gap: 5px;
   }
   .battle-view {
-    gap: 4px;
+    gap: 3px;
   }
   .battle-controls-bar {
-    padding: 4px 8px;
+    padding: 2px 8px;
     gap: 6px;
   }
   .battle-stage {
-    padding: 6px;
+    padding: 4px 6px;
   }
   .battle-stage-inner {
-    gap: 5px;
+    gap: 4px;
   }
   .reserve-corner {
-    padding: 3px 7px;
+    padding: 0 7px;
     gap: 6px;
+    min-height: 44px;
   }
   .reserve-pill {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .reserve-pill-chip {
     padding: 2px 6px;
     font-size: 11px;
   }
@@ -1552,16 +1577,17 @@ input {
     font-size: 10px;
   }
   .arena-column {
-    gap: 4px;
+    gap: 3px;
   }
   .battle-arena {
     grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
     gap: 6px;
   }
   .battle-unit {
-    padding: 4px 7px;
+    padding: 3px 7px;
     gap: 2px;
     border-radius: 8px;
+    min-height: 48px;
   }
   .unit-card-top {
     gap: 6px;
