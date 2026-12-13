@@ -51,7 +51,8 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
-export function createFormationView(container, callbacks) {
+export function createFormationView(container, callbacks, options = {}) {
+  const { basePath = "./" } = options;
   bindPortraitFallbacks(container);
   let state = {
     formation: { starters: [], reserves: [] },
@@ -106,6 +107,7 @@ export function createFormationView(container, callbacks) {
               emblem: hero.emblem,
               color: hero.color,
               className: "roster-portrait-thumb",
+              basePath,
               slotToken: `roster-${hero.id}`
             })}
             <span class="hero-card-info">
@@ -178,6 +180,7 @@ export function createFormationView(container, callbacks) {
             emblem: occupiedHero.emblem,
             color: occupiedHero.color,
             className: isMain ? "slot-main-portrait-thumb" : "slot-deputy-portrait-thumb",
+            basePath,
             slotToken: `slot-${section}-${squadIndex}-${role}-${slotIndex}-${occupiedHero.id}`
           })}
           <strong>${escapeHtml(occupiedHero.name)}</strong>
@@ -405,6 +408,7 @@ export function createFormationView(container, callbacks) {
                 emblem: hero.emblem,
                 color: hero.color,
                 className: "detail-portrait-box",
+                basePath,
                 slotToken: `detail-${hero.id}`
               })}
               ${renderFactionFrameSvg(hero.faction)}

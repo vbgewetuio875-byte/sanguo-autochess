@@ -2060,10 +2060,83 @@ input {
   animation: castPulse 0.42s ease;
 }
 
+/* [P1-03] 差异化技能起势动作（actorPose 实际参与演出） */
+.anim-pose-windup_lunge .hero-portrait-frame { animation: poseWindup 0.44s ease; }
+.anim-pose-roar_lean .hero-portrait-frame { animation: poseRoar 0.42s ease; }
+.anim-pose-float_cast .hero-portrait-frame { animation: poseFloat 0.52s ease; }
+.anim-pose-heavy_charge .hero-portrait-frame { animation: poseHeavy 0.46s ease; }
+.anim-pose-swift_guard .hero-portrait-frame { animation: poseSwift 0.38s ease; }
+.anim-pose-fan_wave .hero-portrait-frame { animation: poseFan 0.44s ease; }
+.anim-pose-pulse_brace .hero-portrait-frame { animation: posePulseBrace 0.46s ease; }
+.anim-pose-benevolent_raise .hero-portrait-frame { animation: poseFloat 0.48s ease; }
+.anim-pose-scroll_flash .hero-portrait-frame { animation: poseScroll 0.44s ease; }
+.anim-pose-counter_brace .hero-portrait-frame { animation: poseCounter 0.4s ease; }
+.anim-pose-sovereign_command .hero-portrait-frame { animation: poseCommand 0.48s ease; }
+
 @keyframes castPulse {
   0% { filter: brightness(1); transform: scale(1); }
   45% { filter: brightness(1.32) drop-shadow(0 0 12px rgba(250, 204, 21, 0.85)); transform: scale(1.06); }
   100% { filter: brightness(1); transform: scale(1); }
+}
+
+@keyframes poseWindup {
+  0% { transform: translateX(0) rotate(0deg); }
+  30% { transform: translateX(-8px) rotate(-4deg) scale(1.04); }
+  65% { transform: translateX(12px) rotate(3deg) scale(1.08); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+@keyframes poseRoar {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.12) translateY(-3px); }
+  50% { transform: scale(1.05) translateX(-4px); }
+  75% { transform: scale(1.1) translateX(4px); }
+}
+
+@keyframes poseFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-9px) scale(1.06); }
+}
+
+@keyframes poseHeavy {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.08, 0.92) translateY(3px); }
+  70% { transform: scale(0.96, 1.1) translateY(-6px); }
+  100% { transform: scale(1); }
+}
+
+@keyframes poseSwift {
+  0%, 100% { transform: translateX(0) skewX(0deg); }
+  45% { transform: translateX(8px) skewX(-6deg) scale(1.05); }
+}
+
+@keyframes poseFan {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  40% { transform: rotate(-6deg) translateY(-4px) scale(1.06); }
+  70% { transform: rotate(4deg) scale(1.03); }
+}
+
+@keyframes posePulseBrace {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.1); }
+  50% { transform: scale(0.96); }
+  75% { transform: scale(1.12); }
+}
+
+@keyframes poseScroll {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(3deg) scale(1.05); }
+}
+
+@keyframes poseCounter {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-7px) scale(1.06); }
+  65% { transform: translateX(7px) scale(1.08); }
+}
+
+@keyframes poseCommand {
+  0%, 100% { transform: scale(1) translateY(0); }
+  45% { transform: scale(1.1) translateY(-5px); }
 }
 
 /* ===== 音效开关与音量浮层 ===== */
@@ -2108,7 +2181,13 @@ input {
 
 .audio-popover input[type="range"] {
   width: 100%;
-  min-height: 32px;
+  min-width: 150px;
+  min-height: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
   accent-color: var(--gold);
 }
 
@@ -2318,7 +2397,8 @@ input {
   .anim-lunge-left,
   .anim-hit,
   .anim-enter,
-  .anim-cast-glow .hero-portrait-frame {
+  .anim-cast-glow .hero-portrait-frame,
+  [class*="anim-pose-"] .hero-portrait-frame {
     animation: none !important;
   }
   .battle-seat-unit.anim-hit .hero-portrait-frame {

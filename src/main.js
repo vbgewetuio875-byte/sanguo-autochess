@@ -95,15 +95,10 @@ function bootstrapApp() {
     }
   });
 
-  // 页面切到后台时自动安全静音与暂停无意义渲染
+  // [P1-01] 页面切到后台时交由播放器统一暂停事件定时器、VFX 与 SFX；返回前台仅恢复非手动/非浮层阻塞的播放
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        sfx.stopAll();
-        vfx.pause();
-      } else if (!battleRoot.hidden && playback?.getState?.().status === "playing") {
-        vfx.resume();
-      }
+      playback?.setHiddenPaused?.(Boolean(document.hidden));
     });
   }
 
@@ -219,7 +214,8 @@ function bootstrapApp() {
       });
     },
 
-    onClearAll() {
+    // [P1-02] 严格保持与 formation.js 约定的 onClear 回调名称
+    onClear() {
       currentFormation = createEmptyFormation();
       const saveRes = persistCurrentFormation();
       formationView.setState({

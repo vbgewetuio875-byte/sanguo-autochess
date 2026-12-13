@@ -110,7 +110,7 @@
     import { runBattle } from "../src/core/battle.js";
     import { getPortraitUrl } from "../src/ui/portraits.js";
 
-    const report = runAllTests();
+    const report = await runAllTests();
     const summaryEl = document.getElementById("summary");
     const casesEl = document.getElementById("cases");
     const sampleEl = document.getElementById("sample-log");

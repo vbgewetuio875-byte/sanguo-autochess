@@ -8,6 +8,7 @@ import {
   renderFactionFrameSvg,
   renderPortraitMarkup
 } from "./portraits.js";
+import { getSkillVfxPreset } from "./vfx-presets.js";
 
 function escapeHtml(text) {
   return String(text ?? "")
@@ -42,7 +43,7 @@ export function createBattlefieldView(stageEl, options = {}) {
     stageEl.querySelectorAll(".float-pop").forEach((n) => n.remove());
     stageEl
       .querySelectorAll(
-        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow"
+        ".anim-lunge-right, .anim-lunge-left, .anim-hit, .anim-enter, .anim-cast-glow, [class*='anim-pose-']"
       )
       .forEach((n) => {
         n.classList.remove(
@@ -52,6 +53,9 @@ export function createBattlefieldView(stageEl, options = {}) {
           "anim-enter",
           "anim-cast-glow"
         );
+        for (const cls of [...n.classList]) {
+          if (cls.startsWith("anim-pose-")) n.classList.remove(cls);
+        }
       });
     const banner = stageEl.querySelector("#stage-skill-banner");
     if (banner) {
@@ -555,7 +559,9 @@ export function createBattlefieldView(stageEl, options = {}) {
           u.intellect = ev.intellect;
           u.command = ev.command;
           updateUnitDom(ev.unitId);
+          const pose = getSkillVfxPreset(ev.skillId || "zhi_heng")?.actorPose;
           pulseClass(getUnitEl(ev.unitId), "anim-cast-glow", animScale + 120);
+          if (pose) pulseClass(getUnitEl(ev.unitId), `anim-pose-${pose}`, animScale + 140);
           spawnFloat(ev.unitId, `被动·${ev.skillName}`, "passive");
         }
         flashSkillBanner(`${ev.unitName} · 【${ev.skillName}】`, "passive", animScale + 200);
@@ -572,7 +578,9 @@ export function createBattlefieldView(stageEl, options = {}) {
 
       case "skill_trigger": {
         const el = getUnitEl(ev.actorId);
+        const pose = getSkillVfxPreset(ev.skillId)?.actorPose;
         pulseClass(el, "anim-cast-glow", animScale + 160);
+        if (pose) pulseClass(el, `anim-pose-${pose}`, animScale + 180);
         const suffix = ev.isDeathTrigger
           ? "·阵亡必发"
           : ev.isChain

@@ -4,6 +4,27 @@
 
 ---
 
+## [2026-12-13] MVP-1.5-R1 定向整改闭环（63/63 全通，P1×3 与 P2×4 全部关闭），送交 Codex 复审放行 — 执行者：Antigravity
+
+### 整改内容（全部关闭 Codex 审核 3×P1 + 4×P2，`src/core/*` 严格零改动）
+- **P1-01（后台暂停与多原因暂停生命周期）**：`src/ui/playback.js` 引入 `pauseReasons` 集合（`"manual"` / `"inspect"` / `"hidden"`）与 `setHiddenPaused(isHidden)`，`src/main.js` `visibilitychange` 交由播放器统一托管，`src/ui/vfx.js` 在 `paused` 状态下拒绝新特效入队；后台期间事件游标、VFX 队列、新音源均严格归零，且手动暂停/详情浮层未关闭/已终局时切回前台绝不误恢复。
+- **P1-02（恢复 `onClear` 回调契约）**：`src/main.js` 恢复 `onClear()` 与 `src/ui/formation.js` 清空按钮完全一致；浏览器实测点击「清空」后首发/后备清零、禁止开战、刷新恢复空存档、点「恢复默认」可正常开战，并新增真实按钮点击回归测试。
+- **P1-03（12 种专属粒子物理与 `actorPose` 差异化演出）**：`src/ui/vfx.js` 完整落实全部 12 种 `particleMode` 物理轨迹（月牙切线、3 波分段径向、正弦热流上升、高重力抛落、自身螺旋轨道、二次贝塞尔火羽、双段心跳脉冲、缓慢春晖上升、星轨直线汇聚、窄锥定向钢芒、锁链推进、双臂江潮旋涡）并在 `B02` 中实际步进多帧验证轨迹/重力/角速度差异；`src/ui/battlefield.js` 与 `styles/main.css` 将 11 种 `actorPose` 接入实际起势动画（并在 `prefers-reduced-motion` 下安全禁用）。
+- **P2-01（画框 DOM 零隐藏文字、按需动态降级）**：`src/ui/portraits.js` 正常显示仅渲染 `<img>`（以 `data-fallback-*` 缓存降级参数，仅 `error` 时动态创建 `.portrait-fallback-emblem`）；战场 6 席 `.hero-portrait-frame` 实测 `textContent.trim()` 严格为 `["蜀","蜀","魏","蜀","吴","蜀"]`，`.portrait-fallback-emblem` 数为 `0`。
+- **P2-02（音量滑块 `44×44px` 触控热区）**：`styles/main.css` 将 `.audio-popover input[type="range"]` 提升为 `min-width: 150px; min-height: 44px; height: 44px`，`844×390` 横屏展开实测滑块 `154×44px`、浮层 `right=696<=844` / `bottom=197<=390`，拖动调节至 `60%` 立即生效。
+- **P2-03（真异步测试执行器 + 严格 C03/C05）**：`tests/runner.js` 升级 `async runAllTests()` 并在 `tests/test-runner.html` 使用 `await`；`C03` 改为 `async` 真正等待 `unlock()` Promise；`C05` 区分预约结束 `stop(when)` 与静音主动立即 `stop()`（无参 `immediateStops > 0`）。
+- **P2-04（SVG 边框渐变 ID 全局唯一）**：`src/ui/portraits.js` 为每次 `renderFactionFrameSvg()` 递增唯一序列后缀，战场实测 12 个 `<linearGradient id>` 全部唯一（`duplicateGradientIds === 0`）。
+
+### 验证结果
+- **核心冻结证明**：`git diff 5f01d75 -- src/core/` 输出为空。
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**63 / 63 全部通过（失败 0）**；12/12 PNG 透明资产通过（`495.8 KB`）；黄金基准零漂移（`#20261212 → enemy / 17 / 519`）；`0` 控制台报错、`0` 失败请求、`0` 外部请求。
+- **双分辨率实测**：桌面 `1280×800` 清空/刷新/恢复默认开战、纯立绘框零隐藏文字、12 个唯一 SVG 渐变 ID 全通过；横屏 `844×390` 音量滑块 `154×44px` 未越界、6 席 `bottom <= 380` 单屏可见、全量触控 `>= 44×44px`、`0` 报错、`0` 外链；验证后已关闭本机临时预览服务。
+
+### 下一步建议
+- 提交 `66a7298..HEAD` 整改 diff 给 Codex（`gpt-6.3-astra`）执行只读复审，获正式放行后立即推送 `origin/main` 发布至 GitHub Pages。
+
+---
+
 ## [2026-12-13] MVP-1.5 Q版破框立绘、华丽国别边框与 12 技能特效/音效落地完成（60/60 全通），送交 Codex 只读审核 — 执行者：Antigravity
 
 ### 修改内容（严格冻结 `src/core/*`，零改动战斗逻辑与黄金基准）

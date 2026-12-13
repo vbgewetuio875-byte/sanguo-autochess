@@ -117,27 +117,181 @@ export function createVfxEngine(options = {}) {
     return true;
   }
 
-  function spawnParticles(origin, count, color, style) {
-    if (!origin) return;
+  // [P1-03] 12 种专属粒子运动物理初始化，严禁全部退化为普通放射
+  function spawnParticles({ from, targets, count, primary, secondary, mode }) {
+    const origin = from || targets[0] || { x: width / 2, y: height / 2 };
+    const tgt = targets[0] || from || origin;
     const cap = getParticleCap();
     const actualCount = reducedMotion ? Math.min(5, Math.ceil(count / 4)) : count;
+    const dx = tgt.x - origin.x;
+    const dy = tgt.y - origin.y;
+    const baseAngle = Math.atan2(dy || 0.001, dx || 1);
+
     for (let i = 0; i < actualCount; i += 1) {
       if (particles.length >= cap) {
         particles.shift();
       }
-      const angle = (Math.PI * 2 * i) / Math.max(1, actualCount) + ((i * 37) % 13) * 0.04;
-      const spd = style === "rise" ? 28 + (i % 5) * 14 : 55 + (i % 7) * 26;
-      particles.push({
-        x: origin.x + Math.cos(angle) * 6,
-        y: origin.y + Math.sin(angle) * 6,
-        vx: style === "rise" ? Math.cos(angle) * 18 : Math.cos(angle) * spd,
-        vy: style === "rise" ? -Math.abs(spd) - 18 : Math.sin(angle) * spd,
-        size: style === "heavy" ? 3.5 + (i % 3) * 1.4 : 2 + (i % 3) * 1.1,
-        color,
+      const frac = actualCount > 1 ? i / (actualCount - 1) : 0.5;
+      const col = i % 2 === 0 ? secondary || primary : primary;
+      const base = {
+        mode: mode || "burst",
+        x: origin.x,
+        y: origin.y,
+        ox: origin.x,
+        oy: origin.y,
+        tx: tgt.x,
+        ty: tgt.y,
+        vx: 0,
+        vy: 0,
+        angle: (Math.PI * 2 * i) / Math.max(1, actualCount),
+        radius: 18 + (i % 4) * 7,
+        omega: 0,
+        gravity: 0,
+        swayFreq: 0,
+        swayAmp: 0,
+        delay: 0,
+        size: 2.2 + (i % 3) * 1.0,
+        color: col,
         life: 0,
-        maxLife: 0.34 + (i % 4) * 0.1,
-        style
-      });
+        maxLife: 0.38 + (i % 4) * 0.08
+      };
+
+      switch (mode) {
+        case "arc_sparks": {
+          // 关羽·武圣：沿月牙弧切线飞散
+          const a = baseAngle + (frac - 0.5) * 2.1;
+          const tangent = a + (dx >= 0 ? Math.PI / 2 : -Math.PI / 2);
+          base.x = tgt.x + Math.cos(a) * 34;
+          base.y = tgt.y + Math.sin(a) * 34;
+          base.vx = Math.cos(tangent) * (95 + (i % 4) * 24);
+          base.vy = Math.sin(tangent) * (95 + (i % 4) * 24);
+          break;
+        }
+        case "radial_shock": {
+          // 张飞·咆哮：分段 3 波径向冲击波粒子
+          const wave = i % 3;
+          base.delay = wave * 0.09;
+          const spd = 115 + wave * 35;
+          base.vx = Math.cos(base.angle) * spd;
+          base.vy = Math.sin(base.angle) * spd;
+          base.size = 3 + wave * 0.6;
+          break;
+        }
+        case "rising_embers": {
+          // 诸葛亮·火计：火星上升 + 横向热流正弦摆动
+          const anchor = targets.length > 0 ? targets[i % targets.length] : tgt;
+          base.x = anchor.x + (frac - 0.5) * 46;
+          base.y = anchor.y + 18;
+          base.vx = 0;
+          base.vy = -(75 + (i % 5) * 18);
+          base.swayFreq = 9 + (i % 3) * 3;
+          base.swayAmp = 48;
+          break;
+        }
+        case "heavy_debris": {
+          // 典韦·强袭：强重力铁石碎屑抛物落体
+          base.x = tgt.x + (frac - 0.5) * 26;
+          base.y = tgt.y;
+          base.vx = (frac - 0.5) * 180;
+          base.vy = -(130 + (i % 4) * 32);
+          base.gravity = 380;
+          base.size = 3.8 + (i % 3) * 1.2;
+          break;
+        }
+        case "spiral_orbit": {
+          // 赵云·龙胆：环绕施法者自身螺旋升腾
+          base.ox = origin.x;
+          base.oy = origin.y;
+          base.radius = 28 + (i % 3) * 9;
+          base.omega = 9.5;
+          base.vy = -42;
+          base.x = origin.x + Math.cos(base.angle) * base.radius;
+          base.y = origin.y + Math.sin(base.angle) * base.radius * 0.55;
+          break;
+        }
+        case "curved_feathers": {
+          // 周瑜·反间：沿二次贝塞尔高抛弧线飞射目标的火羽
+          base.ox = origin.x;
+          base.oy = origin.y;
+          base.tx = tgt.x + (frac - 0.5) * 18;
+          base.ty = tgt.y + (frac - 0.5) * 18;
+          base.delay = (i % 5) * 0.035;
+          base.maxLife = 0.44;
+          break;
+        }
+        case "heartbeat_embers": {
+          // 黄盖·苦肉：双段心跳脉冲扩散
+          const beat = i % 2;
+          base.delay = beat * 0.16;
+          const spd = beat === 0 ? 78 : 128;
+          base.vx = Math.cos(base.angle) * spd;
+          base.vy = Math.sin(base.angle) * spd;
+          break;
+        }
+        case "ascending_motes": {
+          // 刘备·仁德：缓慢轻盈上升春晖光点
+          const anchor = targets.length > 0 && i % 2 === 1 ? targets[0] : origin;
+          base.x = anchor.x + (frac - 0.5) * 40;
+          base.y = anchor.y + 20;
+          base.vy = -(36 + (i % 4) * 9);
+          base.swayFreq = 4.5;
+          base.swayAmp = 18;
+          base.maxLife = 0.58;
+          break;
+        }
+        case "constellation_links": {
+          // 郭嘉·遗计：星光沿直线从郭嘉汇聚至实际受惠队友
+          const ally = targets.length > 0 ? targets[i % targets.length] : origin;
+          base.ox = origin.x;
+          base.oy = origin.y;
+          base.tx = ally.x;
+          base.ty = ally.y;
+          base.delay = frac * 0.14;
+          base.maxLife = 0.42;
+          break;
+        }
+        case "steel_shards": {
+          // 夏侯惇·刚烈：窄锥角高速寒铁碎芒定向射向伤害来源
+          const spread = baseAngle + (frac - 0.5) * 0.42;
+          const spd = 165 + (i % 4) * 32;
+          base.x = origin.x;
+          base.y = origin.y;
+          base.vx = Math.cos(spread) * spd;
+          base.vy = Math.sin(spread) * spd;
+          break;
+        }
+        case "imperial_chains": {
+          // 曹操·奸雄：沿施法者与目标连线依次推进的锁链光珠
+          base.ox = origin.x;
+          base.oy = origin.y;
+          base.tx = tgt.x;
+          base.ty = tgt.y;
+          base.delay = frac * 0.18;
+          base.maxLife = 0.36;
+          base.size = 3.2;
+          break;
+        }
+        case "tide_vortex": {
+          // 孙权·制衡：双旋臂江潮旋涡由内向外旋转扩张并上扬
+          base.ox = origin.x;
+          base.oy = origin.y;
+          base.radius = 14 + (i % 3) * 6;
+          base.omega = (i % 2 === 0 ? 1 : -1) * 7.8;
+          base.vy = -28;
+          base.x = origin.x + Math.cos(base.angle) * base.radius;
+          base.y = origin.y + Math.sin(base.angle) * base.radius;
+          break;
+        }
+        default: {
+          const spd = 65 + (i % 6) * 22;
+          base.x = tgt.x;
+          base.y = tgt.y;
+          base.vx = Math.cos(base.angle) * spd;
+          base.vy = Math.sin(base.angle) * spd;
+          break;
+        }
+      }
+      particles.push(base);
     }
   }
 
@@ -675,17 +829,47 @@ export function createVfxEngine(options = {}) {
       }
     }
 
+    const ptDt = dtSec * (speed >= 4 ? 1.8 : speed >= 2 ? 1.3 : 1);
     for (let i = particles.length - 1; i >= 0; i -= 1) {
       const pt = particles[i];
-      pt.life += dtSec * (speed >= 4 ? 1.8 : speed >= 2 ? 1.3 : 1);
+      if (pt.delay > 0) {
+        pt.delay -= ptDt;
+        continue;
+      }
+      pt.life += ptDt;
       if (pt.life >= pt.maxLife) {
         particles.splice(i, 1);
         continue;
       }
-      pt.x += pt.vx * dtSec;
-      pt.y += pt.vy * dtSec;
-      if (pt.style === "heavy") pt.vy += 120 * dtSec;
-      const alpha = clamp01(1 - pt.life / pt.maxLife);
+      const prog = clamp01(pt.life / pt.maxLife);
+      if (pt.mode === "spiral_orbit") {
+        pt.angle += pt.omega * ptDt;
+        pt.oy += pt.vy * ptDt;
+        pt.x = pt.ox + Math.cos(pt.angle) * pt.radius;
+        pt.y = pt.oy + Math.sin(pt.angle) * pt.radius * 0.55;
+      } else if (pt.mode === "tide_vortex") {
+        pt.angle += pt.omega * ptDt;
+        pt.radius += 54 * ptDt;
+        pt.oy += pt.vy * ptDt;
+        pt.x = pt.ox + Math.cos(pt.angle) * pt.radius;
+        pt.y = pt.oy + Math.sin(pt.angle) * pt.radius * 0.72;
+      } else if (pt.mode === "curved_feathers") {
+        const mx = (pt.ox + pt.tx) / 2;
+        const my = Math.min(pt.oy, pt.ty) - 56;
+        const t = easeInOutQuad(prog);
+        pt.x = (1 - t) * (1 - t) * pt.ox + 2 * (1 - t) * t * mx + t * t * pt.tx;
+        pt.y = (1 - t) * (1 - t) * pt.oy + 2 * (1 - t) * t * my + t * t * pt.ty;
+      } else if (pt.mode === "constellation_links" || pt.mode === "imperial_chains") {
+        const t = easeOutCubic(prog);
+        pt.x = lerp(pt.ox, pt.tx, t);
+        pt.y = lerp(pt.oy, pt.ty, t);
+      } else {
+        if (pt.gravity) pt.vy += pt.gravity * ptDt;
+        const swayVx = pt.swayFreq ? Math.sin(pt.life * pt.swayFreq) * pt.swayAmp : 0;
+        pt.x += (pt.vx + swayVx) * ptDt;
+        pt.y += pt.vy * ptDt;
+      }
+      const alpha = clamp01(1 - prog);
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = pt.color;
@@ -724,7 +908,8 @@ export function createVfxEngine(options = {}) {
   }
 
   function enqueue(preset, { from = null, targets = [], extra = {} } = {}) {
-    if (destroyed || !preset) return false;
+    // [P1-01] 暂停/后台状态下禁止继续向 VFX 队列追加演出，避免回前台集中积压
+    if (destroyed || paused || !preset) return false;
     if (!ctx) init();
     if (!ctx) return false;
     resize();
@@ -740,14 +925,14 @@ export function createVfxEngine(options = {}) {
       durationMs: Math.max(160, preset.durationMs || 500)
     });
 
-    const burstOrigin = safeTargets[0] || from || { x: width / 2, y: height / 2 };
-    const style =
-      preset.particleMode === "rising_embers" || preset.particleMode === "ascending_motes"
-        ? "rise"
-        : preset.particleMode === "heavy_debris"
-          ? "heavy"
-          : "burst";
-    spawnParticles(burstOrigin, preset.particleCount || 16, preset.secondary || preset.primary, style);
+    spawnParticles({
+      from,
+      targets: safeTargets,
+      count: preset.particleCount || 16,
+      primary: preset.primary,
+      secondary: preset.secondary || preset.primary,
+      mode: preset.particleMode || "burst"
+    });
     ensureLoop();
     return true;
   }
@@ -829,6 +1014,16 @@ export function createVfxEngine(options = {}) {
     getDebugState: () => ({
       activeEffects: activeEffects.length,
       activeParticles: particles.length,
+      particleSnapshot: particles.slice(0, 6).map((p) => ({
+        mode: p.mode,
+        x: Math.round(p.x * 10) / 10,
+        y: Math.round(p.y * 10) / 10,
+        vx: Math.round(p.vx * 10) / 10,
+        vy: Math.round(p.vy * 10) / 10,
+        gravity: p.gravity,
+        omega: p.omega,
+        delay: Math.round(p.delay * 100) / 100
+      })),
       paused,
       destroyed,
       reducedMotion,

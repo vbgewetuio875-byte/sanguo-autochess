@@ -40,14 +40,14 @@ export function assertThrows(fn, message = "期望抛出异常但未抛出") {
   }
 }
 
-export function runAllTests() {
+export async function runAllTests() {
   const results = [];
   let passed = 0;
   let failed = 0;
 
   for (const item of suites) {
     try {
-      item.fn();
+      await item.fn();
       passed += 1;
       results.push({ ...item, ok: true, error: null });
     } catch (err) {

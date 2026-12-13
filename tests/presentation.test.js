@@ -27,6 +27,8 @@ import {
   createSfxEngine
 } from "../src/ui/sfx.js";
 import { createPresentationCoordinator } from "../src/ui/presentation.js";
+import { createPlaybackController } from "../src/ui/playback.js";
+import { createFormationView } from "../src/ui/formation.js";
 import { assert, assertDeepEqual, assertEqual, test } from "./runner.js";
 
 function createFakeCanvasContext() {
@@ -56,7 +58,14 @@ function createFakeCanvasContext() {
 }
 
 function createFakeAudioContext({ rejectResume = false } = {}) {
-  const stats = { oscillators: 0, bufferSources: 0, stopped: 0, resumed: 0, closed: 0 };
+  const stats = {
+    oscillators: 0,
+    bufferSources: 0,
+    scheduledStops: 0,
+    immediateStops: 0,
+    resumed: 0,
+    closed: 0
+  };
   class FakeAudioContext {
     constructor() {
       this.state = "suspended";
@@ -110,8 +119,9 @@ function createFakeAudioContext({ rejectResume = false } = {}) {
         connect() {},
         disconnect() {},
         start() {},
-        stop() {
-          stats.stopped += 1;
+        stop(when) {
+          if (when === undefined) stats.immediateStops += 1;
+          else stats.scheduledStops += 1;
         }
       };
     }
@@ -122,8 +132,9 @@ function createFakeAudioContext({ rejectResume = false } = {}) {
         connect() {},
         disconnect() {},
         start() {},
-        stop() {
-          stats.stopped += 1;
+        stop(when) {
+          if (when === undefined) stats.immediateStops += 1;
+          else stats.scheduledStops += 1;
         }
       };
     }
@@ -145,12 +156,13 @@ test("MVP-1.5 立绘[A组]", "[A01] 12 名现有武将全部拥有立绘映射�
   }
 });
 
-test("MVP-1.5 立绘[A组]", "[A02] 立绘路径为 GitHub Pages 兼容相对路径且渲染含降级槽与预加载接口", () => {
+test("MVP-1.5 立绘[A组]", "[A02] 立绘路径为 GitHub Pages 兼容相对路径、正常渲染零隐藏文字节点且预加载安全", () => {
   const url = getPortraitUrl("guanyu", "../");
   assertEqual(url, "../assets/portraits/guanyu.png");
   const html = renderPortraitMarkup({ heroId: "guanyu", name: "关羽", emblem: "关", color: "#15803d" });
   assert(html.includes('src="./assets/portraits/guanyu.png"'), "应渲染相对路径立绘 img");
-  assert(html.includes("portrait-fallback-emblem"), "应附带隐藏降级文字纹章");
+  assert(!html.includes("portrait-fallback-emblem"), "[P2-01] 正常渲染不应在画框 DOM 中预置隐藏文字纹章节点");
+  assert(html.includes('data-fallback-emblem="关"'), "应通过 data 属性缓存降级纹章以供按需创建");
 
   // 预加载在无 Image 构造函数环境下安全返回不报错
   const noImg = preloadPortraits(PORTRAIT_HERO_IDS, { ImageCtor: null });
@@ -194,6 +206,7 @@ test("MVP-1.5 立绘[A组]", "[A05] 图片加载失败切换文字纹章且防 o
   assert(box.classList.contains("is-fallback"), "图片报错后应立即切换文字纹章降级");
   assertEqual(img.dataset.fallbackApplied, "1");
   assertEqual(img.getAttribute("src"), null, "降级后应移除坏 src 避免默认破图图标");
+  assertEqual(box.querySelector(".portrait-fallback-emblem")?.textContent, "关", "[P2-01] 报错时应动态创建降级文字纹章");
 
   // 二次派发 error 绝不递归也不抛异常
   img.dispatchEvent(new Event("error", { bubbles: false }));
@@ -235,7 +248,7 @@ test("MVP-1.5 特效[B组]", "[B01] 12 个真实技能全部拥有专属 VFX 预
   }
 });
 
-test("MVP-1.5 特效[B组]", "[B02] 12 个专属 VFX 预设具有显著差异化（独立渲染形态、轨迹、粒子与配色）", () => {
+test("MVP-1.5 特效[B组]", "[B02] 12 个专属 VFX 预设与粒子运动均具备真实多帧物理轨迹差异（非仅字符串区分）", () => {
   const presets = Object.values(SKILL_VFX_PRESETS);
   assertEqual(presets.length, 12);
   const renderers = new Set(presets.map((p) => p.renderer));
@@ -246,6 +259,48 @@ test("MVP-1.5 特效[B组]", "[B02] 12 个专属 VFX 预设具有显著差异化
   assertEqual(particleModes.size, 12, "12 个技能粒子运动模式必须各有差异");
   assert(primaries.size >= 10, "主色应具备高度视觉区分度");
   assert(targetings.size >= 4, "应覆盖单体、全体、自身、队友等多种真实作用形态");
+
+  // [P1-03] 实际多帧步进，验证 12 种 particleMode 产生真实不同的物理轨迹特征
+  const fakeCtx = createFakeCanvasContext();
+  const fakeStage = { getBoundingClientRect: () => ({ width: 800, height: 400 }) };
+  const fakeCanvas = { width: 800, height: 400, getContext: () => fakeCtx };
+  const vfx = createVfxEngine({
+    stageEl: fakeStage,
+    canvas: fakeCanvas,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {}
+  });
+  vfx.init();
+
+  const signatures = new Set();
+  for (const p of presets) {
+    vfx.clear();
+    vfx.playSkill(p.id, { from: { x: 140, y: 200 }, targets: [{ x: 640, y: 200 }] });
+    const snap0 = vfx.getDebugState().particleSnapshot;
+    assert(snap0.length > 0 && snap0[0].mode === p.particleMode, `${p.id} 必须实际按 ${p.particleMode} 生成粒子`);
+    vfx.step(0.06);
+    vfx.step(0.06);
+    const snap2 = vfx.getDebugState().particleSnapshot;
+    assert(snap2.length > 0);
+    // 收集多帧轨迹运动特征（起点、位移、角速度、重力、延迟波次）
+    const sig = `${snap0[0].x},${snap0[0].y}->${snap2[0].x},${snap2[0].y}|g=${snap0[0].gravity}|w=${snap0[0].omega}|d=${snap0[1]?.delay ?? 0}`;
+    signatures.add(sig);
+  }
+  assert(signatures.size >= 10, `12 技能多帧粒子轨迹应高度差异化（实测独立特征 ${signatures.size}）`);
+
+  // 专项验证重力抛物（典韦）vs 螺旋轨道（赵云）vs 旋涡扩张（孙权）
+  vfx.clear();
+  vfx.playSkill("qiang_xi", { from: { x: 140, y: 200 }, targets: [{ x: 640, y: 200 }] });
+  const dw0 = vfx.getDebugState().particleSnapshot[0];
+  vfx.step(0.1);
+  const dw1 = vfx.getDebugState().particleSnapshot[0];
+  assert(dw0.gravity > 0 && dw1.vy > dw0.vy, "典韦强袭碎屑必须受重力向下加速");
+
+  vfx.clear();
+  vfx.playSkill("long_dan", { from: { x: 140, y: 200 }, targets: [{ x: 140, y: 200 }] });
+  const zy0 = vfx.getDebugState().particleSnapshot[0];
+  assert(zy0.omega !== 0, "赵云龙胆必须具备角速度螺旋轨道");
+  vfx.destroy();
 });
 
 test("MVP-1.5 特效[B组]", "[B03] 无 DOM 环境安全初始化与调用不抛异常", () => {
@@ -389,13 +444,11 @@ test("MVP-1.5 音效[C组]", "[C02] 无 AudioContext 环境安全降级不抛异
   sfx.destroy();
 });
 
-test("MVP-1.5 音效[C组]", "[C03] 音频解锁 resume() 被浏览器拒绝时安全捕获不阻塞战斗", () => {
+test("MVP-1.5 音效[C组]", "[C03] 音频解锁 resume() 被浏览器拒绝时异步断言捕获 false 且不阻塞战斗", async () => {
   const fake = createFakeAudioContext({ rejectResume: true });
   const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null });
-  const p = sfx.unlock();
-  assert(p && typeof p.then === "function");
-  p.then((ok) => assertEqual(ok, false));
-  // 即使 resume 被拒，调用 playSkill 也不得抛同步异常
+  const ok = await sfx.unlock();
+  assertEqual(ok, false, "[P2-03] 真实等待 Promise 结果，resume 被拒时 unlock 必须返回 false");
   sfx.playSkill("wu_sheng");
   assert(fake.stats.resumed >= 1);
   sfx.destroy();
@@ -413,15 +466,17 @@ test("MVP-1.5 音效[C组]", "[C04] 静音状态绝不创建新的音频源节�
   sfx.destroy();
 });
 
-test("MVP-1.5 音效[C组]", "[C05] 静音后立即停止正在播放的音源并清空预约定时器", () => {
+test("MVP-1.5 音效[C组]", "[C05] 静音后主动立即停止正在播放的音源（区分预约停止与立即停止）并清空定时器", () => {
   const fake = createFakeAudioContext();
   const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null });
   assertEqual(sfx.playSkill("wu_sheng"), true);
   assert(sfx.getState().activeVoices > 0);
+  assertEqual(fake.stats.immediateStops, 0, "正常播音阶段仅预约未来结束，不应提前调用无参立即 stop()");
+  assert(fake.stats.scheduledStops > 0, "正常播音应预约未来结束时间");
   sfx.setMuted(true);
   assertEqual(sfx.getState().activeVoices, 0, "静音后活跃音源必须立即归零");
   assertEqual(sfx.getState().pendingTimers, 0, "静音后挂起清理定时器必须归零");
-  assert(fake.stats.stopped > 0, "必须实际调用旧音源的 stop()");
+  assert(fake.stats.immediateStops > 0, "[P2-03] 静音动作必须主动调用无参 stop() 立即停止旧音源");
   sfx.destroy();
 });
 
@@ -584,4 +639,108 @@ test("MVP-1.5 隔离[D组]", "[D04] 减少动态效果模式（reducedMotion=tru
   assert(fakeCtx.ops.includes("stroke"), "减少动态效果模式仍应绘制清晰的低干扰轮廓提示");
   assert(vfx.getDebugState().activeParticles <= 16, "减少动态效果模式粒子数必须严格受限");
   vfx.destroy();
+});
+
+// ===== MVP-1.5-R1 整改专项回归（P1-01 / P1-02 / P2-01 / P2-04） =====
+
+test("MVP-1.5-R1 整改", "[P1-01] 后台切出统一暂停游标/VFX/SFX，且多暂停叠加（手动/浮层/后台）绝不误恢复", () => {
+  if (typeof document === "undefined") return;
+  const controlsEl = document.createElement("div");
+  const logEl = document.createElement("div");
+  const fakeCtx = createFakeCanvasContext();
+  const fake = createFakeAudioContext();
+  const vfx = createVfxEngine({
+    stageEl: { getBoundingClientRect: () => ({ width: 800, height: 400 }) },
+    canvas: { width: 800, height: 400, getContext: () => fakeCtx },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {}
+  });
+  vfx.init();
+  const sfx = createSfxEngine({ AudioContextCtor: fake.Ctor, storage: null });
+  const bfStub = { applyEvent() {}, clearEffects() {}, setPaused() {}, closeInspectModal() {} };
+  const coord = createPresentationCoordinator({ battlefieldView: bfStub, vfx, sfx });
+  const pb = createPlaybackController({
+    controlsEl,
+    logEl,
+    battlefieldView: bfStub,
+    presentation: coord,
+    sfx,
+    onBackToFormation() {}
+  });
+
+  const battle = runBattle({
+    playerFormation: DEFAULT_PLAYER_FORMATION,
+    enemyFormation: PRESET_ENEMY_FORMATION,
+    seed: 20261212,
+    heroMap: HERO_MAP
+  });
+  pb.loadBattle(battle, true);
+  assertEqual(pb.getState().status, "playing");
+
+  // 1) 播放中切入后台：立即暂停播放器、VFX 与 SFX；后台期间追加 VFX/SFX 必须被拒绝
+  const cursorBefore = pb.getState().cursor;
+  pb.setHiddenPaused(true);
+  assertEqual(pb.getState().status, "paused");
+  assertEqual(vfx.getDebugState().paused, true);
+  assertEqual(sfx.getState().paused, true);
+  assertEqual(vfx.playSkill("wu_sheng", {}), false, "后台暂停期间 VFX 队列不得继续追加积压");
+  assertEqual(sfx.playSkill("wu_sheng"), false, "后台暂停期间不得创建新音源");
+  assertEqual(pb.getState().cursor, cursorBefore, "后台期间事件游标不得推进");
+
+  // 2) 返回前台恢复播放
+  pb.setHiddenPaused(false);
+  assertEqual(pb.getState().status, "playing", "无其他暂停原因时返回前台应恢复播放");
+
+  // 3) 详情浮层打开期间切换前后台：关闭前后台仍不得误恢复
+  pb.pauseForInspect();
+  pb.setHiddenPaused(true);
+  pb.setHiddenPaused(false);
+  assertEqual(pb.getState().status, "paused", "详情浮层未关闭时切回前台绝不得自动恢复播放");
+  pb.resumeFromInspect();
+  assertEqual(pb.getState().status, "playing", "关闭详情浮层后恢复原播放状态");
+
+  // 4) 用户手动暂停后切换前后台：必须保持手动暂停
+  pb.pause("manual");
+  pb.setHiddenPaused(true);
+  pb.setHiddenPaused(false);
+  assertEqual(pb.getState().status, "paused", "用户手动暂停后切回前台必须保持暂停");
+
+  pb.stop();
+  vfx.destroy();
+  sfx.destroy();
+});
+
+test("MVP-1.5-R1 整改", "[P1-02] 编队页点击「清空编队」按钮正确触发 onClear 回调且无异常", () => {
+  if (typeof document === "undefined") return;
+  const root = document.createElement("div");
+  let clearCalled = 0;
+  const view = createFormationView(
+    root,
+    {
+      onAssign() {},
+      onRemove() {},
+      onSwapReserves() {},
+      onSeedChange() {},
+      onResetDefault() {},
+      onClear() {
+        clearCalled += 1;
+      },
+      onStartBattle() {}
+    },
+    { basePath: "../" }
+  );
+  view.setState({ formation: DEFAULT_PLAYER_FORMATION, seed: 20261212 });
+  const clearBtn = root.querySelector("[data-action='clear-formation']");
+  assert(Boolean(clearBtn), "应存在清空编队按钮");
+  clearBtn.click();
+  assertEqual(clearCalled, 1, "点击清空编队按钮必须准确触发 callbacks.onClear()");
+});
+
+test("MVP-1.5-R1 整改", "[P2-04] 同国籍多武将华丽 SVG 边框渐变 ID 严格全局唯一不冲突", () => {
+  const s1 = renderFactionFrameSvg("蜀");
+  const s2 = renderFactionFrameSvg("蜀");
+  const s3 = renderFactionFrameSvg("蜀");
+  const ids = [...`${s1}${s2}${s3}`.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  assertEqual(ids.length, 6, "3 个蜀国边框共应生成 6 个渐变 ID");
+  assertEqual(new Set(ids).size, 6, "同国籍多武将同时渲染时 SVG 渐变 ID 不得重复");
 });

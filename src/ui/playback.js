@@ -151,7 +151,9 @@ export function createPlaybackController({
   let speed = 1;
   let status = "idle"; // idle | playing | paused | finished
   let timerId = null;
-  let inspectWasPlaying = false;
+  // [P1-01] 统一追踪多来源暂停原因（"manual" | "inspect" | "hidden"），防止多暂停叠加误恢复
+  const pauseReasons = new Set();
+  let wasPlayingBeforeTempPause = false;
 
   controlsEl.innerHTML = `
     <div class="battle-controls-bar">
@@ -310,7 +312,8 @@ export function createPlaybackController({
 
   function loadBattle(result, autoStart = true) {
     clearTimer();
-    inspectWasPlaying = false;
+    pauseReasons.clear();
+    wasPlayingBeforeTempPause = false;
     battlefieldView.closeInspectModal?.(false);
     battlefieldView.clearEffects?.();
     battlefieldView.setPaused?.(false);
@@ -337,12 +340,24 @@ export function createPlaybackController({
     }
   }
 
+  function applyPausedState() {
+    clearTimer();
+    battlefieldView.setPaused?.(true);
+    presentation?.pause?.();
+    if (status === "playing") {
+      status = "paused";
+    }
+    syncControls();
+  }
+
   function play() {
     if (!battleResult) return;
     if (status === "finished") {
       replay();
       return;
     }
+    pauseReasons.clear();
+    wasPlayingBeforeTempPause = false;
     clearTimer();
     battlefieldView.setPaused?.(false);
     presentation?.resume?.();
@@ -351,36 +366,60 @@ export function createPlaybackController({
     timerId = window.setTimeout(stepNext, 120);
   }
 
-  function pause() {
-    if (status !== "playing") return;
-    clearTimer();
-    battlefieldView.setPaused?.(true);
-    presentation?.pause?.();
-    status = "paused";
-    syncControls();
+  function pause(reason = "manual") {
+    if (reason === "manual") {
+      if (status !== "playing") return;
+      pauseReasons.add("manual");
+      wasPlayingBeforeTempPause = false;
+      applyPausedState();
+      return;
+    }
+    // 临时暂停（"inspect" | "hidden"）：无论当前是否播放中都暂停表现层与事件定时器，并仅在原本播放中时记录自动恢复意图
+    const wasPlaying = status === "playing";
+    if (wasPlaying) {
+      wasPlayingBeforeTempPause = true;
+    }
+    pauseReasons.add(reason);
+    applyPausedState();
   }
 
-  function resume() {
-    if (status !== "paused") return;
-    battlefieldView.setPaused?.(false);
-    presentation?.resume?.();
-    status = "playing";
-    syncControls();
-    timerId = window.setTimeout(stepNext, 80);
-  }
-
-  function pauseForInspect() {
-    inspectWasPlaying = status === "playing";
-    if (inspectWasPlaying) {
-      pause();
+  function resume(reason = "manual") {
+    if (reason === "manual") {
+      pauseReasons.delete("manual");
+      if (status !== "paused" || pauseReasons.size > 0) return;
+      wasPlayingBeforeTempPause = false;
+      battlefieldView.setPaused?.(false);
+      presentation?.resume?.();
+      status = "playing";
+      syncControls();
+      timerId = window.setTimeout(stepNext, 80);
+      return;
+    }
+    pauseReasons.delete(reason);
+    // 仅当全部暂停原因均已清除、且原本处于播放中（非手动暂停、非已终局）时才恢复
+    if (pauseReasons.size === 0 && wasPlayingBeforeTempPause && status === "paused") {
+      wasPlayingBeforeTempPause = false;
+      battlefieldView.setPaused?.(false);
+      presentation?.resume?.();
+      status = "playing";
+      syncControls();
+      timerId = window.setTimeout(stepNext, 80);
     }
   }
 
+  function pauseForInspect() {
+    pause("inspect");
+  }
+
   function resumeFromInspect() {
-    const shouldResume = inspectWasPlaying;
-    inspectWasPlaying = false;
-    if (shouldResume && status === "paused") {
-      resume();
+    resume("inspect");
+  }
+
+  function setHiddenPaused(isHidden) {
+    if (isHidden) {
+      pause("hidden");
+    } else {
+      resume("hidden");
     }
   }
 
@@ -398,7 +437,8 @@ export function createPlaybackController({
 
   function stop() {
     clearTimer();
-    inspectWasPlaying = false;
+    pauseReasons.clear();
+    wasPlayingBeforeTempPause = false;
     battlefieldView.closeInspectModal?.(false);
     battlefieldView.clearEffects?.();
     presentation?.clear?.();
@@ -456,9 +496,10 @@ export function createPlaybackController({
     resume,
     pauseForInspect,
     resumeFromInspect,
+    setHiddenPaused,
     replay,
     setSpeed,
     stop,
-    getState: () => ({ status, speed, cursor, battleResult })
+    getState: () => ({ status, speed, cursor, battleResult, pauseReasons: [...pauseReasons] })
   };
 }
