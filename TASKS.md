@@ -50,7 +50,7 @@
 - [x] 执行 Codex MVP-1.4-R1 整改（P1-01 + P2-01..04）并送交复审（Antigravity）
 - [x] 提交 Codex 复审放行并推送至 GitHub Pages（Codex 放行基线 `5f01d75`，34/34 通过，已推送 `origin/main` 并由 GitHub Pages 构建完成）
 
-## 阶段六：MVP-1.5 — 12 武将 Q 版破框立绘、华丽国别边框与技能专属特效/音效（进行中）
+## 阶段六：MVP-1.5 — 12 武将 Q 版破框立绘、华丽国别边框与技能专属特效/音效（已完成）
 
 - [x] 由 Codex 输出《MVP-1.5 Q版立绘、华丽边框与技能专属特效/音效/动画演出规划与执行指令书》（Codex）
 - [x] 完成阶段 1.5-A/B 基线冻结核查、12 技能映射与首批 3 武将样稿（关羽/郭嘉/周瑜），获 Codex 美术方案放行（Antigravity + Codex）
@@ -59,4 +59,4 @@
 - [x] 实现 Canvas 2D 12 技能专属特效引擎、Web Audio 程序化合成音效、表现层协调器与独立 12 技能演出验收台（Antigravity）
 - [x] 新增 26 项表现层测试 + R1/R2 整改回归（总计 68/68 全通 + 12 张 PNG 实时透明解码通过 + 桌面 `1280×800` 与横屏 `844×390` 全量验收）（Antigravity）
 - [x] 执行 Codex MVP-1.5-R1 & R2 整改（全部 P1/P2 项关闭，含暂停原因保护与 R2-01..R2-05）并送交最终复审（Antigravity）
-- [ ] 提交 Codex 复审放行后推送至 GitHub Pages（Codex + Antigravity）
+- [x] 提交 Codex 最终复审放行并推送至 GitHub Pages（Codex 放行基线 `951e2a3`，68/68 通过，已推送 `origin/main` 并由 GitHub Pages 构建完成）

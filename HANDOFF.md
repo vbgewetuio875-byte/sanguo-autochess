@@ -4,6 +4,23 @@
 
 ---
 
+## [2026-12-13] MVP-1.5 正式通过放行并发布 GitHub Pages — 审核官：Codex（`gpt-6.3-astra`）｜发布：Antigravity
+
+### 审核裁决与发布
+- **裁决结果**：🟢 **【通过并放行 MVP-1.5（准予推送 GitHub Pages）】**（放行基线 `951e2a3`，`P0: 0 | P1: 0 | P2: 0`）
+- **闭环统计**：12 武将 `384×384` 透明底 Q 版立绘（总计 `495.8 KB`）、蜀/魏/吴 6 层华丽国别 SVG 边框、战斗“框内仅立绘+左上角国籍”、暂停保护详情浮层、12 技能专属 Canvas 特效与 12 种物理粒子运动、Web Audio 12 技能程序化合成音效与多来源暂停生命周期保护全部关闭；`src/core/*` 相对 `5f01d75` 严格零改动；自动化测试 **68 / 68** 全通过；黄金基准 `#20261212 → enemy / 17 / 519` 零漂移。
+- **线上部署**：已完成推送前核对并将 `951e2a3` 推送至 `origin/main`；经 `gh api repos/vbgewetuio875-byte/sanguo-autochess/pages/builds/latest` 核验 `951e2a33f1d2d82aefb872846939d5ce30962c30` 已完成构建（`status: "built"`, `error: null`, `https_enforced: true`）。
+- **线上访问地址**：
+  - 游戏主页面：`https://vbgewetuio875-byte.github.io/sanguo-autochess/`
+  - 线上自动化测试套件（68 项 + 12 张 PNG 透明解码核验）：`https://vbgewetuio875-byte.github.io/sanguo-autochess/tests/test-runner.html`
+  - 12 技能特效与音效独立演出台：`https://vbgewetuio875-byte.github.io/sanguo-autochess/tests/vfx-showcase.html`
+- **遗留问题与后续建议**：
+  - `sunquan.png`（东吴赤红紫金帝袍/碧眼/紫髯风格适配版）已获 Codex 接受放行，待绘图模型配额恢复后可按需单文件重绘替换。
+  - 历史验证文件 `src/smoke-test.js` 继续保留未被入口引用（待用户同意后统一处理）。
+  - 等待用户真机横屏试玩反馈后再由 Codex 规划下一阶段。
+
+---
+
 ## [2026-12-13] MVP-1.5-R2 暂停生命周期最小范围整改完成（68/68 全通），送交 Codex 最终放行 — 执行者：Antigravity
 
 ### 整改内容（严格限定在 Codex R2 授权 4 文件内，`src/core/*` 零改动）
