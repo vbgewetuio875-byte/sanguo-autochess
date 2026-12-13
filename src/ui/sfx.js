@@ -86,6 +86,9 @@ function getSoftClipCurve() {
 export function createSfxEngine(options = {}) {
   const storage = options.storage;
   const key = options.key || AUDIO_SETTINGS_KEY;
+  const timers = options.timers || null;
+  const scheduleHostTimeout = timers?.setTimeout || ((fn, ms) => globalThis.setTimeout?.(fn, ms));
+  const clearHostTimeout = timers?.clearTimeout || ((id) => globalThis.clearTimeout?.(id));
   let explicitMaxVoices =
     Number.isInteger(options.maxVoices) && options.maxVoices > 0 ? options.maxVoices : null;
 
@@ -206,7 +209,7 @@ export function createSfxEngine(options = {}) {
 
   function clearScheduledTimers() {
     for (const id of scheduledTimers) {
-      globalThis.clearTimeout?.(id);
+      clearHostTimeout(id);
     }
     scheduledTimers.clear();
   }
@@ -285,8 +288,22 @@ export function createSfxEngine(options = {}) {
     return false;
   }
 
-  function registerVoice({ sourceNode, nodesToDisconnect, envGain, priority, startAt, endAt, delay, dur, cueName = "voice", phase = null }) {
+  function registerVoice({
+    sourceNode,
+    nodesToDisconnect,
+    envGain,
+    priority,
+    startAt,
+    endAt,
+    delay,
+    dur,
+    cueName = "voice",
+    phase = null,
+    onCueStatus = null
+  }) {
     const genSnapshot = generation;
+    const nowCtx = audioCtx?.currentTime || 0;
+    const initialStatus = delay > 0.005 || startAt > nowCtx + 0.005 ? "scheduled" : "played";
     const cueRecord = {
       cue: cueName,
       phase,
@@ -294,7 +311,7 @@ export function createSfxEngine(options = {}) {
       endAt,
       delayMs: Math.round(delay * 1000),
       priority,
-      status: "played"
+      status: initialStatus
     };
     recordCueEvent(cueRecord);
 
@@ -315,11 +332,20 @@ export function createSfxEngine(options = {}) {
       endAt,
       gen: genSnapshot,
       stop(reason = "cancelled") {
+        const curAudio = audioCtx?.currentTime || 0;
+        const alreadyStarted = audioCtx?.state === "running" && curAudio >= startAt && cueRecord.status !== "failed";
         if (reason === "evicted" || reason === "cancelled") {
-          cueRecord.status = reason;
+          cueRecord.status = alreadyStarted ? "played" : reason;
+          if (!alreadyStarted && typeof onCueStatus === "function") {
+            try {
+              onCueStatus({ cue: cueName, phase, priority, status: reason });
+            } catch {
+              // ignore
+            }
+          }
         }
         try {
-          envGain?.gain?.cancelScheduledValues?.(audioCtx?.currentTime || 0);
+          envGain?.gain?.cancelScheduledValues?.(curAudio);
         } catch {
           // ignore
         }
@@ -339,6 +365,7 @@ export function createSfxEngine(options = {}) {
 
     sourceNode.onended = () => {
       if (genSnapshot !== generation) return;
+      if (cueRecord.status === "scheduled") cueRecord.status = "played";
       activeVoices.delete(voice);
       cleanupNodes();
     };
@@ -347,35 +374,47 @@ export function createSfxEngine(options = {}) {
       sourceNode.start?.(startAt);
       sourceNode.stop?.(endAt + 0.025);
     } catch {
-      // [P2-04] start/stop 异常路径同样彻底释放已连接节点并标记失败
+      // [P2-04 / R2-E] start/stop 异常路径彻底释放已连接节点、停止已启动节点并通知失败
       cueRecord.status = "failed";
+      try {
+        sourceNode.stop?.();
+      } catch {
+        // ignore
+      }
       cleanupNodes();
       activeVoices.delete(voice);
+      if (typeof onCueStatus === "function") {
+        try {
+          onCueStatus({ cue: cueName, phase, priority, status: "failed" });
+        } catch {
+          // ignore
+        }
+      }
       return false;
     }
 
-    // [P2-04] 兜底清理严格检查 AudioContext 状态与真实音频时钟，suspended 期间绝不提前摘除管理记录
+    // [P2-04 / R2-E] 兜底清理检查 AudioContext 状态与真实音频时钟，suspended 期间绝不提前摘除管理记录
     const cleanupMs = Math.max(60, Math.round((delay + dur + 0.1) * 1000));
-    if (typeof globalThis.setTimeout === "function") {
-      const tid = globalThis.setTimeout(() => {
-        scheduledTimers.delete(tid);
-        if (genSnapshot !== generation || !activeVoices.has(voice)) return;
-        const ctxNow = audioCtx?.currentTime;
-        const isSuspended = audioCtx?.state === "suspended";
-        if (isSuspended) {
-          // AudioContext 暂停/未解锁时保留引用，确保后续 stopAll() 能完整停止该节点
-          return;
+    const tid = scheduleHostTimeout(() => {
+      scheduledTimers.delete(tid);
+      if (genSnapshot !== generation || !activeVoices.has(voice)) return;
+      const ctxNow = audioCtx?.currentTime;
+      const isSuspended = audioCtx?.state === "suspended";
+      if (isSuspended) {
+        return;
+      }
+      if (typeof ctxNow === "number" && ctxNow >= endAt + 0.02) {
+        if (cueRecord.status === "scheduled") cueRecord.status = "played";
+        try {
+          sourceNode.stop?.();
+        } catch {
+          // ignore
         }
-        if (typeof ctxNow === "number" && ctxNow >= endAt + 0.02) {
-          try {
-            sourceNode.stop?.();
-          } catch {
-            // ignore
-          }
-          cleanupNodes();
-          activeVoices.delete(voice);
-        }
-      }, cleanupMs);
+        cleanupNodes();
+        activeVoices.delete(voice);
+      }
+    }, cleanupMs);
+    if (tid !== undefined && tid !== null) {
       scheduledTimers.add(tid);
     }
     return true;
@@ -411,10 +450,11 @@ export function createSfxEngine(options = {}) {
     return nodes;
   }
 
-  function spawnOscVoice(ctx, { wave = "triangle", startFreq, endFreq, startAt, endAt, delay, dur, peakGain, attack = 0.008, filterFreq = null, saturate = false, pan = 0, priority = 2, cueName = "tone", phase = null }) {
+  function spawnOscVoice(ctx, { wave = "triangle", startFreq, endFreq, startAt, endAt, delay, dur, peakGain, attack = 0.008, filterFreq = null, saturate = false, pan = 0, priority = 2, cueName = "tone", phase = null, onCueStatus = null }) {
     if (typeof ctx.createOscillator !== "function") return false;
     if (!evictIfNeeded(priority)) {
       recordCueEvent({ cue: cueName, phase, startAt, delayMs: Math.round(delay * 1000), priority, status: "failed" });
+      onCueStatus?.({ cue: cueName, phase, priority, status: "failed" });
       return false;
     }
 
@@ -450,14 +490,15 @@ export function createSfxEngine(options = {}) {
     }
     nodes.push(...connectOutputChain(ctx, envGain, { saturate, pan }));
 
-    return registerVoice({ sourceNode: osc, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase });
+    return registerVoice({ sourceNode: osc, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase, onCueStatus });
   }
 
-  function spawnNoiseVoice(ctx, { filterType = "bandpass", startFreq = 1200, endFreq = 400, q = 1.6, startAt, endAt, delay, dur, peakGain, attack = 0.005, saturate = false, pan = 0, priority = 2, cueName = "noise", phase = null }) {
+  function spawnNoiseVoice(ctx, { filterType = "bandpass", startFreq = 1200, endFreq = 400, q = 1.6, startAt, endAt, delay, dur, peakGain, attack = 0.005, saturate = false, pan = 0, priority = 2, cueName = "noise", phase = null, onCueStatus = null }) {
     const buf = ensureNoiseBuffer(ctx);
     if (!buf || typeof ctx.createBufferSource !== "function") return false;
     if (!evictIfNeeded(priority)) {
       recordCueEvent({ cue: cueName, phase, startAt, delayMs: Math.round(delay * 1000), priority, status: "failed" });
+      onCueStatus?.({ cue: cueName, phase, priority, status: "failed" });
       return false;
     }
 
@@ -489,7 +530,7 @@ export function createSfxEngine(options = {}) {
     }
     nodes.push(...connectOutputChain(ctx, envGain, { saturate, pan }));
 
-    return registerVoice({ sourceNode: src, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase });
+    return registerVoice({ sourceNode: src, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase, onCueStatus });
   }
 
   function playLayer(ctx, layer, opts) {
@@ -500,15 +541,21 @@ export function createSfxEngine(options = {}) {
       timeScale = 1,
       durationSec = null,
       startPhase = 0,
-      schedulingLead = 0.006
+      schedulingLead = 0.006,
+      skipImpactCues = false,
+      onCueStatus = null
     } = opts;
 
     // 恢复或中途切换倍速时绝不补播已过去的拍点
     if (typeof layer.phase === "number" && layer.phase + 0.001 < startPhase) {
       return false;
     }
-
     const priority = layer.priority || fallbackPriority;
+    // [R2-A] 若主重击已由真实事件消费，视觉进度落后时重排绝不再次预约核心重击音层
+    if (skipImpactCues && priority >= 5) {
+      return false;
+    }
+
     const now = ctx.currentTime || 0;
     const delay =
       typeof layer.phase === "number" && durationSec !== null
@@ -521,7 +568,6 @@ export function createSfxEngine(options = {}) {
     const cueName = layer.cue || layer.kind;
     const isTightBudget = getVoiceLimit() <= MAX_MOBILE_VOICES;
 
-    // 1) 低频重击 Kick：移动端紧预算下优先单声部强饱和下扫，桌面端附加中低频泛音层（绝不自淘汰关键音）
     if (layer.kind === "kick") {
       const ok1 = spawnOscVoice(ctx, {
         wave: "sine",
@@ -537,7 +583,8 @@ export function createSfxEngine(options = {}) {
         pan: layer.pan || 0,
         priority,
         cueName,
-        phase: layer.phase ?? null
+        phase: layer.phase ?? null,
+        onCueStatus
       });
       if (layer.punchFreq && speed < 4 && !isTightBudget) {
         spawnOscVoice(ctx, {
@@ -554,13 +601,13 @@ export function createSfxEngine(options = {}) {
           pan: layer.pan || 0,
           priority: Math.max(2, priority - 1),
           cueName: `${cueName}-punch`,
-          phase: layer.phase ?? null
+          phase: layer.phase ?? null,
+          onCueStatus: null
         });
       }
       return ok1;
     }
 
-    // 2) 瞬态打击脆响 Transient
     if (layer.kind === "transient") {
       return spawnNoiseVoice(ctx, {
         filterType: "bandpass",
@@ -577,11 +624,11 @@ export function createSfxEngine(options = {}) {
         pan: layer.pan || 0,
         priority,
         cueName,
-        phase: layer.phase ?? null
+        phase: layer.phase ?? null,
+        onCueStatus
       });
     }
 
-    // 3) 金属神兵共鸣 Metal：桌面端双泛音，移动端紧预算单主频（保证强化武圣 ≤ 7 声部零自淘汰）
     if (layer.kind === "metal") {
       const base = (layer.baseFreq || 620) * pitchScale;
       const ratio = layer.ratio || 2.76;
@@ -598,7 +645,8 @@ export function createSfxEngine(options = {}) {
         pan: layer.pan || 0,
         priority,
         cueName,
-        phase: layer.phase ?? null
+        phase: layer.phase ?? null,
+        onCueStatus
       });
       if (speed < 4 && !isTightBudget) {
         spawnOscVoice(ctx, {
@@ -614,13 +662,13 @@ export function createSfxEngine(options = {}) {
           pan: layer.pan || 0,
           priority: Math.max(1, priority - 1),
           cueName: `${cueName}-partial`,
-          phase: layer.phase ?? null
+          phase: layer.phase ?? null,
+          onCueStatus: null
         });
       }
       return ok1;
     }
 
-    // 4) 滤波噪声
     if (layer.kind === "noise") {
       return spawnNoiseVoice(ctx, {
         filterType: layer.filterType || "bandpass",
@@ -636,11 +684,11 @@ export function createSfxEngine(options = {}) {
         pan: layer.pan || 0,
         priority,
         cueName,
-        phase: layer.phase ?? null
+        phase: layer.phase ?? null,
+        onCueStatus
       });
     }
 
-    // 5) 常规合成音色
     return spawnOscVoice(ctx, {
       wave: layer.wave || "triangle",
       startFreq: (layer.startFreq || 220) * pitchScale,
@@ -655,7 +703,8 @@ export function createSfxEngine(options = {}) {
       pan: layer.pan || 0,
       priority,
       cueName,
-      phase: layer.phase ?? null
+      phase: layer.phase ?? null,
+      onCueStatus
     });
   }
 
@@ -683,21 +732,24 @@ export function createSfxEngine(options = {}) {
     const startPhase = opts.startPhase || 0;
     const actualHits = opts.actualHits || null;
 
+    let anyScheduled = false;
     for (const layer of preset.layers || []) {
-      // 张飞咆哮严格过滤未发生的后续段次，绝不补播不存在的命中音
       if (actualHits !== null && typeof layer.hitIndex === "number" && layer.hitIndex > actualHits) {
         continue;
       }
-      playLayer(ctx, layer, {
+      const ok = playLayer(ctx, layer, {
         pitchScale,
         gainScale,
         fallbackPriority,
         timeScale,
         durationSec,
-        startPhase
+        startPhase,
+        skipImpactCues: Boolean(opts.skipImpactCues),
+        onCueStatus: opts.onCueStatus || null
       });
+      if (ok) anyScheduled = true;
     }
-    return true;
+    return anyScheduled;
   }
 
   function playSkill(skillId, extra = {}) {
@@ -722,7 +774,9 @@ export function createSfxEngine(options = {}) {
       gainScale,
       durationMs,
       startPhase: extra.startPhase || 0,
-      actualHits: skillId === "pao_xiao" ? extra.actualHits || 3 : null
+      actualHits: skillId === "pao_xiao" ? extra.actualHits || 3 : null,
+      skipImpactCues: Boolean(extra.skipImpactCues),
+      onCueStatus: extra.onCueStatus || null
     });
 
     // 关羽破武强化附加一次短促高阶龙鸣金属泛音（单声部，确保移动端总声部 ≤ 7 零自淘汰，严禁二次重击）
@@ -825,7 +879,14 @@ export function createSfxEngine(options = {}) {
       voiceLimit: getVoiceLimit(),
       pendingTimers: scheduledTimers.size,
       hasContext: Boolean(audioCtx),
-      recentCues: [...scheduledCueLog]
+      recentCues: scheduledCueLog.map((c) => {
+        const curT = audioCtx?.currentTime || 0;
+        const liveStatus =
+          c.status === "scheduled" && audioCtx?.state === "running" && curT >= c.startAt
+            ? "played"
+            : c.status;
+        return { ...c, status: liveStatus };
+      })
     })
   };
 }

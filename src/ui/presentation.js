@@ -279,11 +279,24 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     for (const st of impactStates.values()) {
       if (st.state !== "scheduled") continue;
       const audioNow = sfx?.getCurrentTime?.() ?? 0;
-      const alreadyFired =
-        progressAtCancel >= st.impactPhase ||
-        (st.fireAtAudioTime > 0 && audioNow >= st.fireAtAudioTime);
-      st.state = alreadyFired ? "played" : "cancelled";
+      // [R2-A] 音频时钟与画面进度存在临界偏差时，优先以真实音频起播时刻为准（未起播即取消，防止丢失重击）
+      const audioConfirmedPlayed = st.fireAtAudioTime > 0 && audioNow >= st.fireAtAudioTime;
+      const visualOnlyPast = st.fireAtAudioTime <= 0 && progressAtCancel >= st.impactPhase;
+      st.state = audioConfirmedPlayed || visualOnlyPast ? "played" : "cancelled";
     }
+  }
+
+  function makeImpactCueHandler(triggerIdx) {
+    return ({ priority, status }) => {
+      if (priority < 5) return;
+      if (status === "evicted" || status === "failed" || status === "cancelled") {
+        for (const st of impactStates.values()) {
+          if (st.triggerIndex === triggerIdx && st.drivenBy === "timeline" && st.state === "scheduled") {
+            st.state = "cancelled";
+          }
+        }
+      }
+    };
   }
 
   function rescheduleActiveAudio(nextSpeed = currentSpeed, explicitProgress = null) {
@@ -297,6 +310,18 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         : getCurrentActiveProgress();
     if (p >= 0.98) return false;
 
+    // [R2-A] 检查当前技能关联的时间轴重击是否已由真实 damage 消费为 played；若已消费则严禁再次预约核心重击音层
+    let allTimelineImpactsPlayed = true;
+    let hasAnyTimelineImpact = false;
+    for (const st of impactStates.values()) {
+      if (st.triggerIndex === activeTimeline.triggerIndex && st.drivenBy === "timeline") {
+        hasAnyTimelineImpact = true;
+        if (st.state !== "played") {
+          allTimelineImpactsPlayed = false;
+        }
+      }
+    }
+
     const newDurationMs = getScaledDurationMs(activeTimeline.skillId, nextSpeed);
     activeTimeline.durationMs = newDurationMs;
     activeTimeline.speed = nextSpeed;
@@ -306,19 +331,26 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     const ok = sfx.playSkill?.(activeTimeline.skillId, {
       bonusActive: activeTimeline.bonusActive,
       isDeathTrigger: activeTimeline.isDeathTrigger,
-      triggerIndex: activeTimeline.triggerIndex,
+      triggerIndex: activeTimeline.triggerIdxMeta,
       actualHits: activeTimeline.actualHits,
       durationMs: newDurationMs,
-      startPhase: p
+      startPhase: p,
+      skipImpactCues: hasAnyTimelineImpact && allTimelineImpactsPlayed,
+      onCueStatus: makeImpactCueHandler(activeTimeline.triggerIndex)
     });
 
     if (ok) {
       const nowAudio = sfx.getCurrentTime?.() ?? 0;
       for (const st of impactStates.values()) {
-        if (st.triggerIndex === activeTimeline.triggerIndex && st.state === "cancelled") {
-          if (st.impactPhase > p + 0.001) {
+        // [R2-A] 同时接管符合条件的 pending（如初始静音触发后中途解除静音）与 cancelled，但绝不接管 damage_event（咆哮第 2/3 段）
+        if (
+          st.triggerIndex === activeTimeline.triggerIndex &&
+          st.drivenBy === "timeline" &&
+          (st.state === "cancelled" || st.state === "pending")
+        ) {
+          if (st.impactPhase + 0.001 >= p) {
             st.state = "scheduled";
-            st.fireAtAudioTime = nowAudio + ((st.impactPhase - p) * newDurationMs) / 1000;
+            st.fireAtAudioTime = nowAudio + 0.006 + Math.max(0, st.impactPhase - p) * (newDurationMs / 1000);
           }
         }
       }
@@ -466,9 +498,32 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
               bonusActive: Boolean(ev.bonusActive),
               isDeathTrigger: Boolean(ev.isDeathTrigger),
               triggerIndex: ev.triggerIndex || 1,
-              actualHits
+              actualHits,
+              // [R2-B] 存在真实战斗关联计划时，咆哮第 2/3 段由真实 damage 驱动，杜绝嵌套反击期间提前画穿刺
+              eventDrivenFollowHits: Boolean(skillId === "pao_xiao" && plan && plan.damageIndexes.length >= 1)
             }
           });
+        }
+
+        const impactPhase = tl?.phases?.impact ?? 0.58;
+        const cueHandler = makeImpactCueHandler(eventIndex);
+
+        // 先登记四态表，再调度音频，确保若调度瞬间发生淘汰/失败能即时回写 cancelled
+        if (plan && plan.damageIndexes.length > 0) {
+          for (let h = 0; h < plan.damageIndexes.length; h += 1) {
+            const dIdx = plan.damageIndexes[h];
+            const key = impactKey(dIdx, 0);
+            const isDeferredMultiHit = skillId === "pao_xiao" && h >= 1;
+            impactStates.set(key, {
+              state: "pending",
+              drivenBy: isDeferredMultiHit ? "damage_event" : "timeline",
+              skillId,
+              triggerIndex: eventIndex,
+              hitOrder: h + 1,
+              impactPhase,
+              fireAtAudioTime: 0
+            });
+          }
         }
 
         let scheduledAudio = false;
@@ -479,46 +534,22 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
               isDeathTrigger: Boolean(ev.isDeathTrigger),
               triggerIndex: ev.triggerIndex || 1,
               actualHits,
-              durationMs
+              durationMs,
+              onCueStatus: cueHandler
             })
           );
         }
 
-        // [P1-01 / P1-02] 仅当音频真实调度成功才登记为 scheduled；咆哮第 2/3 段保持 pending 由真实 damage 精确触发，杜绝嵌套反击偏移
-        const impactPhase = tl?.phases?.impact ?? 0.58;
+        // 在 playSkill() 惰性初始化 AudioContext 之后再采样 currentTime，避免首次播音取到 0 造成起播时刻偏差
         const nowAudio = sfx?.getCurrentTime?.() ?? 0;
-        if (plan && plan.damageIndexes.length > 0) {
+        if (scheduledAudio && plan && plan.damageIndexes.length > 0) {
           for (let h = 0; h < plan.damageIndexes.length; h += 1) {
             const dIdx = plan.damageIndexes[h];
-            const key = impactKey(dIdx, 0);
-            const isDeferredMultiHit = skillId === "pao_xiao" && h >= 1;
-            const isDeferredAoe = skillId === "huo_ji" && h >= 1;
-            if (isDeferredMultiHit) {
-              impactStates.set(key, {
-                state: "pending",
-                skillId,
-                triggerIndex: eventIndex,
-                hitOrder: h + 1,
-                impactPhase
-              });
-            } else if (isDeferredAoe) {
-              impactStates.set(key, {
-                state: scheduledAudio ? "scheduled" : "pending",
-                skillId,
-                triggerIndex: eventIndex,
-                hitOrder: h + 1,
-                impactPhase,
-                fireAtAudioTime: nowAudio + (impactPhase * durationMs) / 1000
-              });
-            } else {
-              impactStates.set(key, {
-                state: scheduledAudio ? "scheduled" : "pending",
-                skillId,
-                triggerIndex: eventIndex,
-                hitOrder: 1,
-                impactPhase,
-                fireAtAudioTime: nowAudio + (impactPhase * durationMs) / 1000
-              });
+            const key = `${sessionId}:${dIdx}:0`;
+            const st = impactStates.get(key);
+            if (st && st.drivenBy === "timeline" && st.state === "pending") {
+              st.state = "scheduled";
+              st.fireAtAudioTime = nowAudio + 0.006 + (impactPhase * durationMs) / 1000;
             }
           }
         }
@@ -594,8 +625,16 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         });
 
         if (enabledVfx && to) {
-          // 咆哮第 2/3 段或嵌套插入后的多目标命中，按真实 damage 事件补发精准同步火花/重击闪光
-          if (!owner || owner.skillId === "huo_ji" || owner.skillId === "pao_xiao" || owner.afterNested) {
+          // [R2-B] 咆哮第 2/3 段在真实 damage 到达时发射专属蛇矛穿刺；火计跨阵亡/遗计后补发火柱流星爆裂
+          if (owner?.skillId === "pao_xiao" && (owner.hitOrder >= 2 || ev.hitIndex >= 2)) {
+            vfx?.playCommon?.("pao_xiao_thrust", {
+              from: sourcePoint,
+              targets: [to],
+              extra: { hitIndex: ev.hitIndex || owner.hitOrder }
+            });
+          } else if (owner?.skillId === "huo_ji" && owner.afterNested) {
+            vfx?.playCommon?.("huo_ji_flare", { targets: [to] });
+          } else if (!owner || owner.skillId === "huo_ji" || owner.skillId === "pao_xiao" || owner.afterNested) {
             vfx?.playCommon?.("hit", { targets: [to] });
           }
         }
@@ -643,8 +682,9 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
       case "heal": {
         const to = getPoint(ev.targetId);
         if (enabledVfx && to) vfx?.playCommon?.("heal", { targets: [to] });
+        // [R2-D] 严格统一按事件归属决定是否抑制通用治疗音，移除名称硬编码特判
         const ownedHeal = eventIndex >= 0 && correlation.healOwner.has(eventIndex);
-        if (enabledSfx && !ownedHeal && ev.skillName !== "仁德") {
+        if (enabledSfx && !ownedHeal) {
           sfx?.playCommon?.("heal");
         }
         break;

@@ -752,7 +752,10 @@ export function createVfxEngine(options = {}) {
       case "sonic_barrage": {
         const stopPt = geometry?.end || { x: lerp(safeFrom.x, t0.x, 0.72), y: lerp(safeFrom.y, t0.y, 0.72) };
         const strikePt = geometry?.strikePoint || t0;
-        const actualHits = Math.max(1, Math.min(3, Number(extra?.actualHits) || 3));
+        // [R2-B] 实战关联模式（eventDrivenFollowHits=true）下，skill_trigger 仅绘制第 1 段穿刺；第 2/3 段由真实 damage 事件触发 serpent_spear_thrust，彻底消除嵌套反击期间提前出画
+        const actualHits = extra?.eventDrivenFollowHits
+          ? 1
+          : Math.max(1, Math.min(3, Number(extra?.actualHits) || 3));
         const hitPhases = getSkillHitPhases("pao_xiao", actualHits);
 
         // 起势赤黑声波压缩
@@ -1276,6 +1279,40 @@ export function createVfxEngine(options = {}) {
       }
       case "hit_spark": {
         drawImpactBurst(c, { x: t0.x, y: t0.y, radius: 34 * scale, progress: p, primary, secondary, alpha: 0.9 });
+        break;
+      }
+      case "serpent_spear_thrust": {
+        const hitNum = Number(extra?.hitIndex) || 2;
+        const off = hitNum >= 3 ? { sx: -54, sy: 0, tx: 18, ty: 0 } : { sx: -46, sy: 26, tx: 12, ty: -16 };
+        const x0 = t0.x + dir * off.sx * scale;
+        const y0 = t0.y + off.sy * scale;
+        const thrustP = easeOutCubic(clamp01(p / 0.45));
+        drawSerpentSpear(c, {
+          x0,
+          y0,
+          x1: lerp(x0, t0.x + dir * off.tx * scale, thrustP),
+          y1: lerp(y0, t0.y + off.ty * scale, thrustP),
+          alpha: 1 - clamp01((p - 0.55) / 0.45),
+          width: (hitNum >= 3 ? 10 : 7.5) * scale,
+          color: hitNum >= 3 ? "#EF4444" : "#F59E0B"
+        });
+        drawImpactBurst(c, {
+          x: t0.x,
+          y: t0.y,
+          radius: (hitNum >= 3 ? 58 : 40) * scale,
+          progress: p,
+          primary: hitNum >= 3 ? "#EF4444" : "#F59E0B",
+          secondary: "#FEF08A",
+          alpha: 0.94
+        });
+        if (hitNum >= 3) {
+          drawGroundCrack(c, { x: t0.x, y: t0.y + 18 * scale, radius: 56 * scale, progress: easeOutCubic(p), primary: "#F59E0B", secondary: "#FEF08A", alpha: 1 - p * 0.6 });
+        }
+        break;
+      }
+      case "fire_meteor_flare": {
+        drawFireCyclone(c, { x: t0.x, y: t0.y + 10 * scale, height: (compact ? 62 : 94) * Math.sin(p * Math.PI), width: compact ? 26 : 38, phase: p, alpha: 1 - p * 0.35 });
+        drawImpactBurst(c, { x: t0.x, y: t0.y, radius: 44 * scale, progress: p, primary: "#F97316", secondary: "#FEF3C7", alpha: 0.92 });
         break;
       }
       case "self_cost_ring": {

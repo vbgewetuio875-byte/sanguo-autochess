@@ -4,6 +4,38 @@
 
 ---
 
+## [2026-12-13] MVP-1.6-R2 定向发布整改完成（163/163 全通，R2-A..R2-E 全关闭），送交 Codex 最终放行 — 执行者：Antigravity
+
+### 整改内容（严格限定在 Codex R2 五项定向范围，`src/core/*` 零改动）
+- **R2-A（P1-02 闭环，`src/ui/presentation.js`, `src/ui/sfx.js`）**：
+  - `impactStates` 显式区分 `drivenBy: "timeline" | "damage_event"`；初始静音触发后中途解除静音可准确接管 `timeline` 类的 `pending`→`scheduled`（严禁重复重击），且绝不误接管 `damage_event` 类（咆哮 2/3 段）；
+  - `sfx.js` 严格区分 `scheduled`（起播前）与 `played`（`audioCtx.currentTime >= startAt` 后）、`evicted`、`cancelled`、`failed`，通过 `onCueStatus` 即时通知协调器将淘汰/失败的关键重击置为 `cancelled` 以便真实 `damage` 补偿；
+  - 新增 `skipImpactCues`：真实伤害已消费为 `played` 时，即使视觉帧略落后于 `0.58` 执行变速也绝不再次预约核心重击；
+  - 修正 `AudioContext` 惰性初始化后再采样 `currentTime` 的顺序，彻底消除首次起播临界偏差。
+- **R2-B（P1-01 画面同步闭环，`src/ui/vfx.js`, `src/ui/vfx-presets.js`, `src/ui/presentation.js`）**：
+  - 实战关联模式下咆哮 `skill_trigger` 传入 `eventDrivenFollowHits: true`，Canvas 仅绘制第 1 段穿刺；第 2/3 段在真实 `damage` 到达时精准发射专属 `serpent_spear_thrust`（`pao_xiao_thrust`），彻底杜绝嵌套刚烈反击期间提前出画；
+  - 火计中间插入阵亡/遗计后，后续真实目标在 `damage` 时触发专属 `fire_meteor_flare`（`huo_ji_flare`）同步反馈。
+- **R2-C（P2-02 显式旋转包围盒，`src/ui/skill-geometry.js`）**：
+  - 采用 `peakScale * (halfW * cos(rad) + halfH * sin(rad))` 显式计算旋转+放大+前探后的实际 AABB，安全驻停点与舞台边界双重约束保证全席位组合不越界且与目标严格分离。
+- **R2-D（P2-03 统一事件级归属，`src/ui/presentation.js`）**：
+  - 移除治疗分支中 `ev.skillName !== "仁德"` 硬编码名称特判，所有无所属技能的 `self_cost` / `status_apply` / `heal` 均统一回退通用反馈，跨回合零过期抑制。
+- **R2-E（P2-04 音频异常与暂停剩余等待，`src/ui/sfx.js`, `src/ui/playback.js`）**：
+  - `sfx.js` 支持可注入 `timers`、`start/stop` 异常彻底断开并停止节点、`suspended` 时推进宿主定时器仍保留引用供 `stopAll()` 停止；
+  - `playback.js` 暂停时记录精确剩余等待时间 `remainingDelayMs`，多重暂停全部解除后按剩余时间精确续跑且严格单定时器。
+- **新增与加强测试（`tests/mvp16-r2.test.js`, `tests/mvp16-r1.test.js`）**：新增 `R2-01 .. R2-13` 共 13 项回归测试，同时以真实音频时钟推进加强 `R1-05` / `R1-07` / `R1-10` 断言。
+
+### 复验结果
+- **核心绝对冻结核验**：`git diff --exit-code ef77c82 -- src/core/` 退出码 `0`，`git status --short -- src/core/` 为空。
+- **自动化测试（`http://127.0.0.1:8080/tests/test-runner.html`）**：**163 / 163 全部通过（失败 0）**（68 + 64 + 18 + 13）；`12/12` 透明 PNG 校验通过（`495.8 KB`）；黄金基准 `Seed: 20261212 | Winner: enemy | Rounds: 17 | Events: 519`；`0` 报错、`0` 外部请求。
+- **主界面双分辨率实测（`http://127.0.0.1:8080/index.html`）**：
+  - `1280×800`：全特效切换、静音↔解除静音、1×→4×、暂停→继续（`.is-dashing=0`, `transform=0`）、重播 4× 完赛（`敌方胜利 519/519`, 终局 `.is-dashing=0`, `transform=0`），`0` 报错、`0` 外部请求；
+  - `844×390`：6 席最大 `bottom=380px <= 390`、`bodyWidth=829 <= 844`、19 个可见按钮及音量滑块/动效按钮（`154×44`）全部 `>= 44×44px`、6 个 `.hero-portrait-frame` 子节点数 `[4,4,4,4,4,4]`、`0` 报错、`0` 外部请求；临时预览服务已关闭。
+
+### 下一步建议
+- 提交 `ab80e87..HEAD` 完整差异与测试源码给 Codex（`gpt-6.3-astra`）执行最终放行复审，获准后立即推送 `origin/main` 发布至 GitHub Pages。
+
+---
+
 ## [2026-12-13] MVP-1.6-R1 发布前整改完成（150/150 全通，4×P1 + 4×P2 全关闭），送交 Codex 最终复审 — 执行者：Antigravity
 
 ### 整改内容（严格限定在 Codex R1 授权范围内，`src/core/*` 零改动）

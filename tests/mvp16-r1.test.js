@@ -224,8 +224,11 @@ test("MVP-1.6-R1 整改", "[R1-05] 武圣命中前(0.30 / 0.57)暂停再恢复�
     assertEqual(Object.values(coord.getState().impactStates)[0], "cancelled", `phase=${pausePhase} 暂停时未到达重击须转为 cancelled`);
     coord.resume(pausePhase);
     assertEqual(Object.values(coord.getState().impactStates)[0], "scheduled", "恢复后应为剩余未来重击重建调度");
-    const activeHeavy = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact" && c.status === "played");
-    assertEqual(activeHeavy.length, 1, "暂停恢复后应准确保留 1 次有效重击调度");
+    const scheduledHeavy = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact" && c.status === "scheduled");
+    assertEqual(scheduledHeavy.length, 1, "暂停恢复后应准确保留 1 次未过期的 scheduled 重击调度");
+    fake.getCtx().currentTime += 1.0;
+    const playedHeavy = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact" && c.status === "played");
+    assertEqual(playedHeavy.length, 1, "音频时钟到达起播点后该重击转为 played");
     coord.handleEvent(events[2], 1, { eventIndex: 2 });
     assertEqual(Object.values(coord.getState().impactStates)[0], "played");
     sfx.destroy();
@@ -243,6 +246,8 @@ test("MVP-1.6-R1 整改", "[R1-06] 武圣命中后(0.59)暂停再恢复：绝不
   coord.prepareBattle(events);
   coord.handleEvent(events[0], 1, { eventIndex: 0 });
   const heavyBefore = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact").length;
+  // 推进音频时钟超过 0.58 起播时刻，确认重击已真实起播
+  fake.getCtx().currentTime += 0.65;
   coord.pause(0.59);
   assertEqual(Object.values(coord.getState().impactStates)[0], "played", "超过命中拍点(0.58)暂停时应认定已播放");
   coord.resume(0.59);
@@ -267,8 +272,11 @@ test("MVP-1.6-R1 整改", "[R1-07] 命中前静音再解除静音：解除后重
   sfx.setMuted(false);
   coord.onMuteChanged(false, 0.35);
   assertEqual(Object.values(coord.getState().impactStates)[0], "scheduled");
-  const validHeavy = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact" && c.status === "played");
-  assertEqual(validHeavy.length, 1);
+  const schedHeavy = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact" && c.status === "scheduled");
+  assertEqual(schedHeavy.length, 1);
+  fake.getCtx().currentTime += 1.0;
+  const playedHeavy = sfx.getState().recentCues.filter((c) => c.cue === "heavy-impact" && c.status === "played");
+  assertEqual(playedHeavy.length, 1);
   sfx.destroy();
 });
 
@@ -320,7 +328,12 @@ test("MVP-1.6-R1 整改", "[R1-10] 破武强化武圣在移动端 8 声部上限
   assert(st.activeVoices <= 8 && st.peakVoices <= 8, `移动端峰值 ${st.peakVoices} 超过 8`);
   assertEqual(st.recentCues.filter((c) => c.status === "evicted").length, 0, "强化武圣单发绝不得自淘汰任何关键音源");
   for (const required of ["dash-whoosh", "blade-summon", "blade-swing", "heavy-impact", "impact-crack", "bonus-overtone"]) {
-    assert(st.recentCues.some((c) => c.cue === required && c.status === "played"), `强化武圣缺失关键音源 ${required}`);
+    assert(st.recentCues.some((c) => c.cue === required && c.status === "scheduled"), `强化武圣缺失已预约关键音源 ${required}`);
+  }
+  fake.getCtx().currentTime += 1.2;
+  const stAfter = sfx.getState();
+  for (const required of ["dash-whoosh", "blade-summon", "blade-swing", "heavy-impact", "impact-crack", "bonus-overtone"]) {
+    assert(stAfter.recentCues.some((c) => c.cue === required && c.status === "played"), `时钟推进后强化武圣关键音源 ${required} 须到达 played`);
   }
   sfx.destroy();
 });

@@ -209,6 +209,8 @@ export const COMMON_VFX_PRESETS = Object.freeze({
     particleCount: 12
   }),
   hit: Object.freeze({ id: "hit", renderer: "hit_spark", primary: "#FCA5A5", secondary: "#FFFFFF", durationMs: 240, particleCount: 12 }),
+  pao_xiao_thrust: Object.freeze({ id: "pao_xiao_thrust", renderer: "serpent_spear_thrust", primary: "#F59E0B", secondary: "#EF4444", durationMs: 260, particleCount: 14 }),
+  huo_ji_flare: Object.freeze({ id: "huo_ji_flare", renderer: "fire_meteor_flare", primary: "#F97316", secondary: "#FEF3C7", durationMs: 320, particleCount: 14 }),
   self_cost: Object.freeze({ id: "self_cost", renderer: "self_cost_ring", primary: "#DC2626", secondary: "#FDBA74", durationMs: 320, particleCount: 10 }),
   heal: Object.freeze({ id: "heal", renderer: "heal_motes", primary: "#34D399", secondary: "#A7F3D0", durationMs: 420, particleCount: 14 }),
   buff: Object.freeze({ id: "buff", renderer: "buff_ring", primary: "#FBBF24", secondary: "#FEF08A", durationMs: 400, particleCount: 12 }),

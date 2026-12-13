@@ -150,11 +150,14 @@ export function createPlaybackController({
 }) {
   const scheduleTimer = timers?.setTimeout || ((fn, ms) => window.setTimeout(fn, ms));
   const cancelTimer = timers?.clearTimeout || ((id) => window.clearTimeout(id));
+  const nowTimerMs = timers?.now || (() => Date.now());
   let battleResult = null;
   let cursor = 0;
   let speed = 1;
   let status = "idle"; // idle | playing | paused | finished
   let timerId = null;
+  let nextStepDueMs = null;
+  let remainingDelayMs = null;
   // [P1-01 / R2] 统一追踪多来源暂停原因（"manual" | "inspect" | "hidden"），防止多暂停叠加误恢复
   const pauseReasons = new Set();
   if (isPageHidden()) {
@@ -237,11 +240,28 @@ export function createPlaybackController({
     }
   }
 
-  function clearTimer() {
+  function clearTimer(preserveRemaining = false) {
+    if (preserveRemaining && timerId !== null && nextStepDueMs !== null) {
+      remainingDelayMs = Math.max(0, Math.round(nextStepDueMs - nowTimerMs()));
+    } else if (!preserveRemaining) {
+      remainingDelayMs = null;
+    }
     if (timerId !== null) {
       cancelTimer(timerId);
       timerId = null;
     }
+    nextStepDueMs = null;
+  }
+
+  function scheduleNextStep(delayMs) {
+    const safeDelay = Math.max(0, Math.round(delayMs));
+    nextStepDueMs = nowTimerMs() + safeDelay;
+    timerId = scheduleTimer(() => {
+      timerId = null;
+      nextStepDueMs = null;
+      remainingDelayMs = null;
+      stepNext();
+    }, safeDelay);
   }
 
   function getStepDelay(ev, eventIndex = null) {
@@ -326,7 +346,7 @@ export function createPlaybackController({
     }
 
     syncControls();
-    timerId = scheduleTimer(stepNext, getStepDelay(ev, eventIndex));
+    scheduleNextStep(getStepDelay(ev, eventIndex));
   }
 
   function loadBattle(result, autoStart = true) {
@@ -372,7 +392,7 @@ export function createPlaybackController({
   }
 
   function applyPausedState() {
-    clearTimer();
+    clearTimer(true);
     battlefieldView.setPaused?.(true);
     presentation?.pause?.();
     if (status === "playing") {
@@ -382,13 +402,15 @@ export function createPlaybackController({
   }
 
   function startPlayingLoop(delayMs) {
-    clearTimer();
+    const resumeDelay =
+      typeof remainingDelayMs === "number" && remainingDelayMs > 0 ? remainingDelayMs : delayMs;
+    clearTimer(false);
     wasPlayingBeforeTempPause = false;
     battlefieldView.setPaused?.(false);
     presentation?.resume?.();
     status = "playing";
     syncControls();
-    timerId = scheduleTimer(stepNext, delayMs);
+    scheduleNextStep(resumeDelay);
   }
 
   function play() {

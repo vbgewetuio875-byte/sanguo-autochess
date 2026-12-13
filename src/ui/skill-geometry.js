@@ -123,16 +123,21 @@ export function computeDashGeometry({
   const uy = rawDy / distance;
   const facing = ux >= 0 ? 1 : -1;
 
-  // [P2-02] 计入命中峰值姿态（1.09× 缩放、7° 旋转与 8px 前探）的扩展半宽/半高，确保斜向与横屏均不穿透、不越界
-  const poseScale = mode === "full-dash" ? 1.12 : mode === "short-counter" ? 1.08 : 1.04;
+  // [P2-02 / R2-C] 精确计算命中峰值姿态（1.09× 缩放、7° 旋转的显式旋转包围盒 AABB + 8px 前探）
+  const peakScale = mode === "full-dash" ? 1.09 : mode === "short-counter" ? 1.06 : 1.03;
+  const peakRad = mode === "full-dash" ? (7 * Math.PI) / 180 : mode === "short-counter" ? (5 * Math.PI) / 180 : (2 * Math.PI) / 180;
   const poseLean = mode === "full-dash" ? 8 : mode === "short-counter" ? 5 : 2;
-  const effHalfW = aBox.halfW * poseScale + poseLean * Math.abs(ux);
-  const effHalfH = aBox.halfH * poseScale + poseLean * Math.abs(uy);
+  const cosA = Math.cos(peakRad);
+  const sinA = Math.sin(peakRad);
+  const rotHalfW = peakScale * (aBox.halfW * cosA + aBox.halfH * sinA);
+  const rotHalfH = peakScale * (aBox.halfW * sinA + aBox.halfH * cosA);
+  const leanX = Math.abs(ux) * poseLean;
+  const leanY = Math.abs(uy) * poseLean * 0.35;
 
-  // 基于双方扩展画框半尺寸与最小画框宽度 12% 间距计算防穿透安全分离距离
+  // 基于旋转后实际包围盒半尺寸 + 前探余量 + 最小画框宽度 12% 间距计算防穿透安全分离距离
   const gap = Math.min(aBox.width, tBox.width) * 0.12;
-  const stopX = Math.abs(ux) > 1e-4 ? (effHalfW + tBox.halfW + gap) / Math.abs(ux) : Infinity;
-  const stopY = Math.abs(uy) > 1e-4 ? (effHalfH + tBox.halfH + gap) / Math.abs(uy) : Infinity;
+  const stopX = Math.abs(ux) > 1e-4 ? (rotHalfW + tBox.halfW + gap + leanX) / Math.abs(ux) : Infinity;
+  const stopY = Math.abs(uy) > 1e-4 ? (rotHalfH + tBox.halfH + gap + leanY) / Math.abs(uy) : Infinity;
   const stopDistance = Math.min(stopX, stopY);
   const maxSafeTravel = Math.max(0, distance - stopDistance);
 
@@ -146,11 +151,13 @@ export function computeDashGeometry({
   const rawEndX = safeStart.x + ux * desiredTravel;
   const rawEndY = safeStart.y + uy * desiredTravel;
 
-  // 严格按最终峰值姿态包围盒限制在战场安全边界内，避免斜向/跨行/横屏越界裁切
-  const minX = effHalfW + padding;
-  const maxX = Math.max(minX, stage.width - effHalfW - padding);
-  const minY = effHalfH + padding;
-  const maxY = Math.max(minY, stage.height - effHalfH - padding);
+  // 严格按旋转放大+前探后的实际包围盒限制在战场安全边界内
+  const boundHalfW = rotHalfW + leanX;
+  const boundHalfH = rotHalfH + leanY;
+  const minX = boundHalfW + padding;
+  const maxX = Math.max(minX, stage.width - boundHalfW - padding);
+  const minY = boundHalfH + padding;
+  const maxY = Math.max(minY, stage.height - boundHalfH - padding);
 
   const clampedEndX = clamp(rawEndX, minX, maxX);
   const clampedEndY = clamp(rawEndY, minY, maxY);
