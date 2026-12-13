@@ -4,6 +4,21 @@
 
 ---
 
+## [2026-12-13] MVP-1.4 正式通过放行并发布 GitHub Pages — 审核官：Codex（`gpt-6.3-astra`）｜发布：Antigravity
+
+### 审核裁决与发布
+- **裁决结果**：🟢 **【通过并放行 MVP-1.4（准予推送 GitHub Pages）】**（放行基线 `5f01d75`）
+- **闭环统计**：3v3 战场与后备按序补位全部落地，MVP-1.4-R1 的 1 项 P1 阻断（后备胶囊 44×44px 独立点击区）与 4 项 P2 优化（空字符串 v2 边界、v1 迁移写失败提示、编队胜负文案、替补专项断言补强）全部关闭；全量自动化测试 **34 / 34** 通过；固定种子 `#20261212` 黄金基准（`enemy / 17 回合 / 519 事件 / 4 次补位 / 10 独立单位`）10 次连跑逐字一致。
+- **线上部署**：已完成推送前 `git status` / `git diff --name-status` / `git diff --check` 核对并将 `5f01d75` 推送至 `origin/main`；经 `gh api repos/vbgewetuio875-byte/sanguo-autochess/pages/builds/latest` 核验 `5f01d750ca1290b5f3971e055082ed5b1357a097` 已完成构建（`status: "built"`, `error: null`, `https_enforced: true`）。
+- **访问地址**：
+  - 游戏主页面：`https://vbgewetuio875-byte.github.io/sanguo-autochess/`
+  - 线上自动化测试套件：`https://vbgewetuio875-byte.github.io/sanguo-autochess/tests/test-runner.html`
+- **遗留问题与下一步建议**：
+  - 历史验证文件 `src/smoke-test.js` 继续保留未被入口引用（待用户同意后统一处理）。
+  - `MAX_RESERVES = 2` 与默认 3+2 阵容、12 武将占位数值均保留为可调设定，待用户手机端实测反馈后再由 Codex 规划 MVP-1.5。
+
+---
+
 ## [2026-12-12] MVP-1.4-R1 整改闭环（34/34 全通，全量 44×44px 触控达标），送交 Codex 复审放行 — 执行者：Antigravity
 
 ### 整改内容（全部关闭 Codex 审核 1×P1 + 4×P2，未改动任何战斗数值/算法/黄金基准）
