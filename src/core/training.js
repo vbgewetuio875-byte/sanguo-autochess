@@ -1,3 +1,4 @@
+import { normalizeEquipment, ITEMS, bonus } from "./equipment.js";
 import { HEROES, HERO_MAP } from "./heroes.js";
 
 export const LIMIT = { level: 60, skill: 10 };
@@ -31,7 +32,8 @@ export function normalizeTraining(data) {
       skill: Math.min(LIMIT.skill, count(rank?.skill, 1) || 1)
     };
   }
-  return { prologueCleared: data?.prologueCleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
+  return { ...normalizeEquipment(data), silver: count(data?.silver, 5000),
+    prologueCleared: data?.prologueCleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
 
 export function trainedHero(id, { level, skill: rank }) {
@@ -54,7 +56,12 @@ export function trainedHero(id, { level, skill: rank }) {
 }
 
 export function trainingMap(data) {
-  return Object.fromEntries(HEROES.map(({ id }) => [id, trainedHero(id, data.ranks[id])]));
+  const map = Object.fromEntries(HEROES.map(({ id }) => [id, trainedHero(id, data.ranks[id])]));
+  for (const item of ITEMS) {
+    const record = data.gear[item.id];
+    if (record.owner) map[record.owner].stats[item.stat] += bonus(item, record.level);
+  }
+  return map;
 }
 
 export function quote(data, id, type) {
@@ -62,14 +69,15 @@ export function quote(data, id, type) {
   const item = type === "level" ? "scrolls" : "books";
   const cost = type === "level" ? Math.ceil(current / 10) : current;
   const max = current >= LIMIT[type];
-  return { item, cost, max, available: !max && data[item] >= cost };
+  const silver = current * (type === "level" ? 10 : 100);
+  return { item, cost, silver, max, available: !max && data[item] >= cost && data.silver >= silver };
 }
 
 export function upgrade(data, id, type) {
   if (!Object.hasOwn(data.ranks, id) || !Object.hasOwn(LIMIT, type)) return data;
-  const { item, cost, available } = quote(data, id, type);
+  const { item, cost, silver, available } = quote(data, id, type);
   if (!available) return data;
   const rank = data.ranks[id];
-  return { ...data, [item]: data[item] - cost,
+  return { ...data, silver: data.silver - silver, [item]: data[item] - cost,
     ranks: { ...data.ranks, [id]: { ...rank, [type]: rank[type] + 1 } } };
 }

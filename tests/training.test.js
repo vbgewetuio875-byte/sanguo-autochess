@@ -25,15 +25,15 @@ for (const base of HEROES) {
 }
 
 test("武将养成", "满级和道具不足均不扣费，旧档与异常数据可恢复", () => {
-  let data = normalizeTraining({ scrolls: 204, books: 45 });
+  let data = normalizeTraining({ scrolls: 204, books: 45, silver: 22200 });
   for (let i = 0; i < 59; i++) data = upgrade(data, "guanyu", "level");
   for (let i = 0; i < 9; i++) data = upgrade(data, "guanyu", "skill");
   assertEqual(data.ranks.guanyu.level, 60);
   assertEqual(data.ranks.guanyu.skill, 10);
-  assertEqual(data.scrolls + data.books, 0);
+  assertEqual(data.scrolls + data.books + data.silver, 0);
   for (const type of ["level", "skill"]) {
     assert(upgrade(data, "zhouyu", type) === data);
-    const rich = { ...data, books: 100, scrolls: 100 };
+    const rich = { ...data, silver: 10000, books: 100, scrolls: 100 };
     assert(upgrade(rich, "guanyu", type) === rich);
   }
   const restored = normalizeTraining({ ranks: { guanyu: { level: 999, skill: -1 } } });

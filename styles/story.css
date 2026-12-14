@@ -37,7 +37,7 @@
 .lesson b { color:#ffd384 }
 .lesson span { color:#bfcee3; font-size:13px }
 .lesson-win { width:min(92vw,480px); padding:24px; line-height:1.6 }
-.faction-yellow { --faction-color:#d7a439 }
+
 @media(max-height:560px){
   .story header { padding:7px 3% }
   .speech { padding:7px 4% }

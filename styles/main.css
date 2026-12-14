@@ -2637,5 +2637,35 @@ input {
   border: 2px solid transparent;
   background: linear-gradient(#152137,#0d1424) padding-box, var(--rim) border-box;
 }
-.faction-corner-badge.faction-han,.faction-tag.faction-汉 { background:#932740 }
-.faction-corner-badge.faction-yellow,.faction-tag.faction-黄 { background:#90541c }
+.faction-corner-badge.faction-qun,.faction-tag.faction-群 { background:#70418e }
+
+.training [data-gear] { width:auto; font-size:15px; color:#ffdc93; border-color:#b89457 }
+.gear-slots,.gear-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+.gear-slots { margin-top:12px }
+.gear-slots button { padding:6px 2px; font-size:13px; background:#192944; color:#d5e5ff; border-color:#435779 }
+.gear-slots button[aria-pressed=true] { background:#413223; color:#ffe2aa; border-color:#ffce7a }
+.gear-slots small { display:block; margin-top:3px }
+.gear-stock { display:flex; justify-content:space-between; margin:10px 0; color:#ffdf9e }
+.gear-cards { margin-bottom:10px }
+.gear-card {
+  display:flex; flex-direction:column; gap:7px; padding:10px 8px; border-radius:12px;
+  background:linear-gradient(#223653,#14213a) padding-box,var(--rim) border-box;
+  border:2px solid transparent; text-align:center;
+}
+.gear-card.worn { background:linear-gradient(#194b47,#132a33) padding-box,var(--rim) border-box }
+.gear-card h3 { font-size:15px; margin:0 }
+.gear-card b { background:var(--rim); border-radius:5px; color:#161b2a; padding:1px 4px }
+.gear-card strong { font-size:13px }
+.gear-card button { font-size:13px; padding:3px; line-height:1.4 }
+.gear-card button[data-up=equip] { color:#ddedff; background:#203856; border-color:#567498 }
+.gear-card button[data-up=enhance]:enabled { color:#33230b; background:#ffcf80 }
+@media(max-height:480px) {
+  .gear-card { padding:6px; gap:4px }
+  .gear-slots { margin-top:6px }
+  .gear-stock,.gear-cards { margin:5px 0 }
+}
+@media(max-width:610px) {
+  .gear-cards,.gear-slots { grid-template-columns:1fr 1fr }
+  .training header { flex-wrap:wrap }
+  .training header span { order:1; width:100% }
+}

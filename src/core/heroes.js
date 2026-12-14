@@ -315,7 +315,7 @@ export const HEROES = Object.freeze([
     })
   }),
   Object.freeze({
-    id: "yellowchief", name: "黄巾统领", faction: "黄", stars: 3,
+    id: "yellowchief", name: "黄巾统领", faction: "群", stars: 3,
     emblem: "领", roleTag: "单体强攻", color: "#c18023",
     stats: Object.freeze({ might: 78, intellect: 44, command: 68, troops: 920 }),
     skill: Object.freeze({
@@ -326,7 +326,7 @@ export const HEROES = Object.freeze([
     })
   }),
   Object.freeze({
-    id: "luzhi", name: "卢植", faction: "汉", stars: 4,
+    id: "luzhi", name: "卢植", faction: "群", stars: 4,
     emblem: "卢", roleTag: "儒将压制", color: "#a04048",
     stats: Object.freeze({ might: 58, intellect: 91, command: 93, troops: 980 }),
     skill: Object.freeze({

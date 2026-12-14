@@ -1,8 +1,10 @@
+import { equipmentView } from "./equipment.js";
 import { renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
-import { STATS, LIMIT, trainedHero, quote } from "../core/training.js";
+import { STATS, LIMIT, trainedHero, trainingMap, quote } from "../core/training.js";
 
 export function openTraining(id, getData, change) {
+  let slot = null;
   const panel = document.createElement("dialog");
   panel.className = "training";
   panel.setAttribute("aria-label", "武将养成");
@@ -11,20 +13,21 @@ export function openTraining(id, getData, change) {
   function render(message = "") {
     const data = getData();
     const rank = data.ranks[id];
-    const h = trainedHero(id, rank);
+    const h = trainingMap(data)[id];
     const nextSkill = rank.skill < LIMIT.skill
       ? trainedHero(id, { ...rank, skill: rank.skill + 1 }).skill : null;
     function button(type, label, currency) {
-      const { cost, max, available } = quote(data, id, type);
-      const text = max ? "已满级" : available ? label + " · " + currency + " ×" + cost : currency + "不足 · 需 " + cost;
+      const { cost, max, available, silver } = quote(data, id, type);
+      const text = max ? "已满级" : (available ? label : "不足") + " · " + currency + " ×" + cost + " · " + silver + " 银两";
       return `<button data-up="${type}" ${available ? "" : "disabled"}>${text}</button>`;
     }
     panel.innerHTML = `
       <header><select aria-label="选择养成武将">${HEROES.map(x =>
         `<option value="${x.id}" ${id === x.id ? "selected" : ""}>${x.name} · ${x.stars}星</option>`).join("")}</select>
-        <span>经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b></span>
+        <span>银两 <b>${data.silver}</b> ${slot ? "" : `　经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b>`}</span>
+        <button data-gear>${slot ? "返回养成" : "装备"}</button>
         <button data-close aria-label="关闭养成">×</button></header>
-      <div class="training-grid">
+      ${slot ? equipmentView(data, h, slot) : `<div class="training-grid">
         <section>
           <div class="training-head"><div class="rank-picture"><img src="./assets/portraits/${id}.png" alt="${h.name}">${renderQualityFrameSvg(h.stars)}</div>
             <div><h2>${h.name}</h2>等级 ${rank.level} / ${LIMIT.level}</div></div>
@@ -38,18 +41,27 @@ export function openTraining(id, getData, change) {
           ${nextSkill ? `<p class="training-next">下一级 · ${nextSkill.description}</p>` : ""}
           ${button("skill", "研习技能", "兵书")}
         </section>
-      </div>
-      <footer role="status">${message || "主将提供四维，主副将均可提供技能。完整打完一场可得经验卷与兵书。"}</footer>`;
+      </div>`}
+      <footer role="status">${message || (slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备加成。完成自由战斗可获得银两、经验卷、兵书和装备材料。")}</footer>`;
   }
   panel.onchange = e => { id = e.target.value; render(); panel.querySelector("select").focus(); };
   panel.onclick = e => {
-    if (e.target.hasAttribute("data-close")) panel.close();
-    const type = e.target.dataset.up;
+    const button = e.target.closest("button");
+    if (!button || button.disabled) return;
+    if (button.hasAttribute("data-close")) return panel.close();
+    if (button.hasAttribute("data-gear") || button.dataset.slot) {
+      slot = button.dataset.slot || (slot ? null : "weapon");
+      render();
+      panel.scrollTop = 0;
+      panel.querySelector(button.dataset.slot ? '[data-slot="' + slot + '"]' : '[data-gear]').focus();
+      return;
+    }
+    const { up: type, item } = button.dataset;
     if (!type) return;
     const scroll = panel.scrollTop;
-    render(change(id, type));
+    render(change(id, type, item));
     panel.scrollTop = scroll;
-    panel.querySelector('[data-up="' + type + '"]').focus({ preventScroll: true });
+    panel.querySelector('[data-up="' + type + '"]' + (item ? '[data-item="' + item + '"]' : '')).focus({ preventScroll: true });
   };
   render();
   panel.showModal();

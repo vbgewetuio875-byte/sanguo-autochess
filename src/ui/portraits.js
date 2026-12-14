@@ -10,13 +10,9 @@ export const PORTRAIT_MAP = Object.freeze(
 );
 
 export const FACTION_THEMES = Object.freeze({
-  汉: Object.freeze({
-    key: "han", label: "汉", primary: "#962c45", metal: "#f6cb71", metalDark: "#72382b",
-    glow: "rgba(211, 68, 82, .5)", bgTop: "#371223", bgBottom: "#190e14"
-  }),
-  黄: Object.freeze({
-    key: "yellow", label: "黄", primary: "#bf851d", metal: "#ffdc83",
-    metalDark: "#895a14", glow: "rgba(247, 182, 40, .5)", bgTop: "#49310a", bgBottom: "#221809"
+  群: Object.freeze({
+    key: "qun", label: "群", primary: "#785092", metal: "#ebcffd", metalDark: "#553966",
+    glow: "rgba(180, 120, 220, .5)", bgTop: "#321c42", bgBottom: "#160c20"
   }),
   蜀: Object.freeze({
     key: "shu",

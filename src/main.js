@@ -1,3 +1,4 @@
+import { equip, enhance, grantRewards, GEAR } from "./core/equipment.js";
 import { firstEncounter } from "./core/prologue.js";
 import { showPrologue, showVictory } from "./ui/prologue.js";
 import { trainingMap, upgrade } from "./core/training.js";
@@ -112,10 +113,10 @@ function bootstrapApp() {
         if (!win) return;
         let reward = "本关首通奖励已领取";
         if (!training.prologueCleared) {
-          training = { ...training, prologueCleared: true,
-            scrolls: training.scrolls + 12, books: training.books + 4 };
+          const grant = grantRewards(training, true);
+          training = { ...grant.next, prologueCleared: true };
           const saved = saveTraining(training);
-          reward = "首通奖励 · 经验卷 +12　兵书 +4" + (saved ? "" : "（仅本次会话）");
+          reward = "首通奖励 · " + grant.summary + (saved ? "" : "（仅本次会话）");
           entry.textContent = "序章 · 已通关";
         }
         showVictory(reward, () => {
@@ -124,11 +125,10 @@ function bootstrapApp() {
         });
         return;
       }
-      const scrolls = win ? 12 : 8;
-      const books = win ? 4 : 2;
-      training = { ...training, scrolls: training.scrolls + scrolls, books: training.books + books };
+      const grant = grantRewards(training, win);
+      training = grant.next;
       const saved = saveTraining(training);
-      const notice = "战斗结算 · 经验卷 +" + scrolls + "　兵书 +" + books + (saved ? "" : "（仅本次会话）");
+      const notice = "战斗结算 · " + grant.summary + (saved ? "" : "（仅本次会话）");
       formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
       const line = document.createElement("div");
       line.textContent = notice;
@@ -177,14 +177,18 @@ function bootstrapApp() {
   }
 
   function trainHero(selectedId) {
-    openTraining(selectedId, () => training, (id, type) => {
-      const next = upgrade(training, id, type);
+    openTraining(selectedId, () => training, (id, type, itemId) => {
+      const next = type === "equip" ? equip(training, id, itemId)
+        : type === "enhance" ? enhance(training, itemId) : upgrade(training, id, type);
       if (next === training) return "无法升级";
       training = next;
       Object.assign(playerMap, trainingMap(training));
       const saved = saveTraining(training);
-      const notice = playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") +
-        "升至 " + training.ranks[id][type] + " 级" + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
+      const action = type === "equip"
+        ? (training.gear[itemId].owner ? playerMap[id].name + "装备了" : "已卸下") + GEAR[itemId].name
+        : type === "enhance" ? GEAR[itemId].name + "升至 " + training.gear[itemId].level + " 级"
+        : playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") + "升至 " + training.ranks[id][type] + " 级";
+      const notice = action + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
       formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
       return notice;
     });
