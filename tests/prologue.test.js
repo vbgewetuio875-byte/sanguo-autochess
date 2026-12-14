@@ -1,3 +1,5 @@
+import { createPlaybackController } from "../src/ui/playback.js";
+import { showPrologue } from "../src/ui/prologue.js";
 import { test, assertEqual, assert, assertDeepEqual } from "./runner.js";
 import { firstEncounter } from "../src/core/prologue.js";
 import { normalizeTraining, trainingMap } from "../src/core/training.js";
@@ -33,4 +35,54 @@ test("序章", "通关记录保留，等级影响我方且不改变敌军", () =
   assertEqual(result.winner, "player");
   assertEqual(result.events[0].units[0].maxHp, 850 + 59 * 19);
   assertEqual(result.events[0].units[1].maxHp, 270);
+});
+
+test("序章", "读完或跳过直接开战，次数耗尽时不启动", () => {
+  let starts = 0;
+  for (const mode of ["read", "skip", "limit"]) {
+    showPrologue(() => starts++, false, () => mode === "limit" ? 0 : 1, "云舒");
+    const d = document.querySelector("dialog.story[open]");
+    try {
+      if (mode === "read") {
+        for (let i = 0; i < 30 && d.open; i++) {
+          assert(!d.querySelector("[data-place]"));
+          d.querySelector("[data-next]").click();
+        }
+      } else d.querySelector("[data-skip]").click();
+      assertEqual(d.open, mode === "limit");
+      assertEqual(starts, mode === "read" ? 1 : 2);
+    } finally { d.close(); }
+  }
+});
+
+test("战斗操作", "设置暂停、取消恢复、确认只判负一次，新战斗恢复一倍速", () => {
+  const controlsEl = document.createElement("div");
+  document.body.append(controlsEl);
+  let exits = 0;
+  const pb = createPlaybackController({
+    controlsEl, logEl: document.createElement("div"), battlefieldView: { applyEvent() {} },
+    isPageHidden: () => false, onForfeit: () => exits++
+  });
+  const click = action => controlsEl.querySelector('[data-pb="' + action + '"]').click();
+  try {
+    pb.loadBattle(firstEncounter());
+    click("speed");
+    click("settings");
+    assertEqual(pb.getState().status, "paused");
+    click("exit");
+    click("close");
+    assertEqual(pb.getState().status, "playing");
+    assertEqual(exits, 0);
+    click("settings");
+    click("exit");
+    click("confirm");
+    click("confirm");
+    assertEqual(exits, 1);
+    assertEqual(pb.getState().status, "idle");
+    pb.loadBattle(firstEncounter());
+    assertEqual(pb.getState().speed, 1);
+  } finally {
+    pb.stop();
+    controlsEl.remove();
+  }
 });

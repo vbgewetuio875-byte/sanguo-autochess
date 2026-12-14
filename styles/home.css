@@ -47,8 +47,8 @@
 }
 @media(max-height:560px) {
   #capital { padding-block:12px }
-  #capital aside { flex-direction:row; margin:6px 0 }
-  #capital aside button { width:52px; height:52px; font-size:12px; gap:1px }
+  #capital aside { margin:4px 0; gap:4px }
+  #capital aside button { width:clamp(44px,13dvh,52px); height:clamp(44px,13dvh,52px); font-size:12px; gap:1px }
   #capital nav button { height:70px; width:92px; font-size:14px; gap:4px }
   #capital nav svg { width:26px; height:26px }
   #capital .chapter h1 { font-size:32px; margin:2px 0 6px }
@@ -89,4 +89,8 @@ body:has(#game-viewport) { overflow:hidden; background:#081522 }
 
 @media (orientation:portrait) {
   .app-shell:has(#battle-view:not([hidden])) { overflow-x:clip }
+}
+
+@media (orientation:landscape) and (max-height:560px) {
+  #capital aside { position:absolute; top:46%; right:var(--pad); transform:translateY(-50%) }
 }

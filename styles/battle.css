@@ -1,0 +1,91 @@
+.app-shell:has(#battle-view:not([hidden])) { padding:0; max-width:none; overflow:clip; background:#07121c }
+.app-shell:has(#battle-view:not([hidden])) .app-header, .battle-body .battle-log-panel { display:none }
+#battle-view:not([hidden]),#battle-view .battle-body { display:block; width:100%; height:100dvh; min-height:0; padding:0 }
+#battle-stage {
+  height:100%; border:0; border-radius:0; overflow:hidden; padding:1.5dvh 5vw;
+  background:radial-gradient(ellipse at 50% 40%,transparent 10%,#06152755 66%,#030c1fcc 100%),
+    linear-gradient(transparent 58%,#11182766),url("../assets/story/road.jpg") center/cover;
+}
+#battle-stage .battle-stage-inner { max-width:1440px; margin:auto; height:100%; gap:0 }
+#battle-stage .battle-reserves-header { margin-right:46px; flex-wrap:nowrap; align-items:flex-start }
+#battle-stage .reserve-corner { min-width:0; background:transparent; border:0; padding:0 }
+#battle-stage .reserve-corner-title { display:none }
+#battle-stage .arena-center { gap:10px; position:relative }
+#battle-stage .arena-action-caption { display:none }
+#battle-stage .versus-emblem {
+  color:#ffdb99; background:linear-gradient(140deg,#392828,#0c1829);
+  border:3px double #e6b879; box-shadow:0 0 0 4px #180e09aa,0 0 30px #ffc37766;
+  font:italic bold clamp(18px,3.2dvh,30px) Georgia,serif; text-shadow:0 2px 5px #000;
+}
+#battle-stage .round-banner { background:#101c2be0; border:1px solid #d9ab6d; color:#ffe1a9; padding:5px 10px; white-space:nowrap; font: bold clamp(12px,1.9dvh,18px) KaiTi,serif }
+#battle-stage .unit-outside-name { color:#fff5d8; text-shadow:0 1px 4px #000 }
+#battle-stage .hp-bar-track { border:1px solid #cda262ba; background:#090f1dc9; box-shadow:0 2px 4px #0006 }
+#battle-stage .arena-column { gap:clamp(5px,1.7dvh,20px) }
+#battle-stage .battle-arena { min-height:0; margin:auto }
+#battle-controls .arena-control {
+  position:fixed; z-index:48; right:max(12px,env(safe-area-inset-right)); min-width:46px; height:46px;
+  border:1px solid #eabf7d; border-radius:50%; background:linear-gradient(150deg,#253c48f2,#071320f5);
+  color:#ffe5ad; box-shadow:0 3px 12px #0007,inset 0 0 0 3px #102135,inset 0 0 0 4px #ae86597a;
+  display:grid; place-items:center; cursor:pointer; touch-action:manipulation;
+}
+.arena-control[data-pb=settings] { top:max(12px,env(safe-area-inset-top)) }
+.arena-control svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linejoin:round }
+#battle-controls [data-pb=speed] { bottom:max(12px,env(safe-area-inset-bottom)); border-radius:24px; width:66px; font:bold italic 21px Georgia,serif }
+.arena-control:active { filter:brightness(1.3) }
+.training.battle-settings { width:min(90vw,360px) }
+.training.battle-settings section[hidden] { display:none }
+.training.battle-settings section { display:block; background:none; padding:0; margin:14px 0 0; border:0 }
+.battle-settings [data-pb=exit],.battle-settings [data-pb=confirm] { background:#832d23; border-color:#dc9372; color:#fff3d1; margin-top:10px }
+.battle-settings [data-pb=exit] { width:100% }
+.battle-settings [data-pb=confirm] { margin-left:8px }
+.battle-result { max-height:94dvh; background:linear-gradient(145deg,#1c3746,#0a1625) }
+.battle-result footer { flex-wrap:wrap }
+.battle-result details { margin:14px 0 }
+.battle-result summary { cursor:pointer; color:#ffdfaa }
+.battle-result .battle-log-list { max-height:32dvh; overflow:auto }
+@media (orientation:landscape) and (max-height:480px) {
+  #battle-stage { padding:4px 8vw 4px 5vw }
+  #battle-stage .battle-reserves-header { margin-right:0 }
+  #battle-stage .arena-column { gap:4px }
+  #battle-stage .battle-seat-unit { background:linear-gradient(90deg,#0a1726ac,#0a172669); border:1px solid #ecc28152; border-radius:12px; padding:5px 9px }
+  #battle-stage .battle-arena { grid-template-columns:minmax(0,1fr) 86px minmax(0,1fr) }
+}
+@media (max-width:610px) {
+  #battle-stage { padding:8px 2vw 50px }
+  #battle-stage .battle-arena { grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr); gap:2px }
+  #battle-stage .round-banner { padding:4px 6px }
+  #battle-stage .battle-reserves-header { margin-right:54px }
+  #battle-stage .reserve-queue-list { gap:2px }
+}
+@media (min-height:481px) {
+  #battle-stage .hero-portrait-frame { width:min(32vw,18dvh,174px); height:min(29vw,16dvh,160px) }
+  #battle-stage .battle-seat-unit { gap:3px; padding:2px }
+  #battle-stage .unit-outside-top,#battle-stage .unit-outside-bottom { max-width:min(33vw,21dvh,200px) }
+}
+
+#battle-stage .unit-outside-bottom .hp-text { min-width:0; width:auto }
+#battle-stage .unit-outside-bottom .hp-bar-track { max-width:none }
+#battle-stage .stage-skill-banner:not(.is-visible) { visibility:hidden }
+@media (max-width:610px) {
+  #battle-stage .round-banner { font-size:11px; letter-spacing:0; padding:4px }
+}
+
+#battle-stage .reserve-corner-enemy { flex-direction:row; justify-content:flex-end }
+#battle-stage .reserve-corner-enemy .reserve-queue-list { justify-content:flex-end }
+@media (max-width:740px) {
+  #battle-stage .reserve-pill-text,#battle-stage .reserve-order { display:none }
+  #battle-stage .reserve-pill-chip { padding:4px; border:1px solid #caac77; border-radius:8px }
+  #battle-stage .reserve-corner-player { flex:3 }
+  #battle-stage .reserve-corner-enemy { flex:2 }
+  #battle-stage .reserve-corner { min-height:44px }
+}
+@media (min-height:481px) and (max-height:660px) {
+  #battle-stage .battle-arena:has(.arena-seat-slot:nth-child(3)) .hero-portrait-frame { height:min(28vw,calc(30dvh - 78px)); width:min(31vw,calc(33dvh - 85px)) }
+  #battle-stage .arena-column { gap:3px }
+}
+@media (orientation:landscape) and (max-height:360px) {
+  #battle-stage .battle-seat-unit { padding:2px 4px }
+  #battle-stage { padding-inline:3vw 13vw }
+  #battle-stage .battle-stage-inner { gap:0 }
+  #battle-stage .battle-arena { grid-template-columns:minmax(0,1fr) 66px minmax(0,1fr); gap:4px }
+}

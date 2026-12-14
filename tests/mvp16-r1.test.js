@@ -407,7 +407,7 @@ test("MVP-1.6-R1 整改", "[R1-14] 系统正常时手动开启减动效：舞台
   }
 });
 
-test("MVP-1.6-R1 整改", "[R1-15] 运行期切换减动效（开↔关）同步更新 DOM 标记与按钮文案状态", () => {
+test("MVP-1.6-R1 整改", "[R1-15] 运行期切换减动效同步更新 DOM，战斗界面只保留齿轮和循环倍速", () => {
   if (typeof document === "undefined") return;
   const stage = document.createElement("div");
   const controlsEl = document.createElement("div");
@@ -419,14 +419,16 @@ test("MVP-1.6-R1 整改", "[R1-15] 运行期切换减动效（开↔关）同步
 
   coord.setReducedMotion(true);
   pb.syncAudioUi();
-  const btn = controlsEl.querySelector("#btn-toggle-motion");
-  assert(Boolean(btn) && btn.textContent.includes("减动效"));
   assertEqual(stage.dataset.reducedMotion, "true");
-
-  btn.click();
+  coord.setReducedMotion(false);
   assertEqual(coord.getState().reducedMotion, false);
   assertEqual(stage.dataset.reducedMotion, "false");
-  assert(btn.textContent.includes("全特效"));
+  assertEqual(controlsEl.querySelectorAll(":scope > button").length, 2);
+  const btn = controlsEl.querySelector('[data-pb="speed"]');
+  for (const expected of [1, 2, 4, 1]) {
+    assertEqual(btn.textContent, "x" + expected);
+    btn.click();
+  }
   pb.stop();
   vfx.destroy();
 });

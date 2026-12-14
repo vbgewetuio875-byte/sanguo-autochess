@@ -31,11 +31,6 @@
 .speech div { justify-content:space-between }
 .speech b,.lesson-win strong { color:#ffd384; font-size:19px }
 .speech p { font-size:clamp(16px,2.5vh,21px); line-height:1.6; margin:8px 0; min-height:3.2em }
-.lesson { position:absolute; inset:16% 0 34%; display:flex; justify-content:center; align-items:center; gap:5% }
-.lesson div, .lesson .pick { display:grid; text-align:center; justify-items:center; gap:6px; padding:14px; background:#0d1b32ef; border:1px solid #d9ad61; border-radius:12px; width:min(38%,250px) }
-.lesson img { width:min(17vh,145px); border-radius:8px }
-.lesson b { color:#ffd384 }
-.lesson span { color:#bfcee3; font-size:13px }
 .lesson-win { width:min(92vw,480px); padding:24px; line-height:1.6 }
 
 @media(max-height:560px){
@@ -44,8 +39,6 @@
   .speech p { margin:3px 0; min-height:2.8em; line-height:1.4; font-size:15px }
   .speech b { font-size:16px }
   .actor { bottom:20%; width:min(42%,66dvh) }
-  .lesson { inset:16% 0 35% }
-  .lesson div, .lesson .pick { padding:6px; gap:2px; font-size:14px }
   .lesson-win { padding:14px }
 }
 @media(max-width:620px){
@@ -54,10 +47,5 @@
   .actor,.actor.quiet { bottom:30%;width:68% }
   .actor.left { left:-15% }
   .actor.right { right:-13% }
-  .lesson div, .lesson .pick { width:44%; padding:6px; font-size:13px }
-  .lesson img { width:90px }
   .header-links .header-link { display:none }
 }
-
-.lesson .pick:disabled { opacity:1; border-color:#7ce6bd }
-.lesson .pick:not(:disabled) { box-shadow:0 0 0 2px #ffce73; color:white }

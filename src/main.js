@@ -7,7 +7,7 @@ import { openRecruit } from "./ui/recruit.js";
 import { PROLOGUE, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, GEAR } from "./core/equipment.js";
 import { firstEncounter } from "./core/prologue.js";
-import { showPrologue, showVictory } from "./ui/prologue.js";
+import { showPrologue, showResult } from "./ui/prologue.js?v=20261214-battle";
 import { trainingMap, upgrade } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -31,7 +31,7 @@ import { runBattle } from "./core/battle.js";
 import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
 import { createFormationView } from "./ui/formation.js";
 import { createBattlefieldView } from "./ui/battlefield.js";
-import { createPlaybackController } from "./ui/playback.js";
+import { createPlaybackController } from "./ui/playback.js?v=20261214-battle";
 import { preloadPortraits } from "./ui/portraits.js";
 import { createVfxEngine } from "./ui/vfx.js";
 import { createSfxEngine } from "./ui/sfx.js";
@@ -73,7 +73,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
     result.reserves = result.reserves.filter(squad => squad.mainId);
     return result;
   }
-  const settled = new WeakSet();
+  const settled = new WeakMap();
   const loaded = loadFormation({ storage, heroMap: HERO_MAP });
   let currentFormation = loaded.restored ? availableFormation(loaded.formation) : createEmptyFormation();
   let currentSeed = sanitizeSeed(loaded.seed, DEFAULT_SEED);
@@ -141,33 +141,36 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
     battlefieldView,
     presentation,
     sfx,
-    onFinished(result) {
-      if (settled.has(result)) return;
-      settled.add(result);
-      const story = result === storyResult;
-      const grant = settleBattle(training, result.winner, story ? PROLOGUE : null);
+    onFinished: result => finish(result, result.winner),
+    onForfeit: result => finish(result, "enemy", true) // 按失败结算，不使用预演胜者
+  });
+
+  function finish(result, winner, forfeited = false) {
+    const story = result === storyResult;
+    const replay = settled.has(result);
+    if (!replay) {
+      const grant = settleBattle(training, winner, story ? PROLOGUE : null);
       training = grant.next;
       const saved = saveTraining(training, storage);
       updateWallet();
-      const notice = "战斗结算 · " + grant.summary + (saved ? "" : "（仅本次会话）");
+      const notice = grant.summary + (saved ? "" : "（仅本次会话）");
+      settled.set(result, notice);
       formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
-      if (story && result.winner === "player") {
-        entry.textContent = "序章 · 已通关";
-        showVictory(notice, () => {
-          battleControlsEl.querySelector('[data-pb="back"]').click();
-          trainHero("zhugeliang");
-        });
-        return;
-      }
-      const line = document.createElement("div");
-      line.textContent = notice;
-      battleLogEl.append(line);
-      battleLogEl.scrollTop = battleLogEl.scrollHeight;
-    },
-    onBackToFormation: () => {
-      showMode("formation");
+      if (story && winner === "player") entry.textContent = "序章 · 已通关";
     }
-  });
+    const back = () => { playback.stop(); showMode("formation"); };
+    if (forfeited) {
+      showMode("formation");
+      formationView.setState({ notice: replay ? "已退出重播" : "已退出战斗 · 本场失败，无奖励", noticeType: "warn" });
+      return;
+    }
+    showResult({
+      story, winner, log: battleLogEl,
+      notice: replay ? "重播结束 · 不重复结算" : settled.get(result),
+      back, replay: () => playback.replay(),
+      train: () => { back(); trainHero("zhugeliang"); }
+    });
+  }
 
   // [P1-01] 页面切到后台时交由播放器统一暂停事件定时器、VFX 与 SFX；返回前台仅恢复非手动/非浮层阻塞的播放
   if (typeof document !== "undefined") {
@@ -402,11 +405,11 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       notice: playerMap[id].name + "已加入武将池", noticeType: "success" });
     return { draws: result.draws, saved };
   });
-  entry.onclick = () => showPrologue(playerMap.zhugeliang, lineup => {
+  entry.onclick = () => showPrologue(() => {
     sfx.unlock();
     const next = beginStage(training, PROLOGUE, today());
     if (next === training) return;
-    storyResult = firstEncounter(playerMap, lineup);
+    storyResult = firstEncounter(playerMap);
     training = next;
     saveTraining(training, storage);
     heading.textContent = "序章 · 陌路初逢　1 对 2";
