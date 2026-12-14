@@ -1,3 +1,5 @@
+import { normalizeRoster } from "./recruit.js";
+import { normalizeStages, PROLOGUE } from "./stages.js";
 import { normalizeEquipment, ITEMS, bonus } from "./equipment.js";
 import { HEROES, HERO_MAP } from "./heroes.js";
 
@@ -32,8 +34,9 @@ export function normalizeTraining(data) {
       skill: Math.min(LIMIT.skill, count(rank?.skill, 1) || 1)
     };
   }
-  return { ...normalizeEquipment(data), silver: count(data?.silver, 5000),
-    prologueCleared: data?.prologueCleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
+  const progress = normalizeStages(data);
+  return { ...normalizeRoster(data), ...progress, ...normalizeEquipment(data), silver: count(data?.silver, 5000),
+    prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
 
 export function trainedHero(id, { level, skill: rank }) {
@@ -56,10 +59,10 @@ export function trainedHero(id, { level, skill: rank }) {
 }
 
 export function trainingMap(data) {
-  const map = Object.fromEntries(HEROES.map(({ id }) => [id, trainedHero(id, data.ranks[id])]));
+  const map = Object.fromEntries(HEROES.filter(h => data.owned.includes(h.id)).map(({ id }) => [id, trainedHero(id, data.ranks[id])]));
   for (const item of ITEMS) {
     const record = data.gear[item.id];
-    if (record.owner) map[record.owner].stats[item.stat] += bonus(item, record.level);
+    if (record.owner && map[record.owner]) map[record.owner].stats[item.stat] += bonus(item, record.level);
   }
   return map;
 }

@@ -22,7 +22,7 @@ export function openTraining(id, getData, change) {
       return `<button data-up="${type}" ${available ? "" : "disabled"}>${text}</button>`;
     }
     panel.innerHTML = `
-      <header><select aria-label="选择养成武将">${HEROES.map(x =>
+      <header><select aria-label="选择养成武将">${HEROES.filter(x => data.owned.includes(x.id)).map(x =>
         `<option value="${x.id}" ${id === x.id ? "selected" : ""}>${x.name} · ${x.stars}星</option>`).join("")}</select>
         <span>银两 <b>${data.silver}</b> ${slot ? "" : `　经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b>`}</span>
         <button data-gear>${slot ? "返回养成" : "装备"}</button>
@@ -42,7 +42,7 @@ export function openTraining(id, getData, change) {
           ${button("skill", "研习技能", "兵书")}
         </section>
       </div>`}
-      <footer role="status">${message || (slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备加成。完成自由战斗可获得银两、经验卷、兵书和装备材料。")}</footer>`;
+      <footer role="status">${message || (slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
   }
   panel.onchange = e => { id = e.target.value; render(); panel.querySelector("select").focus(); };
   panel.onclick = e => {

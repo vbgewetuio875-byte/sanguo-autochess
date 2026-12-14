@@ -15,7 +15,7 @@ const lines = [
   ["诸葛亮", "好。由我领军，趁他们还没散开，用火计一并逼退。劳你替我布阵。", "sage"]
 ];
 
-export function showPrologue(hero, start, cleared) {
+export function showPrologue(hero, start, cleared, attemptsLeft) {
   const d = document.createElement("dialog");
   d.className = "story";
   d.setAttribute("aria-label", "序章第一关 · 陌路初逢");
@@ -23,11 +23,14 @@ export function showPrologue(hero, start, cleared) {
   d.addEventListener("close", () => d.remove());
   let page = 0;
   let step = 0;
-  let lineup = null;
+
+  let lastLeft;
   function render() {
     const briefing = page === lines.length;
     const [name, text, scene] = lines[page] || [];
-    const action = ["选中诸葛亮", "放入首发主将位", "开始战斗"][step];
+    const left = attemptsLeft();
+    lastLeft = left;
+    const action = ["选中诸葛亮", "放入首发主将位", left ? "开始战斗" : "今日已达上限"][step];
     const button = briefing ? action : page === lines.length - 1 ? "前往布阵" : "继续　›";
     d.innerHTML = `
       <header><div><small>序章　·　第一关 ${cleared ? "　已通关" : ""}</small><h2>陌路初逢</h2></div>
@@ -49,7 +52,7 @@ export function showPrologue(hero, start, cleared) {
         ${scene === "road" ? "" : `<img class="actor right ${name === "林川" ? "quiet" : ""}" src="${scene === "yellow" ? "./assets/story/yellow.png" : "./assets/portraits/zhugeliang.png"}" alt="${scene === "yellow" ? "黄巾兵" : "诸葛亮"}">`}`}
       <section class="speech" aria-live="polite">
         <div><b>${briefing ? ["布阵一 · 选择武将","布阵二 · 安排主将","布阵完成"][step] : name}</b>
-          <small>${briefing ? "不影响自由编队" : (page + 1) + " / " + lines.length}</small></div>
+          <small>${briefing ? "今日剩余 " + left + " / 99 次" : (page + 1) + " / " + lines.length}</small></div>
         <p>${briefing ? [
           "先选中诸葛亮。她的火计能同时攻击两名敌人。",
           "已选中诸葛亮。将她放入首发主将位，她的四维属性将决定这支队伍的基础数值。",
@@ -58,7 +61,7 @@ export function showPrologue(hero, start, cleared) {
         <footer>
           <button data-prev ${page === 0 ? "disabled" : ""}>上一步</button>
           ${briefing ? "" : '<button data-skip>跳过剧情</button>'}
-          <button data-next>${button}</button>
+          <button data-next ${briefing && step === 2 && !left ? "disabled" : ""}>${button}</button>
         </footer>
       </section>`;
     d.querySelector("[data-next]").focus({ preventScroll: true });
@@ -74,10 +77,14 @@ export function showPrologue(hero, start, cleared) {
     if (b.hasAttribute("data-next") || b.hasAttribute("data-place")) {
       if (page < lines.length) page++;
       else if (step < 2) step++;
-      else { d.close(); start(); return; }
+      else if (attemptsLeft()) { d.close(); start(placeStrategist()); return; }
     }
     render();
   };
+  const timer = setInterval(() => {
+    if (page === lines.length && lastLeft !== attemptsLeft()) render();
+  }, 1000);
+  d.addEventListener("close", () => clearInterval(timer));
   render();
   d.showModal();
 }

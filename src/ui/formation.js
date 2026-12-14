@@ -1,7 +1,6 @@
 // 编队界面模块（MVP-1.4：最多 3 首发 + 最多 2 后备有序队列、互斥高亮/禁用、4 技能槽与详情卡）
 
 import {
-  HEROES,
   HERO_MAP,
   PRESET_ENEMY_FORMATION,
   SKILL_TYPE_META,
@@ -56,7 +55,7 @@ export function createFormationView(container, callbacks, options = {}) {
   bindPortraitFallbacks(container);
   let state = {
     formation: { starters: [], reserves: [] },
-    selectedHeroId: HEROES[0].id,
+    selectedHeroId: Object.keys(playerMap)[0],
     activeFilter: "all",
     seed: 20261212,
     saveStatus: "unsaved",
@@ -369,7 +368,7 @@ export function createFormationView(container, callbacks, options = {}) {
   }
 
   function renderDetail() {
-    const hero = getHeroById(state.selectedHeroId, playerMap) || HEROES[0];
+    const hero = getHeroById(state.selectedHeroId, playerMap) || Object.values(playerMap)[0];
     const typeMeta = SKILL_TYPE_META[hero.skill.type];
     const placement = getHeroPlacementLabel(state.formation, hero.id);
     const powerInfo = getEffectivePowerInfo(hero.stats);

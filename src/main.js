@@ -1,4 +1,7 @@
-import { equip, enhance, grantRewards, GEAR } from "./core/equipment.js";
+import { recruit } from "./core/recruit.js";
+import { openRecruit } from "./ui/recruit.js";
+import { PROLOGUE, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { equip, enhance, GEAR } from "./core/equipment.js";
 import { firstEncounter } from "./core/prologue.js";
 import { showPrologue, showVictory } from "./ui/prologue.js";
 import { trainingMap, upgrade } from "./core/training.js";
@@ -41,10 +44,27 @@ function bootstrapApp() {
   preloadPortraits();
 
   let training = loadTraining();
+  const recruitButton = document.getElementById("recruit-entry");
+  const wallet = document.getElementById("wallet");
+  const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" });
+  const today = () => calendar.format(new Date());
+  function updateWallet() {
+    wallet.textContent = "元宝 " + training.yuanbao + "　银两 " + training.silver;
+  }
+  updateWallet();
   const playerMap = trainingMap(training);
+  function availableFormation(source) {
+    const result = cloneFormation(source);
+    for (const squad of [...result.starters, ...result.reserves]) {
+      if (!playerMap[squad.mainId]) squad.mainId = null;
+      squad.deputyIds = squad.mainId ? squad.deputyIds.filter(id => playerMap[id]) : [];
+    }
+    result.reserves = result.reserves.filter(squad => squad.mainId);
+    return result;
+  }
   const settled = new WeakSet();
   const loaded = loadFormation({ heroMap: HERO_MAP });
-  let currentFormation = loaded.formation;
+  let currentFormation = availableFormation(loaded.formation);
   let currentSeed = sanitizeSeed(loaded.seed, DEFAULT_SEED);
   let currentSaveStatus = loaded.saveStatus;
   let currentSaveDetail = "";
@@ -89,6 +109,8 @@ function bootstrapApp() {
     const isBattle = mode === "battle";
     if (!isBattle) heading.textContent = originalTitle;
     entry.hidden = isBattle;
+    wallet.hidden = isBattle;
+    recruitButton.hidden = isBattle;
     formationRoot.hidden = isBattle;
     battleRoot.hidden = !isBattle;
     if (isBattle) {
@@ -108,27 +130,20 @@ function bootstrapApp() {
     onFinished(result) {
       if (settled.has(result)) return;
       settled.add(result);
-      const win = result.winner === "player";
-      if (result === storyResult) {
-        if (!win) return;
-        let reward = "本关首通奖励已领取";
-        if (!training.prologueCleared) {
-          const grant = grantRewards(training, true);
-          training = { ...grant.next, prologueCleared: true };
-          const saved = saveTraining(training);
-          reward = "首通奖励 · " + grant.summary + (saved ? "" : "（仅本次会话）");
-          entry.textContent = "序章 · 已通关";
-        }
-        showVictory(reward, () => {
+      const story = result === storyResult;
+      const grant = settleBattle(training, result.winner, story ? PROLOGUE : null);
+      training = grant.next;
+      const saved = saveTraining(training);
+      updateWallet();
+      const notice = "战斗结算 · " + grant.summary + (saved ? "" : "（仅本次会话）");
+      if (story && result.winner === "player") {
+        entry.textContent = "序章 · 已通关";
+        showVictory(notice, () => {
           battleControlsEl.querySelector('[data-pb="back"]').click();
           trainHero("zhugeliang");
         });
         return;
       }
-      const grant = grantRewards(training, win);
-      training = grant.next;
-      const saved = saveTraining(training);
-      const notice = "战斗结算 · " + grant.summary + (saved ? "" : "（仅本次会话）");
       formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
       const line = document.createElement("div");
       line.textContent = notice;
@@ -182,6 +197,7 @@ function bootstrapApp() {
         : type === "enhance" ? enhance(training, itemId) : upgrade(training, id, type);
       if (next === training) return "无法升级";
       training = next;
+      updateWallet();
       Object.assign(playerMap, trainingMap(training));
       const saved = saveTraining(training);
       const action = type === "equip"
@@ -282,7 +298,7 @@ function bootstrapApp() {
     },
 
     onResetDefault() {
-      currentFormation = cloneFormation(DEFAULT_PLAYER_FORMATION);
+      currentFormation = availableFormation(DEFAULT_PLAYER_FORMATION);
       currentSeed = DEFAULT_SEED;
       const saveRes = persistCurrentFormation();
       formationView.setState({
@@ -347,13 +363,28 @@ function bootstrapApp() {
   });
 
   showMode("formation");
+  recruitButton.onclick = () => openRecruit(() => training, (id, method) => {
+    const next = recruit(training, id, method, Date.now());
+    if (next === training) return "未招募，资源未扣除。";
+    training = next;
+    Object.assign(playerMap, trainingMap(training));
+    updateWallet();
+    const saved = saveTraining(training);
+    const notice = playerMap[id].name + "已加入武将池" + (saved ? "" : "（仅本次会话）");
+    formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
+    return notice;
+  });
   entry.onclick = () => showPrologue(playerMap.zhugeliang, lineup => {
     sfx.unlock();
+    const next = beginStage(training, PROLOGUE, today());
+    if (next === training) return;
     storyResult = firstEncounter(playerMap, lineup);
+    training = next;
+    saveTraining(training);
     heading.textContent = "序章 · 陌路初逢　1 对 2";
     showMode("battle");
     playback.loadBattle(storyResult, true);
-  }, training.prologueCleared);
+  }, training.prologueCleared, () => remaining(training, PROLOGUE, today()));
   if (training.prologueCleared) entry.textContent = "序章 · 已通关";
   else if (!loaded.restored) entry.click();
 }

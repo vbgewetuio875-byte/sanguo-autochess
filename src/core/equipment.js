@@ -72,8 +72,9 @@ export function enhance(data, id) {
 }
 
 export function grantRewards(data, win) {
-  const scrolls = win ? 12 : 8, books = win ? 4 : 2;
-  const silver = win ? 1500 : 750, amount = win ? 5 : 3;
+  if (!win) return { next: data, summary: "未获胜，本场无奖励" };
+  const scrolls = 12, books = 4;
+  const silver = 1500, amount = 5;
   const materials = { ...data.materials };
   for (const type of Object.keys(TYPES)) materials[type] += amount;
   return {
