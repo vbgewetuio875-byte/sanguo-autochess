@@ -954,39 +954,18 @@ test("MVP-1.4 3v3 专项", "[专项#07] 后备携带孙权·制衡：待命期�
   const passiveIdx = res.events.findIndex((e) => e.type === "passive_apply" && e.unitId === "player-reserve-0");
   assert(enterIdx >= 0 && passiveIdx === enterIdx + 1, "入场被动必须紧跟在 reserve_enter 之后判定");
 
-  // [P2-04 ③] 制衡首次判定失败后的幂等性：重复调用不得再次判定且不得消耗任何 RNG
-  let rollCalls = 0;
-  const trackedRng = {
-    roll(chance) {
-      rollCalls += 1;
-      return chance >= 1;
-    }
-  };
-  const failUnit = {
-    id: "player-reserve-0",
-    name: "制衡失败测",
-    side: "player",
-    slotIndex: 0,
-    baseStats: { might: 80, intellect: 80, command: 90, troops: 1000 },
-    might: 80,
-    intellect: 80,
-    command: 90,
-    hp: 1000,
-    maxHp: 1000,
-    passiveEvaluated: false,
-    passiveApplied: false,
+  // 即使旧数据残留 chance: 0，被动也必须生效且不消耗随机数。
+  const unit = {
+    baseStats: { intellect: 80, command: 90 }, intellect: 80, command: 90,
     skills: { [SKILL_TYPES.PASSIVE]: { hero: HERO_MAP.sunquan, skill: { ...HERO_MAP.sunquan.skill, chance: 0 } } }
   };
-  const failEvs = [];
-  assertEqual(applyPassiveSkill(failUnit, trackedRng, failEvs, 2), false, "0% 首次判定应失败");
-  assertEqual(rollCalls, 1, "首次判定恰好消耗 1 次 roll");
-  assertEqual(failUnit.passiveEvaluated, true, "判定失败后仍须标记 passiveEvaluated=true");
-  assertEqual(failUnit.passiveApplied, false);
-  // 即使将概率改为 100% 再次调用，也不得重新判定或消耗 RNG
-  failUnit.skills[SKILL_TYPES.PASSIVE].skill.chance = 1;
-  assertEqual(applyPassiveSkill(failUnit, trackedRng, failEvs, 3), false, "首次判定失败后重复调用不得重新触发");
-  assertEqual(rollCalls, 1, "重复调用必须零 RNG 消耗");
-  assertEqual(failEvs.length, 0, "未触发不得产生 passive_apply 事件");
+  const events = [];
+  const rng = { roll() { throw Error("被动不应判定概率"); } };
+  assertEqual(applyPassiveSkill(unit, rng, events, 2), true);
+  assertEqual(applyPassiveSkill(unit, rng, events, 3), false);
+  assertEqual(events.length, 1);
+  assertEqual(unit.command, 104);
+  assertEqual(unit.intellect, 92);
 });
 
 test("MVP-1.4 3v3 专项", "[专项#08] 张飞·咆哮击杀原目标触发补位后立即停段，绝不攻击刚补位的新替补", () => {
@@ -1116,8 +1095,8 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
   });
   assertEqual(first.seed, 20261212);
   assertEqual(first.winner, "enemy", "MVP-1.4 默认 3+2 实测基准胜者");
-  assertEqual(first.rounds, 17, "MVP-1.4 默认 3+2 实测基准回合数");
-  assertEqual(first.events.length, 519, "MVP-1.4 默认 3+2 实测基准事件总数");
+  assertEqual(first.rounds, 13, "MVP-1.4 默认 3+2 实测基准回合数");
+  assertEqual(first.events.length, 431, "MVP-1.4 默认 3+2 实测基准事件总数");
   assertEqual(first.remainingReserves.player.length, 0, "我方后备已全部上阵");
   assertEqual(first.remainingReserves.enemy.length, 0, "敌方后备已全部上阵");
 
@@ -1126,9 +1105,9 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
     reserveEnters.map((e) => `${e.round}:${e.defeatedUnitId}->${e.unit.id}@${e.slotIndex}`),
     [
       "5:enemy-starter-0->enemy-reserve-0@0",
-      "7:player-starter-2->player-reserve-0@2",
-      "8:player-starter-1->player-reserve-1@1",
-      "10:enemy-reserve-0->enemy-reserve-1@0"
+      "7:player-starter-1->player-reserve-0@1",
+      "7:player-starter-2->player-reserve-1@2",
+      "11:enemy-starter-2->enemy-reserve-1@2"
     ],
     "MVP-1.4 实测后备 FIFO 补位序列与 defeatedUnitId 基准"
   );
@@ -1154,9 +1133,9 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
   assertEqual(hpMap["player-starter-0"], "0/1050");
   assertEqual(hpMap["player-reserve-1"], "0/1300");
   assertEqual(hpMap["player-reserve-0"], "0/1150");
-  assertEqual(hpMap["enemy-reserve-1"], "109/1150");
-  assertEqual(hpMap["enemy-starter-1"], "0/950");
-  assertEqual(hpMap["enemy-starter-2"], "44/1050");
+  assertEqual(hpMap["enemy-reserve-1"], "1111/1150");
+  assertEqual(hpMap["enemy-starter-1"], "222/950");
+  assertEqual(hpMap["enemy-reserve-0"], "0/850");
 
   for (let i = 0; i < 10; i += 1) {
     const again = runBattle({

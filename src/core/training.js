@@ -8,20 +8,20 @@ export const STATS = { might: "武力", intellect: "智力", command: "统率", 
 
 // 每级武、智、统、兵；各技能效果每级增加的百分点。触发率和自损比例不变。
 const curves = {
-  yellowchief: [[2, 1, 1, 24], { multiplier: 6 }],
-  luzhi:      [[1, 2, 3, 21], { damageMultiplier: 4, dealPenaltyRatio: 3 }],
-  guanyu:     [[3, 1, 2, 23], { baseMultiplier: 6, bonusMultiplier: 8 }],
-  zhangfei:   [[3, 1, 1, 33], { multiplier: 3 }],
-  zhugeliang: [[1, 3, 2, 19], { multiplier: 5 }],
-  dianwei:    [[3, 1, 1, 36], { multiplier: 10 }],
-  zhaoyun:    [[3, 2, 2, 17], { dealBonusRatio: 4, takenReductionRatio: 3 }],
-  zhouyu:     [[1, 3, 2, 21], { damageMultiplier: 5, dealPenaltyRatio: 3 }],
-  huanggai:   [[2, 1, 2, 32], { dealBonusRatio: 4 }],
-  liubei:     [[1, 2, 3, 26], { healRatio: 5, allyDealBonusRatio: 4 }],
-  guojia:     [[1, 3, 2, 18], { takenReductionRatio: 4 }],
-  xiahoudun:  [[2, 1, 3, 28], { damageMultiplier: 6 }],
-  caocao:     [[2, 2, 3, 18], { enemyDealPenaltyRatio: 3, selfDealBonusRatio: 4 }],
-  sunquan:    [[1, 2, 3, 27], { bonusRatio: 1 }]
+  yellowchief: [[2, 1, 1, 24], { multiplier: 4 }],
+  luzhi:      [[1, 3, 3, 30], { takenReductionRatio: 2 }],
+  guanyu:     [[5, 2, 3, 40], { baseMultiplier: 6, bonusMultiplier: 8 }],
+  zhangfei:   [[5, 2, 2, 47], { multiplier: 3 }],
+  zhugeliang: [[2, 5, 3, 36], { multiplier: 5 }],
+  dianwei:    [[5, 2, 2, 50], { multiplier: 10 }],
+  zhaoyun:    [[5, 3, 3, 37], { dealBonusRatio: 4, takenReductionRatio: 3 }],
+  zhouyu:     [[2, 5, 3, 38], { damageMultiplier: 5, dealPenaltyRatio: 3 }],
+  huanggai:   [[4, 2, 3, 46], { dealBonusRatio: 4 }],
+  liubei:     [[2, 3, 5, 43], { healRatio: 5, allyDealBonusRatio: 4 }],
+  guojia:     [[2, 5, 3, 35], { takenReductionRatio: 4 }],
+  xiahoudun:  [[3, 2, 5, 44], { damageMultiplier: 6 }],
+  caocao:     [[3, 3, 5, 37], { enemyDealPenaltyRatio: 3, selfDealBonusRatio: 4 }],
+  sunquan:    [[2, 3, 5, 42], { bonusRatio: 1 }]
 };
 
 export function normalizeTraining(data) {

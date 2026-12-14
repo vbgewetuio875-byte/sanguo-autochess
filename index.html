@@ -45,6 +45,19 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=fx12"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "./src/core/heroes.js": "./src/core/heroes.js?v=tiers1",
+      "./src/core/skills.js": "./src/core/skills.js?v=tiers1",
+      "./src/core/training.js": "./src/core/training.js?v=tiers1",
+      "./src/ui/vfx-presets.js": "./src/ui/vfx-presets.js?v=tiers1",
+      "./src/ui/sfx-presets.js": "./src/ui/sfx-presets.js?v=tiers1",
+      "./src/ui/presentation.js": "./src/ui/presentation.js?v=tiers1",
+      "./src/ui/skill-timeline.js": "./src/ui/skill-timeline.js?v=tiers1"
+    }
+  }
+  </script>
+  <script type="module" src="./src/main.js?v=tiers1"></script>
 </body>
 </html>

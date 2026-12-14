@@ -316,7 +316,7 @@ function pitched(base, id, heroId, label, ratio) {
 }
 const variants = {
   po_zhen: pitched(SKILL_SFX_PRESETS.wu_sheng, "po_zhen", "yellowchief", "破阵", 0.8),
-  jing_lue: pitched(SKILL_SFX_PRESETS.fan_jian, "jing_lue", "luzhi", "经略", 1.18)
+  jing_lue: pitched(SKILL_SFX_PRESETS.yi_ji, "jing_lue", "luzhi", "经略", 1.18)
 };
 
 export function getSkillSfxPreset(skillId) {

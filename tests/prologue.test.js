@@ -33,7 +33,7 @@ test("序章", "通关记录保留，等级影响我方且不改变敌军", () =
   assert(!normalizeTraining({}).prologueCleared);
   const result = firstEncounter(trainingMap(data));
   assertEqual(result.winner, "player");
-  assertEqual(result.events[0].units[0].maxHp, 850 + 59 * 19);
+  assertEqual(result.events[0].units[0].maxHp, 850 + 59 * 36);
   assertEqual(result.events[0].units[1].maxHp, 270);
 });
 

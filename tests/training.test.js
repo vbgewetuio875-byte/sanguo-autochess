@@ -1,3 +1,4 @@
+import { executePreAttackControl } from "../src/core/skills.js";
 import { test, assert, assertEqual } from "./runner.js";
 import { HEROES, HERO_MAP, DEFAULT_PLAYER_FORMATION } from "../src/core/heroes.js";
 import { normalizeTraining, trainingMap, trainedHero, upgrade, STATS } from "../src/core/training.js";
@@ -50,7 +51,7 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   const units = events[0].units;
   const player = units.find(u => u.side === "player");
   const enemy = units.find(u => u.side === "enemy");
-  assertEqual(player.maxHp, enemy.maxHp + 23);
+  assertEqual(player.maxHp, enemy.maxHp + 40);
   assert(player.skills.control.description.includes("64%"));
   assert(enemy.skills.control.description.includes("60%"));
 });
@@ -68,4 +69,61 @@ test("品质", "初始十二将五星，新武将可上阵且战斗保留品质�
     assertEqual(unit.stars, hero.stars);
     assert(result.events.some(e => e.type === "skill_trigger" && e.skillId === hero.skill.id));
   }
+});
+
+// GAME_DESIGN.md 星级规范。新增武将自动加入，特殊机制须经用户指定并单列测试。
+const bands = {
+  3: { sum:[4,5], peak:[2,2], troops:[20,25], chance:[20,25], single:[125,145], area:[75,90], effect:[20,34], passive:[5,8], step:[3,4], supportStep:[1,1] },
+  4: { sum:[6,7], peak:[3,3], troops:[27,32], chance:[28,32], single:[150,160], area:[95,110], effect:[35,44], passive:[9,13], step:[5,5], supportStep:[2,2] },
+  5: { sum:[9,11], peak:[4,5], troops:[35,50], chance:[35,40], single:[165,230], area:[115,135], effect:[45,110], passive:[15,20], step:[6,10], supportStep:[3,6] }
+};
+
+test("星级区间", "所有可养成武将的成长、概率、初始倍率与研习增幅", () => {
+  for (const base of HEROES) {
+    const check = (key, n) => {
+      const [min,max] = bands[base.stars][key];
+      assert(n >= min && n <= max, base.name + " " + key + " 越界 " + n);
+    };
+    const { growth, skill } = trainedHero(base.id, { level:1, skill:1 });
+    const next = trainedHero(base.id, { level:1, skill:2 }).skill;
+    const stats = growth.slice(0,3);
+    check("sum", stats.reduce((a,b) => a+b));
+    check("peak", Math.max(...stats));
+    check("troops", growth[3]);
+    if (skill.type === "passive") assert(!("chance" in skill));
+    else check("chance", Math.round(skill.chance * 100));
+    const keys = Object.keys(skill).filter(k => /[Mm]ultiplier$|Ratio$/.test(k) && k !== "selfCostRatio");
+    assert(keys.length > 0);
+    for (const k of keys) {
+      const kind = skill.type === "attack" ? (skill.kind === "huo_ji" ? "area" : "single")
+        : skill.type === "passive" ? "passive" : "effect";
+      const hits = skill.hits || 1;
+      check(kind, Math.round(skill[k] * hits * 100));
+      const step = Math.round((next[k] - skill[k]) * hits * 100);
+      if (kind === "passive") assertEqual(step, 1);
+      else check(kind === "single" ? "step" : "supportStep", step);
+    }
+  }
+});
+
+test("经略", "按兵力比例护援，排除敌军与阵亡者，同率按阵位，可保护自身", () => {
+  const hero = HERO_MAP.luzhi;
+  const actor = { id:"a", alive:true, hp:90, maxHp:100, side:"player", slotIndex:0,
+    intellect:91, skills:{ control:{ hero, skill:hero.skill } } };
+  const target = { ...actor, side:"enemy", hp:1 };
+  const ally = { ...actor, id:"b", slotIndex:1, hp:150, maxHp:300 };
+  const units = [target, { ...ally, alive:false, hp:0 }, { ...ally, slotIndex:2, id:"c" }, ally, actor];
+  const events = [];
+  const cast = roll => executePreAttackControl({ actor, target, units, events, round:1,
+    rng:{ roll:chance => { assertEqual(chance, 0.3); return roll; } } });
+  assert(!cast(false));
+  assertEqual(events.length, 0);
+  assert(cast(true));
+  assertEqual(events[0].targetId, "b");
+  assertEqual(ally.nextTakenReduction, 36);
+  assertEqual(events.length, 2);
+  actor.hp = 20;
+  assert(cast(true));
+  assertEqual(actor.nextTakenReduction, 36);
+  assertEqual(target.nextDealPenalty, undefined);
 });

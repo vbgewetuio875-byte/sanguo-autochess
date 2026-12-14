@@ -69,21 +69,16 @@ export function applySelfCost(unit, ratio, skillName, events, round, triggerInde
 }
 
 /**
- * 开战/入场被动技（孙权·制衡）：仅判定一次，成功后按基础统率与智力分别提高 15%，幂等防叠加。
+ * 开战/入场被动技（孙权·制衡）：必定生效，不消耗随机数，按基础统率与智力分别提高 15%，幂等防叠加。
  * 替补入场时传入实际回合号 round。
  */
-export function applyPassiveSkill(unit, rng, events, round = 0) {
+export function applyPassiveSkill(unit, _rng, events, round = 0) {
   if (!unit || unit.passiveEvaluated || unit.passiveApplied) return false;
   const entry = unit.skills[SKILL_TYPES.PASSIVE];
   if (!entry) return false;
 
   unit.passiveEvaluated = true;
   const { skill, hero } = entry;
-  const chance = typeof skill.chance === "number" ? skill.chance : 1;
-  if (rng && !rng.roll(chance)) {
-    return false;
-  }
-
   unit.passiveApplied = true;
   let detail = "";
   if (skill.stat === "command_intellect") {
@@ -117,7 +112,7 @@ export function applyPassiveSkill(unit, rng, events, round = 0) {
 }
 
 /**
- * 攻击前控场技（赵云·龙胆、周瑜·反间、黄盖·苦肉、刘备·仁德）。
+ * 攻击前控场技（赵云·龙胆、周瑜·反间、黄盖·苦肉、刘备·仁德、卢植·经略）。
  */
 export function executePreAttackControl({
   actor,
@@ -213,6 +208,24 @@ export function executePreAttackControl({
       skillName: skill.name,
       events,
       round
+    });
+    return true;
+  }
+
+  if (skill.kind === "jing_lue") {
+    // 只比较场上存活武将，兵力比例相同时按阵位从前到后。
+    const protectedUnit = units.filter(u => u.alive && u.side === actor.side)
+      .sort((a, b) => a.hp * b.maxHp - b.hp * a.maxHp || a.slotIndex - b.slotIndex)[0] || actor;
+    events.push({
+      type: "skill_trigger", round, actorId: actor.id, actorName: actor.name,
+      targetId: protectedUnit.id, targetName: protectedUnit.name,
+      skillId: skill.id, skillName: skill.name, skillType: SKILL_TYPES.CONTROL,
+      sourceHeroName: hero.name
+    });
+    addOneShotStatus({
+      actor, target: protectedUnit, field: "nextTakenReduction",
+      amount: roundScaled(actor.intellect, skill.takenReductionRatio),
+      skillName: skill.name, events, round
     });
     return true;
   }

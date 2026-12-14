@@ -566,8 +566,8 @@ test("MVP-1.5 隔离[D组]", "[D01] 开关 VFX 前后固定种子 #20261212 完�
   for (const ev of runOff.events) coord.handleEvent(ev, 1);
 
   assertEqual(runOn.winner, "enemy");
-  assertEqual(runOn.rounds, 17);
-  assertEqual(runOn.events.length, 519);
+  assertEqual(runOn.rounds, 13);
+  assertEqual(runOn.events.length, 431);
   assertDeepEqual(runOff.events, runOn.events, "开关 VFX 绝不得改变任何战斗事件");
   vfx.destroy();
 });

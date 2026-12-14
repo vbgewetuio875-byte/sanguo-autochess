@@ -224,7 +224,7 @@ export const COMMON_VFX_PRESETS = Object.freeze({
 
 const variants = {
   po_zhen: { ...SKILL_VFX_PRESETS.wu_sheng, id: "po_zhen", heroId: "yellowchief", codename: "破阵", primary: "#ffb72d", secondary: "#fff0cc" },
-  jing_lue: { ...SKILL_VFX_PRESETS.fan_jian, id: "jing_lue", heroId: "luzhi", codename: "经略", primary: "#c74974", secondary: "#ffda70" }
+  jing_lue: { ...SKILL_VFX_PRESETS.yi_ji, id: "jing_lue", heroId: "luzhi", codename: "经略", primary: "#28ad95", secondary: "#ffda70" }
 };
 
 export function getSkillVfxPreset(skillId) {

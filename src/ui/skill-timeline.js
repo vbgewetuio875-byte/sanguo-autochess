@@ -273,7 +273,7 @@ export const SKILL_IDS_12 = Object.freeze([
 
 export function getSkillTimeline(skillId) {
   if (skillId === "po_zhen" || skillId === "jing_lue") {
-    const base = SKILL_TIMELINES[skillId === "po_zhen" ? "wu_sheng" : "fan_jian"];
+    const base = SKILL_TIMELINES[skillId === "po_zhen" ? "wu_sheng" : "yi_ji"];
     return { ...base, id: skillId, heroId: skillId === "po_zhen" ? "yellowchief" : "luzhi" };
   }
   if (typeof skillId === "string" && Object.prototype.hasOwnProperty.call(SKILL_TIMELINES, skillId)) {

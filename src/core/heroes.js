@@ -309,9 +309,8 @@ export const HEROES = Object.freeze([
       kind: "zhi_heng",
       timing: "battle_start",
       stat: "command_intellect",
-      chance: 0.8,
       bonusRatio: 0.15,
-      description: "开战 80% 触发，全局提高自身基础统率与智力各 15%（不叠加，占位）"
+      description: "入场即生效，自身基础统率与智力各提高 15%，持续整场，不叠加。"
     })
   }),
   Object.freeze({
@@ -321,19 +320,19 @@ export const HEROES = Object.freeze([
     skill: Object.freeze({
       id: "po_zhen", name: "破阵", type: SKILL_TYPES.ATTACK,
       kind: "single_strike", timing: "replace_attack", stat: "might",
-      chance: 0.35, multiplier: 1.55,
-      description: "攻击时有 35% 概率改为破阵，对单个目标造成武力×155%伤害。"
+      chance: 0.25, multiplier: 1.4,
+      description: "攻击时有 25% 概率改为破阵，对单个目标造成武力×140%伤害。"
     })
   }),
   Object.freeze({
     id: "luzhi", name: "卢植", faction: "群", stars: 4,
-    emblem: "卢", roleTag: "儒将压制", color: "#a04048",
+    emblem: "卢", roleTag: "儒将护阵", color: "#a04048",
     stats: Object.freeze({ might: 58, intellect: 91, command: 93, troops: 980 }),
     skill: Object.freeze({
       id: "jing_lue", name: "经略", type: SKILL_TYPES.CONTROL,
-      kind: "fan_jian", timing: "before", stat: "intellect",
-      chance: 0.4, damageMultiplier: 0.65, dealPenaltyRatio: 0.5,
-      description: "攻击前有 40% 概率造成智力×65%伤害，并降低目标下次伤害，降低量为智力×50%。"
+      kind: "jing_lue", timing: "before", stat: "intellect",
+      chance: 0.3, takenReductionRatio: 0.4,
+      description: "攻击前有 30% 概率使我方当前兵力比例最低的武将（含自身）下次受击减免智力×40%的伤害。"
     })
   })
 ]);
