@@ -42,6 +42,8 @@ function createFakeCanvasContext() {
     setTransform: noop,
     translate: noop,
     rotate: noop,
+    scale: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
     beginPath: noop,
     closePath: noop,
     moveTo: noop,

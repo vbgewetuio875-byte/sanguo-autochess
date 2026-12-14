@@ -1,3 +1,4 @@
+import { hasFinisher, drawFinisher, drawTigerEcho } from "./finisher.js";
 // 战斗舞台 Canvas 2D 特效引擎（MVP-1.6：统一时间轴驱动具象 12 技能分镜、动态位移联动、局部打击反馈、关键帧定格与严格预算控制）
 
 import { COMMON_VFX_PRESETS, getSkillVfxPreset } from "./vfx-presets.js";
@@ -457,6 +458,7 @@ export function createVfxEngine(options = {}) {
       renderReducedEffect(c, eff, p);
       return;
     }
+    if (eff.isSkill) drawFinisher(c, eff, p, width, height, speed);
     const { preset, from, targets, extra, geometry } = eff;
     const primary = preset.primary || "#FDE047";
     const secondary = preset.secondary || "#FFFFFF";
@@ -1283,6 +1285,7 @@ export function createVfxEngine(options = {}) {
       }
       case "serpent_spear_thrust": {
         const hitNum = Number(extra?.hitIndex) || 2;
+        drawTigerEcho(c, t0, p, hitNum, scale);
         const off = hitNum >= 3 ? { sx: -54, sy: 0, tx: 18, ty: 0 } : { sx: -46, sy: 26, tx: 12, ty: -16 };
         const x0 = t0.x + dir * off.sx * scale;
         const y0 = t0.y + off.sy * scale;
@@ -1514,6 +1517,10 @@ export function createVfxEngine(options = {}) {
     const safeTargets = Array.isArray(targets) ? targets.filter(Boolean) : [];
     const timeline = getSkillTimeline(preset.id) || preset.timeline || null;
 
+    // 连续施法时仅最新的五星技能显示题字与暗角。
+    if (isSkill && hasFinisher(preset.id)) {
+      for (const older of activeEffects) older.secondary = true;
+    }
     activeEffects.push({
       gen: generation,
       preset,

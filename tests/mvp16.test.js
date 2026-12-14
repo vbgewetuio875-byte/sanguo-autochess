@@ -1063,3 +1063,33 @@ test("MVP-1.6 Canvas[E组]", "[CANVAS-05] 1×/2×/4× 整场黄金战斗合并�
   assert(t2 <= t1 * 0.65, `2× 总时长(${t2}ms) 应 <= 1×(${t1}ms) × 0.65`);
   assert(t4 <= t1 * 0.40, `4× 总时长(${t4}ms) 应 <= 1×(${t1}ms) × 0.40`);
 });
+
+test("五星技能", "十二种题字仅在常规速度及完整动效下显示", () => {
+  const ctx = createInstrumentCanvasContext();
+  const titles = [];
+  ctx.fillText = text => titles.push(text);
+  const vfx = createVfxEngine({
+    stageEl: { getBoundingClientRect: () => ({ width: 390, height: 844 }) },
+    canvas: { width: 390, height: 844, getContext: () => ctx },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {}
+  });
+  vfx.init();
+  const render = id => vfx.renderSkillAtPhase(id, 0.32, {
+    from: { x: 80, y: 420 }, targets: [{ x: 310, y: 420 }]
+  });
+  for (const speed of [1, 2]) {
+    vfx.setSpeed(speed);
+    SKILL_IDS_12.forEach(render);
+    assert(new Set(titles).size === 12);
+    titles.length = 0;
+  }
+  ["po_zhen", "jing_lue"].forEach(render);
+  vfx.setSpeed(4);
+  SKILL_IDS_12.forEach(render);
+  vfx.setSpeed(1);
+  vfx.setReducedMotion(true);
+  SKILL_IDS_12.forEach(render);
+  assert(titles.length === 0 && ctx.getStats().saveDepth === 0);
+  vfx.destroy();
+});
