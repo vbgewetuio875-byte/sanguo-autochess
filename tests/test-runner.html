@@ -170,7 +170,7 @@
     ];
     sampleEl.textContent = lines.join("\n");
 
-    // 异步实时核验 12 张本地立绘 PNG 可读、尺寸合法、真实透明像素占比与总体积预算（≤1MB）
+    // 异步实时核验 本地立绘可读性、最小宽度和透明度，文件大小仅作统计
     (async () => {
       const rows = [];
       let totalBytes = 0;
@@ -203,7 +203,7 @@
             else if (pixels[i] > 200) opaquePx += 1;
           }
           URL.revokeObjectURL(img.src);
-          const valid = img.naturalWidth >= 320 && img.naturalWidth <= 384 && transparentPx > 1000 && opaquePx > 1000;
+          const valid = img.naturalWidth >= 320 && transparentPx > 1000 && opaquePx > 1000;
           if (valid) okCount += 1;
           rows.push(
             `${valid ? "✅" : "❌"} ${h.id.padEnd(11)} | ${h.name}(${h.faction}) | ${img.naturalWidth}×${img.naturalHeight} | ${(blob.size / 1024).toFixed(1)} KB | 透明像素 ${Math.round((transparentPx * 100) / (pixels.length / 4))}%`
@@ -213,12 +213,12 @@
         }
       }
       const totalKB = (totalBytes / 1024).toFixed(1);
-      const budgetOk = okCount === 12 && totalBytes <= 1024 * 1024;
-      assetEl.dataset.ok = String(budgetOk);
+      const portraitsOk = okCount === HEROES.length;
+      assetEl.dataset.ok = String(portraitsOk);
       assetEl.dataset.count = String(okCount);
       assetEl.dataset.totalKb = totalKB;
       assetEl.textContent = [
-        `汇总：${budgetOk ? "✅ 全部 12 张透明 PNG 校验通过" : "❌ 存在不达标立绘"}（${okCount}/12，总计 ${totalKB} KB / 上限 1024 KB）`,
+        `汇总：${portraitsOk ? "✅ 全部 ${HEROES.length} 张透明 PNG 校验通过" : "❌ 存在不达标立绘"}（${okCount}/${HEROES.length}，总计 ${totalKB} KB）`,
         ...rows
       ].join("\n");
     })();

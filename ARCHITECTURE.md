@@ -21,7 +21,7 @@ sanguo-autochess/
 ├── .gitignore                # 敏感文件与临时文件防护
 ├── index.html                # 游戏主入口
 ├── assets/
-│   └── portraits/            # 12 张 384×384 真透明 Q 版武将立绘 PNG（总计 ~496 KB，纯离线）
+│   └── portraits/            # 12 张 日系透明武将立绘 PNG（纯离线）
 ├── styles/
 │   └── main.css              # 2D 编队/战场样式、华丽国别边框、详情浮层与横屏适配
 ├── scripts/
