@@ -1,3 +1,6 @@
+import { trainingMap, upgrade } from "./core/training.js";
+import { loadTraining, saveTraining } from "./storage/training.js";
+import { openTraining } from "./ui/training.js";
 // 应用主协调入口（MVP-1.5：12 武将 Q 版立绘、华丽国别边框、Canvas 12 技能专属特效、Web Audio 合成音效与 3v3 后备替补）
 
 import {
@@ -34,6 +37,9 @@ function bootstrapApp() {
   // 后台预加载 12 张透明 Q 版立绘，绝不阻塞游戏启动
   preloadPortraits();
 
+  let training = loadTraining();
+  const playerMap = trainingMap(training);
+  const settled = new WeakSet();
   const loaded = loadFormation({ heroMap: HERO_MAP });
   let currentFormation = loaded.formation;
   let currentSeed = sanitizeSeed(loaded.seed, DEFAULT_SEED);
@@ -90,6 +96,21 @@ function bootstrapApp() {
     battlefieldView,
     presentation,
     sfx,
+    onFinished(result) {
+      if (settled.has(result)) return;
+      settled.add(result);
+      const win = result.winner === "player";
+      const scrolls = win ? 12 : 8;
+      const books = win ? 4 : 2;
+      training = { ...training, scrolls: training.scrolls + scrolls, books: training.books + books };
+      const saved = saveTraining(training);
+      const notice = "战斗结算 · 经验卷 +" + scrolls + "　兵书 +" + books + (saved ? "" : "（仅本次会话）");
+      formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
+      const line = document.createElement("div");
+      line.textContent = notice;
+      battleLogEl.append(line);
+      battleLogEl.scrollTop = battleLogEl.scrollHeight;
+    },
     onBackToFormation: () => {
       showMode("formation");
     }
@@ -132,6 +153,19 @@ function bootstrapApp() {
   }
 
   const formationView = createFormationView(formationRoot, {
+    onTrain(selectedId) {
+      openTraining(selectedId, () => training, (id, type) => {
+        const next = upgrade(training, id, type);
+        if (next === training) return "无法升级";
+        training = next;
+        Object.assign(playerMap, trainingMap(training));
+        const saved = saveTraining(training);
+        const notice = playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") +
+          "升至 " + training.ranks[id][type] + " 级" + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
+        formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
+        return notice;
+      });
+    },
     onAssign(section, squadIndex, role, slotIndex, heroId) {
       sfx.unlock();
       const res = assignHeroToSlot(
@@ -265,12 +299,13 @@ function bootstrapApp() {
         playerFormation: currentFormation,
         enemyFormation: PRESET_ENEMY_FORMATION,
         seed: currentSeed,
-        heroMap: HERO_MAP
+        heroMap: playerMap,
+        enemyHeroMap: HERO_MAP
       });
       showMode("battle");
       playback.loadBattle(result, true);
     }
-  });
+  }, { playerMap });
 
   formationView.setState({
     formation: currentFormation,

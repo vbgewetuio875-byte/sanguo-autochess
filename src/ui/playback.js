@@ -145,6 +145,7 @@ export function createPlaybackController({
   presentation,
   sfx,
   onBackToFormation,
+  onFinished,
   isPageHidden = () => Boolean(typeof document !== "undefined" && document.hidden),
   timers = null
 }) {
@@ -338,6 +339,7 @@ export function createPlaybackController({
     battlefieldView.applyEvent(ev, speed);
     presentation?.handleEvent?.(ev, speed, { eventIndex });
     appendLog(ev);
+    if (ev.type === "battle_end") onFinished?.(battleResult);
 
     if (cursor >= battleResult.events.length) {
       status = "finished";

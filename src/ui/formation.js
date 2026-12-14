@@ -52,7 +52,7 @@ function escapeHtml(text) {
 }
 
 export function createFormationView(container, callbacks, options = {}) {
-  const { basePath = "./" } = options;
+  const { basePath = "./", playerMap = HERO_MAP } = options;
   bindPortraitFallbacks(container);
   let state = {
     formation: { starters: [], reserves: [] },
@@ -74,8 +74,8 @@ export function createFormationView(container, callbacks, options = {}) {
     const usedIds = getTeamUsedHeroIds(state.formation);
     const filtered =
       state.activeFilter === "all"
-        ? HEROES
-        : HEROES.filter((h) => h.skill.type === state.activeFilter);
+        ? Object.values(playerMap)
+        : Object.values(playerMap).filter((h) => h.skill.type === state.activeFilter);
 
     const filterBtns = [
       { id: "all", label: "全部" },
@@ -112,7 +112,7 @@ export function createFormationView(container, callbacks, options = {}) {
             })}
             <span class="hero-card-info">
               <span class="hero-card-top">
-                <strong>${escapeHtml(hero.name)}</strong>
+                <strong>${escapeHtml(hero.name)} Lv.${hero.level || 1}</strong>
                 <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span>
                 <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.short)}</span>
               </span>
@@ -133,7 +133,7 @@ export function createFormationView(container, callbacks, options = {}) {
     return `
       <section class="panel panel-roster" aria-label="武将池">
         <div class="panel-header">
-          <h2>武将池（12 名唯一）</h2>
+          <h2>武将池</h2><button class="train-open" data-action="train">武将养成</button>
           <span class="hint-text">点选武将后点击席位放入</span>
         </div>
         <div class="filter-bar">${filterBtns}</div>
@@ -145,7 +145,7 @@ export function createFormationView(container, callbacks, options = {}) {
   function renderSlotButton(section, squadIndex, role, slotIndex, squad) {
     const occupiedHeroId =
       role === "main" ? squad.mainId : squad.deputyIds[slotIndex] || null;
-    const selectedHero = getHeroById(state.selectedHeroId, HERO_MAP);
+    const selectedHero = getHeroById(state.selectedHeroId, playerMap);
     const occupiedHero = getHeroById(occupiedHeroId, HERO_MAP);
 
     const check = selectedHero
@@ -224,9 +224,9 @@ export function createFormationView(container, callbacks, options = {}) {
 
   function renderSquadCard(section, squad, squadIndex) {
     const isStarter = section === "starters";
-    const skillSlots = getSquadSkillSlots(squad, HERO_MAP);
-    const baseStats = getSquadBaseStats(squad, HERO_MAP);
-    const mainHero = getHeroById(squad.mainId, HERO_MAP);
+    const skillSlots = getSquadSkillSlots(squad, playerMap);
+    const baseStats = getSquadBaseStats(squad, playerMap);
+    const mainHero = getHeroById(squad.mainId, playerMap);
     const powerInfo = baseStats ? getEffectivePowerInfo(baseStats) : null;
 
     const deputyHtml = Array.from({ length: MAX_DEPUTIES }, (_, idx) =>
@@ -243,7 +243,7 @@ export function createFormationView(container, callbacks, options = {}) {
             ${entry ? `<span class="source-tag">${entry.isMain ? "主" : "副"}·${escapeHtml(entry.hero.name)}</span>` : `<span class="source-tag">空</span>`}
           </div>
           <div class="effective-skill-body">
-            ${entry ? `<strong>${escapeHtml(entry.skill.name)}</strong>` : "—"}
+            ${entry ? `<strong>${escapeHtml(entry.skill.name)} Lv.${entry.skill.level || 1}</strong>` : "—"}
           </div>
         </div>
       `;
@@ -369,7 +369,7 @@ export function createFormationView(container, callbacks, options = {}) {
   }
 
   function renderDetail() {
-    const hero = getHeroById(state.selectedHeroId, HERO_MAP) || HEROES[0];
+    const hero = getHeroById(state.selectedHeroId, playerMap) || HEROES[0];
     const typeMeta = SKILL_TYPE_META[hero.skill.type];
     const placement = getHeroPlacementLabel(state.formation, hero.id);
     const powerInfo = getEffectivePowerInfo(hero.stats);
@@ -443,7 +443,7 @@ export function createFormationView(container, callbacks, options = {}) {
           </div>
 
           <div class="detail-skill-box">
-            <div class="detail-skill-name">${escapeHtml(hero.skill.name)}${hero.roleTag ? ` · ${escapeHtml(hero.roleTag)}` : ""}</div>
+            <div class="detail-skill-name">${escapeHtml(hero.skill.name)} Lv.${hero.skill.level || 1}${hero.roleTag ? ` · ${escapeHtml(hero.roleTag)}` : ""}</div>
             <p>${escapeHtml(hero.skill.description)}</p>
             <p class="rule-micro-note">类型机制：${escapeHtml(typeMeta.summary)}</p>
           </div>
@@ -481,6 +481,7 @@ export function createFormationView(container, callbacks, options = {}) {
     if (!target || target.disabled) return;
 
     const action = target.dataset.action;
+    if (action === "train") return callbacks.onTrain(state.selectedHeroId);
     if (action === "filter") {
       setState({ activeFilter: target.dataset.filter });
       return;

@@ -2585,3 +2585,45 @@ input {
     max-width: 84px;
   }
 }
+
+/* 武将养成 */
+.train-open, .training button, .training select {
+  min-height: 44px; padding: 0 12px; border: 1px solid #cb994a;
+  border-radius: 10px; background: #392f25; color: #ffda8c;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.training {
+  width: min(680px, 96vw); max-height: 95dvh; padding: 16px;
+  color: #eaf1ff; background: #101c33; border: 1px solid #607493;
+  border-radius: 18px; margin: auto; font-size: 14px;
+}
+.training::backdrop { background: #050b19cf; }
+.training header, .training-head { display: flex; gap: 14px; align-items: center; }
+.training header { justify-content: space-between; }
+.training select, .training header button { color: white; background: #1b304d; border-color: #426184; }
+.training header button { width: 44px; font-size: 22px; }
+.training-grid, .training-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.training-grid { margin: 12px 0; }
+.training section {
+  background: linear-gradient(140deg,#233954,#172641); border-radius: 12px;
+  padding: 14px; display: flex; flex-direction: column; gap: 12px;
+}
+.training h2, .training p { margin: 0; line-height: 1.55; }
+.training h2 { font-size: 19px; color: #ffdb93; }
+.training img { width: 100px; border-radius: 12px; background: #101c33; }
+.training-stats div { display: flex; align-items: center; justify-content: space-between; }
+.training small, .training-next { color: #83e8c3; }
+.training section button { margin-top: auto; background: #ffd283; color: #322111; }
+.training button:disabled { background: #24324a; border-color: #516078; color: #b0bfd2; cursor: default; }
+.training footer { color: #b7cbe6; line-height: 1.6; }
+.training b { color: #ffdb93; }
+@media (max-height: 480px) {
+  .training { padding: 9px; font-size: 13px; }
+  .training img { width: 72px; }
+  .training section { padding: 10px; gap: 7px; }
+  .training-grid { margin: 7px 0; }
+}
+@media (max-width: 610px) {
+  .training-grid { grid-template-columns: 1fr; }
+  .training header { gap: 6px; font-size: 12px; }
+}

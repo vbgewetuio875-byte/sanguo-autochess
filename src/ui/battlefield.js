@@ -547,7 +547,7 @@ export function createBattlefieldView(stageEl, options = {}) {
       const meta = SKILL_TYPE_META[type];
       const slot = unit.skills[type];
       const skillDesc = slot
-        ? heroLookup.find((h) => h.name === slot.heroName)?.skill?.description || ""
+        ? slot.description || heroLookup.find((h) => h.name === slot.heroName)?.skill?.description || ""
         : "未配置";
       return `
         <div class="modal-skill-row type-${type}">

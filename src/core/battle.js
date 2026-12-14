@@ -94,24 +94,28 @@ function snapshotUnit(unit) {
       [SKILL_TYPES.ATTACK]: unit.skills[SKILL_TYPES.ATTACK]
         ? {
             name: unit.skills[SKILL_TYPES.ATTACK].skill.name,
+            description: unit.skills[SKILL_TYPES.ATTACK].skill.description,
             heroName: unit.skills[SKILL_TYPES.ATTACK].hero.name
           }
         : null,
       [SKILL_TYPES.CONTROL]: unit.skills[SKILL_TYPES.CONTROL]
         ? {
             name: unit.skills[SKILL_TYPES.CONTROL].skill.name,
+            description: unit.skills[SKILL_TYPES.CONTROL].skill.description,
             heroName: unit.skills[SKILL_TYPES.CONTROL].hero.name
           }
         : null,
       [SKILL_TYPES.COUNTER]: unit.skills[SKILL_TYPES.COUNTER]
         ? {
             name: unit.skills[SKILL_TYPES.COUNTER].skill.name,
+            description: unit.skills[SKILL_TYPES.COUNTER].skill.description,
             heroName: unit.skills[SKILL_TYPES.COUNTER].hero.name
           }
         : null,
       [SKILL_TYPES.PASSIVE]: unit.skills[SKILL_TYPES.PASSIVE]
         ? {
             name: unit.skills[SKILL_TYPES.PASSIVE].skill.name,
+            description: unit.skills[SKILL_TYPES.PASSIVE].skill.description,
             heroName: unit.skills[SKILL_TYPES.PASSIVE].hero.name
           }
         : null
@@ -170,6 +174,7 @@ export function runBattle({
   enemyFormation,
   seed = 20261212,
   heroMap = HERO_MAP,
+  enemyHeroMap = heroMap,
   maxRounds = MAX_ROUNDS
 }) {
   if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > 1000) {
@@ -181,7 +186,7 @@ export function runBattle({
   if (!playerCheck.ok) {
     throw new Error(`我方编队非法：${playerCheck.errors.join("；")}`);
   }
-  const enemyCheck = validateFormation(enemyFormation, heroMap, {
+  const enemyCheck = validateFormation(enemyFormation, enemyHeroMap, {
     requireAtLeastOneStarter: true
   });
   if (!enemyCheck.ok) {
@@ -206,7 +211,7 @@ export function runBattle({
           originIndex: slotIndex,
           slotIndex,
           squad: sq,
-          heroMap
+          heroMap: side === "player" ? heroMap : enemyHeroMap
         });
         activeUnits.push(unit);
         allUnits.push(unit);
@@ -233,7 +238,7 @@ export function runBattle({
       snapshotReserveEntry("player", item.reserveIndex, item.squad, heroMap)
     ),
     enemy: reserveQueues.enemy.map((item) =>
-      snapshotReserveEntry("enemy", item.reserveIndex, item.squad, heroMap)
+      snapshotReserveEntry("enemy", item.reserveIndex, item.squad, enemyHeroMap)
     )
   });
 
@@ -277,7 +282,7 @@ export function runBattle({
       originIndex: nextItem.reserveIndex,
       slotIndex: defeatedUnit.slotIndex,
       squad: nextItem.squad,
-      heroMap
+      heroMap: defeatedUnit.side === "player" ? heroMap : enemyHeroMap
     });
 
     // 从场上活跃列表中移除已阵亡单位，换入全新替补对象（不覆盖、不复用旧对象）
