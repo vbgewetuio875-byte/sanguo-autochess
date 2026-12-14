@@ -68,12 +68,12 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
   d.showModal();
 }
 
-export function showResult({ story, second, retry, winner, notice, back, train, replay, log }) {
+export function showResult({ story, stageTitle, retry, winner, notice, back, train, replay, log }) {
   const d = document.createElement("dialog");
   const victory = winner === "player";
-  const guide = story && victory && !second;
+  const guide = story && victory && !stageTitle;
   d.className = "lesson-win battle-result";
-  d.innerHTML = `<small>${second ? "序章 · 追兵再至" : story ? "序章 · 陌路初逢" : "自由战斗"}</small>
+  d.innerHTML = `<small>${stageTitle ? "初临三国 · " + stageTitle : story ? "序章 · 陌路初逢" : "自由战斗"}</small>
     <h2>${guide ? "第一关通关" : victory ? "战斗胜利" : winner === "enemy" ? "战斗失败" : "平局"}</h2>
     <strong></strong>
 

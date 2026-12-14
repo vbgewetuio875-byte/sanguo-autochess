@@ -1,0 +1,74 @@
+.chronicle {
+  margin:auto; padding:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  border:0; overflow:hidden; color:#ffe8ad; font:17px/1.4 KaiTi,STKaiti,serif;
+  background:linear-gradient(#070f22bb,#070f2233 40%,#070f22c9),url("../assets/story/recruit.jpg") center/cover;
+}
+.chronicle.road-map { background:linear-gradient(#100d1b9c,transparent 30%,#100d1b44 65%,#100d1bd9),url("../assets/story/road.jpg") center/cover }
+.chronicle[open] { display:grid; grid-template-rows:auto 1fr auto }
+.chronicle header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:12px 3vw; text-shadow:0 2px 5px #000 }
+.chronicle header span { justify-self:end; font-size:15px }
+.chronicle h2 { grid-column:2; margin:0; font-size:clamp(18px,3vw,32px); letter-spacing:.1em }
+.chronicle button { font:inherit; cursor:pointer; color:inherit; border:0; padding:0; background:none }
+.chronicle button:disabled { cursor:default }
+.chronicle [data-back] { justify-self:start; padding:7px 15px; background:#0b1629cc; border:1px solid #c39854; border-radius:5px }
+.chronicle footer { text-align:center; padding:10px 6px max(14px,env(safe-area-inset-bottom)); text-shadow:0 1px 4px #000 }
+.volumes { display:flex; align-items:center; justify-content:center; gap:min(13vw,140px) }
+.chronicle .volume {
+  position:relative; width:min(32vw,26dvh,210px); height:min(65dvh,98vw,520px);
+  display:flex; flex-direction:column; align-items:center; justify-content:space-evenly;
+  color:#3d2116; border-inline:5px double #946231;
+  background:linear-gradient(90deg,#9b5d2c88,transparent 10% 90%,#8a512866),
+    linear-gradient(#ad7035,#f7da99 9%,#f9e9ba 46%,#edd295 82%,#b7773f);
+  box-shadow:0 14px 30px #050a16a6,inset 0 0 0 6px #77351222;
+}
+.volume::before,.volume::after {
+  content:""; position:absolute; width:125%; height:5%; border-radius:5px;
+  background:linear-gradient(90deg,#27150c 3%,#e2b571 4% 6%,transparent 7% 93%,#e2b571 94% 96%,#27150c 97%),
+    linear-gradient(#361607,#a6602b 26%,#693210 53%,#301304);
+  box-shadow:0 3px 5px #270e0777;
+}
+.volume::before { top:-2% }
+.volume::after { bottom:-2% }
+.volume small { background:#922f20; color:#ffdfa7; padding:2px 7px; border:3px double #f4c483; font-size:clamp(12px,2.4dvh,19px) }
+.volume b { writing-mode:vertical-rl; font-size:min(7.8dvh,10vw,60px); line-height:1.1; letter-spacing:.12em; text-shadow:1px 1px #fff3cc }
+.volume span { display:flex; align-items:center; gap:4px; font:bold clamp(12px,2.2dvh,17px) serif }
+.volume:disabled { filter:grayscale(.8) brightness(.72) }
+.volume:enabled:hover { filter:brightness(1.1) }
+.seal-lock { width:1em; height:1em }
+.journey { position:relative; width:min(96vw,1240px); height:100%; justify-self:center }
+.trail { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:#ffe4a3; stroke-width:3px; stroke-dasharray:6 7; filter:drop-shadow(1px 2px 3px #301105) }
+.tall-trail { display:none }
+.chronicle .checkpoint { position:absolute; transform:translate(-50%,-50%); display:grid; justify-items:center; width:23%; text-shadow:0 2px 4px #000 }
+.checkpoint[data-stage="0"] { left:12%; top:65% }
+.checkpoint[data-stage="1"] { left:37%; top:33% }
+.checkpoint[data-stage="2"] { left:62%; top:60% }
+.checkpoint[data-stage="3"] { left:87%; top:30% }
+.enemy-face { position:relative; background:radial-gradient(#866548,#152139); border:4px double #eebe74; border-radius:10px; width:min(16vw,22dvh,132px); aspect-ratio:1; box-shadow:0 5px 14px #060916be }
+.enemy-face img { width:100%; height:100%; display:block; border-radius:6px }
+.enemy-face i,.enemy-face em { position:absolute; top:-10px; right:-10px; font:bold 14px/1.5 serif; color:#ffe4a1; background:#166054; border:1px solid; padding:0 5px; border-radius:4px }
+.enemy-face em { right:auto; left:-9px; background:#9f251b }
+.locked img { filter:grayscale(.75) brightness(.6) }
+.enemy-face .seal-lock { position:absolute; width:34%; height:34%; inset:33%; color:#ffecc4; filter:drop-shadow(0 2px 4px #08080d) }
+.next .enemy-face { border-color:#fff2ac; box-shadow:0 0 24px #ffbd36,0 0 5px #fff }
+.checkpoint b,.checkpoint small { width:100%; background:linear-gradient(90deg,transparent,#091426ed 18% 82%,transparent) }
+.checkpoint b { margin-top:4px }
+.checkpoint small { font-size:14px; color:#fff3d7 }
+@media(orientation:portrait) {
+  .journey { width:min(100vw,580px) }
+  .trail path:first-child { display:none }
+  .trail .tall-trail { display:block }
+  .chronicle .checkpoint { width:43% }
+  .checkpoint[data-stage="0"] { left:27%; top:80% }
+  .checkpoint[data-stage="1"] { left:73%; top:60% }
+  .checkpoint[data-stage="2"] { left:27%; top:38% }
+  .checkpoint[data-stage="3"] { left:73%; top:18% }
+  .enemy-face { width:min(26vw,15dvh,144px) }
+}
+@media(max-width:540px),(max-height:450px) {
+  .chronicle { font-size:15px }
+  .chronicle header { padding:7px 9px }
+  .chronicle header span { font-size:12px }
+  .chronicle [data-back] { padding:6px 8px }
+  .chronicle footer { font-size:14px }
+  .checkpoint small { font-size:12px }
+}

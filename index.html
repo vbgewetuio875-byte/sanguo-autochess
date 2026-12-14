@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./styles/battle.css" />
   <link rel="stylesheet" href="./styles/recruit.css" />
   <link rel="stylesheet" href="./styles/guide.css" />
+  <link rel="stylesheet" href="./styles/chapters.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -50,11 +51,14 @@
   <script type="importmap">
   {
     "imports": {
+      "./src/ui/guide.js": "./src/ui/guide.js?v=chap1",
+      "./src/ui/portraits.js": "./src/ui/portraits.js?v=chap1",
+      "./src/core/battle.js": "./src/core/battle.js?v=chap1",
       "./src/storage/profiles.js": "./src/storage/profiles.js?v=guide1",
       "./src/core/recruit.js": "./src/core/recruit.js?v=guide1",
       "./src/core/equipment.js": "./src/core/equipment.js?v=guide1",
-      "./src/core/stages.js": "./src/core/stages.js?v=guide1",
-      "./src/core/prologue.js": "./src/core/prologue.js?v=guide1",
+      "./src/core/stages.js": "./src/core/stages.js?v=chap1",
+      "./src/core/prologue.js": "./src/core/prologue.js?v=chap1",
       "./src/ui/formation.js": "./src/ui/formation.js?v=guide1",
       "./src/ui/equipment.js": "./src/ui/equipment.js?v=guide1",
       "./src/ui/recruit.js": "./src/ui/recruit.js?v=guide1",
@@ -68,6 +72,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=guide1"></script>
+  <script type="module" src="./src/main.js?v=chap1"></script>
 </body>
 </html>

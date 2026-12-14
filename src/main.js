@@ -1,14 +1,14 @@
-import { dialogue, guideButton, stageMenu } from "./ui/guide.js";
+import { dialogue, guideButton, stageMenu, titles } from "./ui/guide.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
 import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, PURSUIT, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { PROLOGUE, ROUTE, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, GEAR } from "./core/equipment.js";
-import { firstEncounter, pursuitEncounter } from "./core/prologue.js";
-import { showPrologue, showResult } from "./ui/prologue.js?v=guide1";
+import { firstEncounter, chapterEncounter } from "./core/prologue.js";
+import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
 import { trainingMap, upgrade } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -158,7 +158,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       const notice = grant.summary + (saved ? "" : "（仅本次会话）");
       settled.set(result, notice);
       formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
-      if (story && winner === "player") entry.textContent = "序章 · 已通关";
+      if (story && winner === "player") entry.textContent = "序章 · 初临三国";
     }
     const back = () => { playback.stop(); showMode("formation"); };
     if (training.guide === "first") {
@@ -173,7 +173,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     }
     if (story && training.guide === "victory") return afterVictory(settled.get(result));
     showResult({
-      second: story && storyKey === PURSUIT,
+      stageTitle: story && storyKey !== PROLOGUE ? titles[ROUTE.indexOf(storyKey)] : "",
       story, winner, log: battleLogEl,
       notice: replay ? "重播结束 · 不重复结算" : settled.get(result),
       back, replay: () => playback.replay(),
@@ -435,7 +435,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     playback.loadBattle(storyResult, true);
   }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
     () => training.guide === "first" ? location.reload() : home.show(), training.guide === "first");
-  if (training.prologueCleared) entry.textContent = "序章 · 已通关";
+  if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
   home = createHome({
     name, avatar, profileId, data: () => training, sfx,
     save(input, portrait) {
@@ -494,23 +494,22 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     home.show();
     guideButton(capital, "[data-go=story]", "卢植已上阵，点击「剧情模式」迎击追兵");
   }
-  function launchPursuit() {
+  function launchStage(key) {
+    if (key === PROLOGUE) return firstStage();
     sfx.unlock();
-    const next = beginStage(training, PURSUIT, today());
+    const next = beginStage(training, key, today());
     if (next === training) return home.show();
-    storyResult = pursuitEncounter(playerMap, currentFormation);
-    storyKey = PURSUIT;
+    storyResult = chapterEncounter(key, playerMap, currentFormation);
+    storyKey = key;
     training = next;
     progress(null);
-    heading.textContent = "序章 · 追兵再至";
+    heading.textContent = "初临三国 · " + titles[ROUTE.indexOf(key)];
     showMode("battle");
     playback.loadBattle(storyResult, true);
   }
   function openStory() {
-    if (!training.prologueCleared) return firstStage();
     const ready = validateFormation(currentFormation, playerMap, { requireAtLeastOneStarter:true }).ok;
-    stageMenu({ first:firstStage, second:launchPursuit, close:() => home.show(),
-      secondOnly:training.guide === "story" && ready, ready, left:remaining(training, PURSUIT, today()) });
+    stageMenu({ data:training, today, ready, enter:launchStage, close:() => home.show() });
   }
   entry.onclick = openStory;
   if (training.guide === "first") firstStage();

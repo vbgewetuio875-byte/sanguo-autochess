@@ -596,7 +596,7 @@ export function runBattle({
             attacker: actor,
             target,
             multiplier: skill.multiplier,
-            statKey: "might",
+            statKey: skill.stat === "intellect" ? "intellect" : "might",
             source: "attack",
             skillName: skill.name,
             round,

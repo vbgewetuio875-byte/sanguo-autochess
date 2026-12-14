@@ -1,7 +1,9 @@
+import { ROUTE, unlocked, beginStage, settleBattle } from "../src/core/stages.js";
+import { createEmptyFormation } from "../src/core/rules.js";
 import { createPlaybackController } from "../src/ui/playback.js";
 import { showPrologue } from "../src/ui/prologue.js";
 import { test, assertEqual, assert, assertDeepEqual } from "./runner.js";
-import { firstEncounter } from "../src/core/prologue.js";
+import { chapterEncounter, MAGE, firstEncounter } from "../src/core/prologue.js";
 import { normalizeTraining, trainingMap } from "../src/core/training.js";
 import { getPortraitUrl } from "../src/ui/portraits.js";
 
@@ -85,4 +87,37 @@ test("战斗操作", "设置暂停、取消恢复、确认只判负一次，新�
     pb.stop();
     controlsEl.remove();
   }
+});
+
+test("初临三国", "未胜不能跳关，四关独立结算且重新载入仍解锁", () => {
+  let data = normalizeTraining();
+  for (const [i, key] of ROUTE.entries()) {
+    assert(unlocked(data, key));
+    for (const later of ROUTE.slice(i + 1)) {
+      assert(!unlocked(data, later));
+      assert(beginStage(data, later, "day") === data);
+    }
+    const started = beginStage(data, key, "day");
+    const loss = settleBattle(started, "enemy", key).next;
+    assert(!loss.stages[key].cleared);
+    if (ROUTE[i+1]) assert(!unlocked(loss, ROUTE[i+1]));
+    data = normalizeTraining(settleBattle(started, "player", key).next);
+    assertEqual(data.yuanbao, 20 * (i + 1));
+  }
+});
+
+test("初临三国", "符火按智力结算，精英关张曼成居中", () => {
+  const team = createEmptyFormation();
+  team.starters[0].mainId = "luzhi";
+  const map = trainingMap(normalizeTraining({ owned:["luzhi"], gear:{} }));
+  const battle = chapterEncounter(ROUTE[2], map, team);
+  const enemies = result => result.events[0].units.filter(u => u.side === "enemy");
+  assertDeepEqual(enemies(battle).map(u => u.heroId), ["yellow_a", MAGE.id]);
+  assertEqual(enemies(battle)[1].stars, 2);
+  assertEqual(getPortraitUrl(MAGE.id), "./assets/story/mage.png");
+  const hit = battle.events.find(e => e.type === "damage" && e.skillName === "符火");
+  assertEqual(hit.powerType, "intellect");
+  assertEqual(hit.rawDamage, 78);
+  const elite = chapterEncounter(ROUTE[3], map, team);
+  assertDeepEqual(enemies(elite).map(u => [u.slotIndex, u.name]), [[0,"黄巾兵甲"],[1,"张曼成"],[2,"黄巾术士"]]);
 });

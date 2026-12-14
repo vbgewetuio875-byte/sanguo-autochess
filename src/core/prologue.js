@@ -1,3 +1,4 @@
+import { SORCERY, ELITE, PURSUIT } from "./stages.js";
 import { runBattle } from "./battle.js";
 import { assignHeroToSlot, createEmptyFormation } from "./rules.js";
 import { HERO_MAP } from "./heroes.js";
@@ -38,4 +39,25 @@ export function pursuitEncounter(heroMap, playerFormation) {
     enemies[unit.id] = { ...unit, stats: { ...unit.stats, might: 43, troops: 235 } };
   });
   return runBattle({ heroMap, enemyHeroMap: enemies, playerFormation, enemyFormation, seed: 2027 });
+}
+
+export const MAGE = {
+  id: "yellow_mage", name: "黄巾术士", stars: 2, faction: "群", emblem: "符", color: "#b67629",
+  stats: { might: 27, intellect: 65, command: 46, troops: 230 },
+  skill: {
+    id: "yellow_charm", name: "符火", type: "attack", kind: "single_strike",
+    timing: "replace_attack", stat: "intellect", chance: 0.18, multiplier: 1.2,
+    description: "攻击时有 18% 概率施放符火，对单个目标造成智力×120%伤害。"
+  }
+};
+const chief = { ...HERO_MAP.yellowchief, name: "张曼成" };
+
+export function chapterEncounter(key, heroMap, playerFormation) {
+  if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation);
+  if (key !== SORCERY && key !== ELITE) throw new Error("未知关卡");
+  const enemies = key === ELITE ? [PATROL.yellow_a, chief, MAGE] : [PATROL.yellow_a, MAGE];
+  const enemyFormation = createEmptyFormation();
+  enemies.forEach((unit, i) => { enemyFormation.starters[i].mainId = unit.id; });
+  return runBattle({ heroMap, playerFormation, enemyFormation,
+    enemyHeroMap: Object.fromEntries(enemies.map(u => [u.id, u])), seed: key === ELITE ? 2029 : 2028 });
 }

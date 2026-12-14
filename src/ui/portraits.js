@@ -1,5 +1,5 @@
 import { HEROES, HERO_MAP } from "../core/heroes.js";
-import { PATROL } from "../core/prologue.js";
+import { MAGE, PATROL } from "../core/prologue.js";
 
 export const PORTRAIT_HERO_IDS = Object.freeze(HEROES.map(h => h.id));
 export const PORTRAIT_MAP = Object.freeze(
@@ -63,6 +63,7 @@ export function getFactionTheme(faction) {
 
 export function getPortraitUrl(heroId, basePath = "./") {
   if (typeof heroId !== "string" || !heroId) return null;
+  if (heroId === MAGE.id) return basePath + "assets/story/mage.png";
   if (heroId === "yellow_a" || heroId === "yellow_b") return basePath + "assets/story/yellow.png";
   if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, heroId)) return null;
   const prefix = typeof basePath === "string" ? basePath : "./";
@@ -107,7 +108,7 @@ export function renderPortraitMarkup({
   basePath = "./",
   slotToken = ""
 }) {
-  const stars = (HERO_MAP[heroId] || PATROL[heroId])?.stars;
+  const stars = (HERO_MAP[heroId] || PATROL[heroId] || (heroId === MAGE.id ? MAGE : null))?.stars;
   const url = getPortraitUrl(heroId, basePath);
   const mirrorCls = mirror ? "is-mirrored" : "";
   const safeName = escapeHtml(name || heroId || "武将");

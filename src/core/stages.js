@@ -3,6 +3,16 @@ import { grantRewards } from "./equipment.js";
 
 export const PROLOGUE = "prologue-1";
 export const PURSUIT = "prologue-2";
+export const SORCERY = "prologue-3";
+export const ELITE = "prologue-4";
+export const ROUTE = [PROLOGUE, PURSUIT, SORCERY, ELITE];
+
+export function unlocked(data, key) {
+  const i = ROUTE.indexOf(key);
+  if (i < 0) return !key.startsWith("prologue-");
+  return ROUTE.slice(0, i).every(id => data.stages[id]?.cleared || (id === PROLOGUE && data.prologueCleared));
+}
+
 export const DAILY_LIMIT = 99;
 
 export function normalizeStages(data) {
@@ -28,7 +38,7 @@ export function remaining(data, key, day) {
 }
 
 export function beginStage(data, key, day) {
-  if (key === PURSUIT && !data.prologueCleared) return data;
+  if (!unlocked(data, key)) return data;
   const left = remaining(data, key, day);
   if (left <= 0) return data;
   const record = { day, attempts: DAILY_LIMIT - left + 1, cleared: data.stages[key]?.cleared === true };
