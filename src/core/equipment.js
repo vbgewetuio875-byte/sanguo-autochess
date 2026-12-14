@@ -16,6 +16,14 @@ export const ITEMS = Object.entries(TYPES).flatMap(([key, type]) =>
 );
 export const GEAR = Object.fromEntries(ITEMS.map(item => [item.id, item]));
 
+export const BRONZE = ITEMS.filter(item => item.tier === 0);
+
+export function grantBronze(gear) {
+  const next = { ...gear };
+  for (const { id } of BRONZE) next[id] ??= { level: 1, owner: null };
+  return next;
+}
+
 export function normalizeEquipment(data) {
   const gear = {}, materials = {}, occupied = new Set();
   for (const type of Object.keys(TYPES)) {

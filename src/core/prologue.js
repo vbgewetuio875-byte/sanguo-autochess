@@ -55,10 +55,17 @@ const sentries = [PATROL.yellow_a, MAGE].map((unit, i) => ({
   ...unit, stats: { ...unit.stats, troops: i ? 310 : 360 }
 }));
 
+// 精英关独立敌军模板，不改变招募所得黄巾统领或前几关。
+const eliteGuard = [
+  { ...PATROL.yellow_a, stats: { ...PATROL.yellow_a.stats, might: 102, troops: 660 } },
+  { ...HERO_MAP.yellowchief, stats: { ...HERO_MAP.yellowchief.stats, might: 122, troops: 1400 } },
+  { ...MAGE, stats: { ...MAGE.stats, intellect: 112, troops: 560 } }
+];
+
 export function chapterEncounter(key, heroMap, playerFormation) {
   if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation);
   if (key !== SORCERY && key !== ELITE) throw new Error("未知关卡");
-  const enemies = key === ELITE ? [PATROL.yellow_a, HERO_MAP.yellowchief, MAGE] : sentries;
+  const enemies = key === ELITE ? eliteGuard : sentries;
   const enemyFormation = createEmptyFormation();
   enemies.forEach((unit, i) => { enemyFormation.starters[i].mainId = unit.id; });
   return runBattle({ heroMap, playerFormation, enemyFormation,

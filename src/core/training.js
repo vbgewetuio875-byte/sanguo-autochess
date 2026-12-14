@@ -1,6 +1,6 @@
 import { normalizeRoster } from "./recruit.js";
-import { normalizeStages, PROLOGUE } from "./stages.js";
-import { normalizeEquipment, ITEMS, bonus } from "./equipment.js";
+import { normalizeStages, PROLOGUE, SORCERY, ELITE } from "./stages.js";
+import { normalizeEquipment, ITEMS, bonus, BRONZE, grantBronze, equip, equipped, enhance } from "./equipment.js";
 import { HEROES, HERO_MAP } from "./heroes.js";
 
 export const LIMIT = { level: 60, skill: 10 };
@@ -37,8 +37,14 @@ export function normalizeTraining(data) {
     };
   }
   const progress = normalizeStages(data);
-  return { guide: ["first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
-    ...normalizeRoster(data), ...progress, ...normalizeEquipment(data), silver: count(data?.silver, 5000),
+  const equipment = normalizeEquipment(data);
+  const roster = normalizeRoster(data);
+  // 老版本已通关第三关的存档补齐缺失铜装，保留原等级和归属。
+  const missedGift = progress.stages[SORCERY]?.cleared && BRONZE.some(item => !equipment.gear[item.id]);
+  if (missedGift) equipment.gear = grantBronze(equipment.gear);
+  const catchUp = missedGift && !progress.stages[ELITE]?.cleared && roster.owned.includes("luzhi");
+  return { guide: catchUp ? "oath" : ["oath", "wear", "forge", "study", "fourth", "first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
+    ...roster, ...progress, ...equipment, silver: count(data?.silver, 5000),
     prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
 
@@ -96,4 +102,35 @@ export function trainLuzhi(data) {
     next = upgrade(next, "luzhi", "level");
   }
   return { ...next, guide: "third" };
+}
+
+// 每一步先用同一纯函数预览，再由玩家确认；只扣实际完成的升级费用。
+export function prepareElite(data) {
+  if (!data.owned.includes("luzhi") || !data.stages[SORCERY]?.cleared) return data;
+  let next = data;
+  if (data.guide === "wear") {
+    for (const item of BRONZE) {
+      const worn = equipped(next, "luzhi", item.type);
+      if (!worn && !next.gear[item.id]?.owner) next = equip(next, "luzhi", item.id);
+    }
+    return { ...next, guide: "forge" };
+  }
+  if (data.guide === "forge") {
+    for (let level = 2; level <= 8; level++) {
+      for (const { id } of BRONZE) {
+        const piece = next.gear[id];
+        if (piece?.owner === "luzhi" && piece.level < level) next = enhance(next, id);
+      }
+    }
+    return { ...next, guide: "study" };
+  }
+  if (data.guide === "study") {
+    while (next.ranks.luzhi.skill < 7) {
+      const upgraded = upgrade(next, "luzhi", "skill");
+      if (upgraded === next) break;
+      next = upgraded;
+    }
+    return { ...next, guide: "fourth" };
+  }
+  return data;
 }

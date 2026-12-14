@@ -6,10 +6,10 @@ import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
 import { PROLOGUE, ROUTE, beginStage, remaining, settleBattle } from "./core/stages.js";
-import { equip, enhance, GEAR } from "./core/equipment.js";
+import { equip, enhance, GEAR, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
-import { trainingMap, upgrade, trainLuzhi } from "./core/training.js";
+import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
 // 应用主协调入口（MVP-1.5：12 武将 Q 版立绘、华丽国别边框、Canvas 12 技能专属特效、Web Audio 合成音效与 3v3 后备替补）
@@ -172,6 +172,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return;
     }
     if (story && training.guide === "victory") return afterVictory(settled.get(result));
+    if (story && training.guide === "oath") return oath(settled.get(result));
     if (story && training.guide === "train") {
       back();
       return guideTraining(settled.get(result));
@@ -450,6 +451,11 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     soundChanged: () => playback.syncAudioUi(),
     formation: () => {
       formationView.first();
+      if (["wear", "forge", "study"].includes(training.guide)) {
+        const seat = currentFormation.starters.findIndex(s => s.mainId === "luzhi");
+        if (seat > 0) formationRoot.querySelector(`[data-seat="${seat}"]`).click();
+        return equipmentStep();
+      }
       if (training.guide === "formation") guideButton(formationRoot, ".commander", "点击中央空位，选择卢植");
     },
     story: () => entry.click(),
@@ -520,6 +526,70 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     home.show();
     guideButton(capital, "[data-go=story]", "点击「剧情模式」，进入第三关");
   }
+  function oath(reward = "") {
+    dialogue([
+      ["黄巾统领", "且慢！我看你也是个明白人。交出卢植，随我归顺大贤良师，往后保你荣华富贵！", "yellowchief"],
+      [name, "休想！卢植方才舍身救我，我岂会拿她的性命换富贵？"],
+      ["黄巾统领", "好！那就别怪我不留情面了。", "yellowchief"],
+      ["卢植", "（原以为天意要我护你，没想到危急关头，你竟也肯护我……）", "luzhi"],
+      ["卢植", "你这份情义，我卢植记下了。今日纵然拼上性命，我也定护你周全！", "luzhi"],
+      ["卢植", "这套铜装赠予你。敌众我寡，先到编队里替我整备一番，再去迎敌。", "luzhi"]
+    ], () => {
+      playback.stop();
+      showMode("formation");
+      progress("wear");
+      guideEquipment();
+    }, reward);
+  }
+
+  function guideEquipment() {
+    home.show();
+    guideButton(capital, "[data-go=formation]", "点击「武将编队」，为卢植整备");
+  }
+
+  function equipmentStep() {
+    const step = training.guide;
+    const preview = prepareElite(training);
+    const cost = training.silver - preview.silver;
+    const pieces = BRONZE.filter(item => preview.gear[item.id]?.owner === "luzhi");
+    const names = pieces.map(item => item.name).join("、");
+    const levels = pieces.map(item => item.name + " " + preview.gear[item.id].level + "级").join("、");
+    const materials = BRONZE.map(({type}) => TYPES[type].material + "×" +
+      (training.materials[type] - preview.materials[type])).join("　");
+    const actions = {
+      wear: ["点击右侧武器格，穿戴铜装", "穿戴铜装",
+        names ? "为我穿上" + names + "。已有装备和其他武将穿戴的物品会保留。" : "已有装备在身，保持当前穿戴。", ""],
+      forge: ["点击武器格，强化全套铜装", "强化铜装",
+        cost ? "把铜装强化到：" + levels + "。" : "铜装已达目标或材料不足，先研习兵书吧。", materials],
+      study: ["点击左侧「经略」，使用兵书", "研习经略",
+        cost ? "用兵书将「经略」从 " + training.ranks.luzhi.skill + " 级提升到 " + preview.ranks.luzhi.skill + " 级。" : "经略已达目标或资源不足，准备迎战吧。",
+        "兵书 ×" + (training.books - preview.books)]
+    };
+    const [hint, label, text, detail] = actions[step];
+    const confirm = () => dialogue([["卢植", text, "luzhi"]], () => {
+      training = preview;
+      Object.assign(playerMap, trainingMap(training));
+      updateWallet();
+      const saved = saveTraining(training, storage);
+      formationView.setState({ formation:currentFormation });
+      const advance = () => {
+        if (training.guide !== "fourth") return equipmentStep();
+        dialogue([["卢植", "准备妥当了。这一战，你只管站在我身后！", "luzhi"]], guideFourth,
+          "经略 " + training.ranks.luzhi.skill + " 级");
+      };
+      if (saved) advance();
+      else dialogue([["提示", "存档失败，本次整备仅在当前会话有效。"]], advance);
+    }, cost ? detail + "　银两 ×" + cost : "", cost || step === "wear" ? label : "继续");
+    const seat = currentFormation.starters.findIndex(s => s.mainId === "luzhi");
+    if (seat < 0) return confirm();
+    const target = step === "study" ? "[data-cmd=skill]" : "[data-gear-type=weapon]";
+    guideButton(formationRoot, target, hint, confirm);
+  }
+
+  function guideFourth() {
+    home.show();
+    guideButton(capital, "[data-go=story]", "点击「剧情模式」，挑战第四关黄巾统领");
+  }
   function launchStage(key) {
     if (key === PROLOGUE) return firstStage();
     sfx.unlock();
@@ -539,6 +609,9 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   }
   entry.onclick = openStory;
   if (training.guide === "first") firstStage();
+  else if (training.guide === "oath") oath();
+  else if (["wear", "forge", "study"].includes(training.guide)) guideEquipment();
+  else if (training.guide === "fourth") guideFourth();
   else if (training.guide === "train") guideTraining();
   else if (training.guide === "third") guideThird();
   else if (training.guide === "victory") afterVictory("第一关已通关 · 奖励已领取");

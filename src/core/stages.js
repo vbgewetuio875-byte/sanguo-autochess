@@ -1,5 +1,5 @@
 import { grantPlayerXP, normalizeXP } from "./player.js";
-import { grantRewards } from "./equipment.js";
+import { grantRewards, grantBronze } from "./equipment.js";
 
 export const PROLOGUE = "prologue-1";
 export const PURSUIT = "prologue-2";
@@ -51,10 +51,12 @@ export function settleBattle(data, winner, key = null) {
   const grant = key ? grantPlayerXP(rewards) : rewards;
   if (!key || data.stages[key]?.cleared) return grant;
   const stages = { ...data.stages, [key]: { ...data.stages[key], cleared: true } };
+  const gift = key === SORCERY;
   return {
-    next: { ...grant.next, stages, yuanbao: data.yuanbao + 20,
+    next: { ...grant.next, stages, gear: gift ? grantBronze(data.gear) : data.gear, yuanbao: data.yuanbao + 20,
       guide: key === PROLOGUE && data.guide === "first" ? "victory"
-        : key === PURSUIT && data.owned.includes("luzhi") ? "train" : data.guide,
+        : key === PURSUIT && data.owned.includes("luzhi") ? "train"
+        : gift && data.owned.includes("luzhi") ? "oath" : data.guide,
       prologueCleared: key === PROLOGUE || data.prologueCleared },
     summary: "首次通关 · 元宝 +20 · " + grant.summary
   };

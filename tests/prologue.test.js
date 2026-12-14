@@ -4,7 +4,7 @@ import { createPlaybackController } from "../src/ui/playback.js";
 import { showPrologue } from "../src/ui/prologue.js";
 import { test, assertEqual, assert, assertDeepEqual } from "./runner.js";
 import { chapterEncounter, MAGE, firstEncounter } from "../src/core/prologue.js";
-import { normalizeTraining, trainingMap, trainLuzhi } from "../src/core/training.js";
+import { normalizeTraining, trainingMap, trainLuzhi, prepareElite } from "../src/core/training.js";
 import { getPortraitUrl } from "../src/ui/portraits.js";
 
 test("序章", "诸葛亮单独迎战两名独立黄巾兵", () => {
@@ -144,4 +144,47 @@ test("初临三国", "第二关首胜后一次用完经验卷，升级后卢植�
   const battle = chapterEncounter(ROUTE[2], trainingMap(trained), team);
   assertEqual(battle.winner, "player");
   assertDeepEqual(battle.events[0].units.filter(u => u.side === "enemy").map(u => u.maxHp), [360,310]);
+});
+
+test("黄巾统领", "第三关首胜赠装，整备可读档且费用准确，第四关空装败、备战胜", () => {
+  const start = normalizeTraining({ owned:["luzhi"], gear:{}, ranks:{ luzhi:{ level:29 } },
+    stages:{ "prologue-1":{cleared:true}, "prologue-2":{cleared:true} },
+    silver:3940, books:20 });
+  const third = beginStage(start, ROUTE[2], "day");
+  assertEqual(Object.keys(settleBattle(third, "enemy", ROUTE[2]).next.gear).length, 0);
+  const won = settleBattle(third, "player", ROUTE[2]).next;
+  assertEqual(won.guide, "oath");
+  assertEqual(Object.keys(won.gear).length, 4);
+  const team = createEmptyFormation();
+  team.starters[0].mainId = "luzhi";
+  const fight = data => chapterEncounter(ROUTE[3], trainingMap(data), team);
+  assertEqual(fight(won).winner, "enemy");
+  const wear = normalizeTraining(prepareElite({ ...won, guide:"wear" }));
+  assertEqual(wear.guide, "forge");
+  const forge = normalizeTraining(prepareElite(wear));
+  assertEqual(forge.guide, "study");
+  for (const type of ["weapon", "armor", "mount", "pouch"]) {
+    assertDeepEqual(forge.gear[type + "0"], {level:8,owner:"luzhi"});
+    assertEqual(won.materials[type] - forge.materials[type], 9);
+  }
+  const ready = normalizeTraining(prepareElite(forge));
+  assertEqual(ready.guide, "fourth");
+  assertEqual(ready.ranks.luzhi.skill, 7);
+  assertEqual(ready.books, 3);
+  assertEqual(ready.silver, 1100);
+  assert(prepareElite(ready) === ready);
+  assertEqual(fight(ready).winner, "player");
+  const repeat = settleBattle({ ...ready, guide:null }, "player", ROUTE[2]).next;
+  assertEqual(repeat.guide, null);
+  assertDeepEqual(repeat.gear, ready.gear);
+});
+
+test("黄巾统领", "旧档补齐铜装，保留已有强化等级与其他武将的穿戴", () => {
+  const saved = normalizeTraining({ owned:["luzhi","guanyu"], stages:{"prologue-3":{cleared:true}},
+    gear:{weapon0:{level:15,owner:"guanyu"},armor0:{level:17,owner:"luzhi"}} });
+  assertEqual(saved.guide, "oath");
+  assertEqual(Object.keys(saved.gear).length, 4);
+  const forged = prepareElite(prepareElite({ ...saved, guide:"wear" }));
+  assertDeepEqual(forged.gear.weapon0, saved.gear.weapon0);
+  assertDeepEqual(forged.gear.armor0, saved.gear.armor0);
 });
