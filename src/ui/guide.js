@@ -59,7 +59,7 @@ export function guideButton(root, selector, message) {
   }, { once:true, capture:true });
 }
 
-export const titles = ["陌路初逢", "追兵再至", "黄巾术士", "张曼成"];
+export const titles = ["陌路初逢", "追兵再至", "黄巾术士", "黄巾统领"];
 const portraits = ["yellow_a", "yellow_b", "yellow_mage", "yellowchief"];
 const numerals = "一二三四";
 const lock = '<svg class="seal-lock" viewBox="0 0 24 24" aria-label="未解锁"><path d="M6 10V7a6 6 0 0 1 12 0v3h2v12H4V10zm3 0h6V7a3 3 0 0 0-6 0zm2 4v5h2v-5z" fill="currentColor"/></svg>';
@@ -67,7 +67,8 @@ const lock = '<svg class="seal-lock" viewBox="0 0 24 24" aria-label="未解锁">
 export function stageMenu({ data, today, ready, enter, close }) {
   const d = document.createElement("dialog");
   d.className = "chronicle";
-  const guide = data.guide === "story" && ready;
+  const guidedIndex = data.guide === "third" ? 2 : 1;
+  const guide = ready && ["story", "third"].includes(data.guide);
   const cleared = ROUTE.filter(k => data.stages[k]?.cleared).length;
   const progress = "通关 " + cleared + " / " + ROUTE.length;
   let map = false;
@@ -82,9 +83,9 @@ export function stageMenu({ data, today, ready, enter, close }) {
         <button class="volume" data-volume="0"><small>序章</small><b>初临三国</b><span>${progress}</span></button>
         <button class="volume" data-volume="1" disabled><small>第一章</small><b>黄巾之乱</b><span>${lock}未开放</span></button>
       </div>`}
-      <footer role="status">${guide ? (map ? "卢植　「追兵来了，快进入第二关！」" : "请选择序章「初临三国」") :
+      <footer role="status">${guide ? (map ? (guidedIndex === 2 ? "卢植　「准备妥当了，随我去第三关！」" : "卢植　「追兵来了，快进入第二关！」") : "请选择序章「初临三国」") :
         map ? "战胜前一关后，可挑战下一关" : "选择章节"}</footer>`;
-    if (guide) d.querySelector(map ? "[data-second]" : "[data-volume]").classList.add("guide-target");
+    if (guide) d.querySelector(map ? `[data-stage="${guidedIndex}"]` : "[data-volume]").classList.add("guide-target");
   }
   function route() {
     return `<div class="journey">
@@ -97,7 +98,7 @@ export function stageMenu({ data, today, ready, enter, close }) {
         const locked = !unlocked(data,key);
         return `<button data-stage="${i}" ${i === 0 ? "data-first" : i === 1 ? "data-second" : ""}
           class="checkpoint ${locked ? "locked" : done ? "won" : "next"}"
-          ${guide && i !== 1 ? "disabled" : ""} aria-label="第${numerals[i]}关 ${titles[i]}${locked ? " 未解锁" : ""}">
+          ${guide && i !== guidedIndex ? "disabled" : ""} aria-label="第${numerals[i]}关 ${titles[i]}${locked ? " 未解锁" : ""}">
           <span class="enemy-face"><img src="${getPortraitUrl(portraits[i])}" alt="${["黄巾兵","黄巾兵","黄巾术士","黄巾统领"][i]}">
             ${locked ? lock : done ? '<i>✓</i>' : ""}${i === 3 ? "<em>精英</em>" : ""}</span>
           <b>第${numerals[i]}关</b><small>${titles[i]}</small></button>`;

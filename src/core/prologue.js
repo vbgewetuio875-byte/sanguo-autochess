@@ -50,12 +50,15 @@ export const MAGE = {
     description: "攻击时有 18% 概率施放符火，对单个目标造成智力×120%伤害。"
   }
 };
-const chief = { ...HERO_MAP.yellowchief, name: "张曼成" };
+// 第三关独立调强，不影响第一关和精英关模板。
+const sentries = [PATROL.yellow_a, MAGE].map((unit, i) => ({
+  ...unit, stats: { ...unit.stats, troops: i ? 310 : 360 }
+}));
 
 export function chapterEncounter(key, heroMap, playerFormation) {
   if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation);
   if (key !== SORCERY && key !== ELITE) throw new Error("未知关卡");
-  const enemies = key === ELITE ? [PATROL.yellow_a, chief, MAGE] : [PATROL.yellow_a, MAGE];
+  const enemies = key === ELITE ? [PATROL.yellow_a, HERO_MAP.yellowchief, MAGE] : sentries;
   const enemyFormation = createEmptyFormation();
   enemies.forEach((unit, i) => { enemyFormation.starters[i].mainId = unit.id; });
   return runBattle({ heroMap, playerFormation, enemyFormation,

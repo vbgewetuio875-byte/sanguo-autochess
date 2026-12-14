@@ -9,7 +9,7 @@ import { PROLOGUE, ROUTE, beginStage, remaining, settleBattle } from "./core/sta
 import { equip, enhance, GEAR } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
-import { trainingMap, upgrade } from "./core/training.js";
+import { trainingMap, upgrade, trainLuzhi } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
 // 应用主协调入口（MVP-1.5：12 武将 Q 版立绘、华丽国别边框、Canvas 12 技能专属特效、Web Audio 合成音效与 3v3 后备替补）
@@ -172,6 +172,10 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return;
     }
     if (story && training.guide === "victory") return afterVictory(settled.get(result));
+    if (story && training.guide === "train") {
+      back();
+      return guideTraining(settled.get(result));
+    }
     showResult({
       stageTitle: story && storyKey !== PROLOGUE ? titles[ROUTE.indexOf(storyKey)] : "",
       story, winner, log: battleLogEl,
@@ -449,7 +453,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       if (training.guide === "formation") guideButton(formationRoot, ".commander", "点击中央空位，选择卢植");
     },
     story: () => entry.click(),
-    train: () => trainHero("zhugeliang"),
+    train: () => training.guide === "train" ? openTraining("luzhi", () => training, null, null, finishTraining) : trainHero("zhugeliang"),
     recruit: () => recruitButton.click()
   });
   const capital = document.getElementById("capital");
@@ -494,6 +498,28 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     home.show();
     guideButton(capital, "[data-go=story]", "卢植已上阵，点击「剧情模式」迎击追兵");
   }
+  function guideTraining(reward = "") {
+    home.show();
+    dialogue([["卢植", "前方还有黄巾术士。把方才所得的经验卷取来，助我再进一步吧。", "luzhi"]], () => {
+      guideButton(capital, "[data-go=train]", "点击「武将养成」升级卢植");
+    }, reward);
+  }
+  function finishTraining() {
+    const before = training.ranks.luzhi.level;
+    training = trainLuzhi(training);
+    Object.assign(playerMap, trainingMap(training));
+    const saved = saveTraining(training, storage);
+    updateWallet();
+    formationView.setState({ formation: currentFormation });
+    const level = training.ranks.luzhi.level;
+    const info = level === before ? "卢植已准备就绪" : `卢植　等级 ${before} → ${level}`;
+    dialogue([["卢植", "走吧，随我去会一会那黄巾术士！", "luzhi"]], guideThird,
+      info + (saved ? "" : "（仅本次会话）"));
+  }
+  function guideThird() {
+    home.show();
+    guideButton(capital, "[data-go=story]", "点击「剧情模式」，进入第三关");
+  }
   function launchStage(key) {
     if (key === PROLOGUE) return firstStage();
     sfx.unlock();
@@ -513,6 +539,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   }
   entry.onclick = openStory;
   if (training.guide === "first") firstStage();
+  else if (training.guide === "train") guideTraining();
+  else if (training.guide === "third") guideThird();
   else if (training.guide === "victory") afterVictory("第一关已通关 · 奖励已领取");
   else if (training.guide === "home") atHome();
   else if (training.guide === "draw") {

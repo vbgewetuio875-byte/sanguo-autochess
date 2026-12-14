@@ -37,7 +37,7 @@ export function normalizeTraining(data) {
     };
   }
   const progress = normalizeStages(data);
-  return { guide: ["first", "victory", "home", "draw", "arrival", "formation", "story"].includes(data?.guide) ? data.guide : null,
+  return { guide: ["first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
     ...normalizeRoster(data), ...progress, ...normalizeEquipment(data), silver: count(data?.silver, 5000),
     prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
@@ -86,4 +86,14 @@ export function upgrade(data, id, type) {
   const rank = data.ranks[id];
   return { ...data, silver: data.silver - silver, [item]: data[item] - cost,
     ranks: { ...data.ranks, [id]: { ...rank, [type]: rank[type] + 1 } } };
+}
+
+export function trainLuzhi(data) {
+  if (data.guide !== "train" || !data.owned.includes("luzhi")) return data;
+  let next = data;
+  // 使用普通升级的逐级计价。旧档若不足再升一级，保留余量。
+  while (quote(next, "luzhi", "level").available) {
+    next = upgrade(next, "luzhi", "level");
+  }
+  return { ...next, guide: "third" };
 }

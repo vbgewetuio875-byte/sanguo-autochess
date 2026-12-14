@@ -1,9 +1,9 @@
 import { equipmentView } from "./equipment.js";
 import { renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
-import { STATS, LIMIT, trainedHero, trainingMap, quote } from "../core/training.js";
+import { STATS, LIMIT, trainedHero, trainingMap, quote, trainLuzhi } from "../core/training.js";
 
-export function openTraining(id, getData, change, initialSlot = null) {
+export function openTraining(id, getData, change, initialSlot = null, onGuide = null) {
   let slot = initialSlot;
   const panel = document.createElement("dialog");
   panel.className = "training";
@@ -13,10 +13,17 @@ export function openTraining(id, getData, change, initialSlot = null) {
   function render(message = "") {
     const data = getData();
     const rank = data.ranks[id];
+    const preview = onGuide ? trainLuzhi(data) : null;
     const h = trainingMap(data)[id];
     const nextSkill = rank.skill < LIMIT.skill
       ? trainedHero(id, { ...rank, skill: rank.skill + 1 }).skill : null;
     function button(type, label, currency) {
+      if (preview) {
+        if (type !== "level") return "";
+        const level = preview.ranks.luzhi.level;
+        const label = level === rank.level ? "继续" : `一键升级至 ${level} 级`;
+        return `<button class="guide-target" data-guide-up>${label}<br>经验卷 ×${data.scrolls - preview.scrolls} · ${data.silver - preview.silver} 银两</button>`;
+      }
       const { cost, max, available, silver } = quote(data, id, type);
       const text = max ? "已满级" : (available ? label : "不足") + " · " + currency + " ×" + cost + " · " + silver + " 银两";
       return `<button data-up="${type}" ${available ? "" : "disabled"}>${text}</button>`;
@@ -43,11 +50,23 @@ export function openTraining(id, getData, change, initialSlot = null) {
         </section>
       </div>`}
       <footer role="status">${message || (slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
+    if (preview) {
+      panel.querySelector("select").disabled = true;
+      panel.querySelectorAll("header button").forEach(b => b.hidden = true);
+      panel.querySelector("footer").textContent = "卢植　「点亮框中的升级按钮，用经验卷助我提升实力。」";
+    }
   }
+  if (onGuide) panel.oncancel = e => e.preventDefault();
   panel.onchange = e => { id = e.target.value; render(); panel.querySelector("select").focus(); };
   panel.onclick = e => {
     const button = e.target.closest("button");
     if (!button || button.disabled) return;
+    if (button.hasAttribute("data-guide-up") && onGuide) {
+      button.disabled = true;
+      panel.close();
+      onGuide();
+      return;
+    }
     if (button.hasAttribute("data-close")) return panel.close();
     if (button.hasAttribute("data-gear") || button.dataset.slot) {
       slot = button.dataset.slot || (slot ? null : "weapon");

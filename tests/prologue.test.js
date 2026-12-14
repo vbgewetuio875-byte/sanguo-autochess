@@ -4,7 +4,7 @@ import { createPlaybackController } from "../src/ui/playback.js";
 import { showPrologue } from "../src/ui/prologue.js";
 import { test, assertEqual, assert, assertDeepEqual } from "./runner.js";
 import { chapterEncounter, MAGE, firstEncounter } from "../src/core/prologue.js";
-import { normalizeTraining, trainingMap } from "../src/core/training.js";
+import { normalizeTraining, trainingMap, trainLuzhi } from "../src/core/training.js";
 import { getPortraitUrl } from "../src/ui/portraits.js";
 
 test("序章", "诸葛亮单独迎战两名独立黄巾兵", () => {
@@ -106,7 +106,7 @@ test("初临三国", "未胜不能跳关，四关独立结算且重新载入仍�
   }
 });
 
-test("初临三国", "符火按智力结算，精英关张曼成居中", () => {
+test("初临三国", "符火按智力结算，精英关黄巾统领居中", () => {
   const team = createEmptyFormation();
   team.starters[0].mainId = "luzhi";
   const map = trainingMap(normalizeTraining({ owned:["luzhi"], gear:{} }));
@@ -119,5 +119,29 @@ test("初临三国", "符火按智力结算，精英关张曼成居中", () => {
   assertEqual(hit.powerType, "intellect");
   assertEqual(hit.rawDamage, 78);
   const elite = chapterEncounter(ROUTE[3], map, team);
-  assertDeepEqual(enemies(elite).map(u => [u.slotIndex, u.name]), [[0,"黄巾兵甲"],[1,"张曼成"],[2,"黄巾术士"]]);
+  assertDeepEqual(enemies(elite).map(u => [u.slotIndex, u.name]), [[0,"黄巾兵甲"],[1,"黄巾统领"],[2,"黄巾术士"]]);
+});
+
+test("初临三国", "第二关首胜后一次用完经验卷，升级后卢植单人可胜第三关", () => {
+  const first = settleBattle(beginStage(normalizeTraining(), ROUTE[0], "day"), "player", ROUTE[0]).next;
+  const start = beginStage({ ...first, owned:["luzhi"], guide:null }, ROUTE[1], "day");
+  assertEqual(settleBattle(start, "enemy", ROUTE[1]).next.guide, null);
+  const win = normalizeTraining(settleBattle(start, "player", ROUTE[1]).next);
+  assertEqual(win.guide, "train");
+  assertEqual(win.scrolls, 54);
+  const trained = normalizeTraining(trainLuzhi(win));
+  assertEqual(trained.guide, "third");
+  assertEqual(trained.ranks.luzhi.level, 29);
+  assertEqual(trained.scrolls, 0);
+  assertEqual(trained.silver, win.silver - 4060);
+  assertEqual(trained.books, win.books);
+  assertEqual(trained.yuanbao, win.yuanbao);
+  assert(trainLuzhi(trained) === trained);
+  const replay = settleBattle({ ...trained, guide:null }, "player", ROUTE[1]);
+  assertEqual(replay.next.guide, null);
+  const team = createEmptyFormation();
+  team.starters[0].mainId = "luzhi";
+  const battle = chapterEncounter(ROUTE[2], trainingMap(trained), team);
+  assertEqual(battle.winner, "player");
+  assertDeepEqual(battle.events[0].units.filter(u => u.side === "enemy").map(u => u.maxHp), [360,310]);
 });

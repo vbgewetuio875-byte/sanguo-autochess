@@ -52,7 +52,9 @@ export function settleBattle(data, winner, key = null) {
   if (!key || data.stages[key]?.cleared) return grant;
   const stages = { ...data.stages, [key]: { ...data.stages[key], cleared: true } };
   return {
-    next: { ...grant.next, stages, guide: key === PROLOGUE && data.guide === "first" ? "victory" : data.guide, yuanbao: data.yuanbao + 20,
+    next: { ...grant.next, stages, yuanbao: data.yuanbao + 20,
+      guide: key === PROLOGUE && data.guide === "first" ? "victory"
+        : key === PURSUIT && data.owned.includes("luzhi") ? "train" : data.guide,
       prologueCleared: key === PROLOGUE || data.prologueCleared },
     summary: "首次通关 · 元宝 +20 · " + grant.summary
   };
