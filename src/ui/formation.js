@@ -30,7 +30,13 @@ export function createFormationView(root, actions, options = {}) {
   const section = () => index < 3 ? "starters" : "reserves";
   const squad = () => state.formation[section()][index % 3];
   const hero = () => playerMap[squad()?.mainId];
-  const message = text => { root.querySelector("[role=status]").textContent = text; };
+  let noticeTimer;
+  function message(text) {
+    const el = root.querySelector("[role=status]");
+    el.textContent = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { el.textContent = ""; }, 2200);
+  }
 
   function choose(slot = -1) {
     const role = slot < 0 ? "main" : "deputy";
@@ -61,7 +67,7 @@ export function createFormationView(root, actions, options = {}) {
 
   function render() {
     const data = getData();
-    const {level,label} = playerProgress(data);
+    const {level} = playerProgress(data);
     const main = hero();
     const all = [...state.formation.starters, ...state.formation.reserves];
     const seats = MAIN_LEVELS.map((min,i) => {
@@ -86,20 +92,20 @@ export function createFormationView(root, actions, options = {}) {
         <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? "<b>" + main.skill.name + "</b><span>本命技</span>" : ""}</button>${skills}</aside>
         <button class="commander" aria-label="${main ? "更换主将" : "上阵主将"}">
           ${main ? `<img draggable="false" alt="${main.name}" class="${main.id === "luzhi" ? "full" : "bust"}"
-            src="${main.id === "luzhi" ? basePath + "assets/story/luzhi-full.png" : portrait(main.id)}">
-            <strong>${main.name} · Lv.${main.level ?? 1}</strong><small>长按更换主将</small>`
+            src="${main.id === "luzhi" ? basePath + "assets/story/luzhi-full.png" : portrait(main.id)}">`
           : "<strong>未上阵武将</strong><small>点击选择主将</small>"}
         </button>
         <aside>${gear}</aside>
       </section>
-      <footer><button data-cmd="level">${label}</button><div role="status"></div><button data-cmd="battle">自由战斗</button></footer>
+      <div class="camp-toast" role="status"></div>
       <div class="camp-tools" hidden>
         <button data-cmd="train">武将养成</button><button data-cmd="story">剧情模式</button><button data-cmd="recruit">武将招募</button>
         <button data-cmd="swap">后备顺序</button><button data-cmd="reset">默认编队</button>
         <button data-action="clear-formation" data-cmd="clear">清空编队</button>
+        <button data-cmd="level">解锁说明</button><button data-cmd="battle">自由战斗</button>
         <label>战斗种子 <input type="number" min="1" max="2147483647" value="${state.seed}"></label>
       </div></div>`;
-    message(state.notice || "前三席首发 · 后三席依次补位");
+    if (state.notice && ["warn", "error"].includes(state.noticeType)) message(state.notice);
     const center = root.querySelector(".commander");
     let timer;
     const stop = () => clearTimeout(timer);
@@ -112,7 +118,6 @@ export function createFormationView(root, actions, options = {}) {
     center.onpointerup = center.onpointerleave = center.onpointercancel = stop;
     center.onclick = e => {
       if (!main || e.detail === 0) choose();
-      else message("长按立绘更换主将，点击左侧本命技查看详情");
     };
     root.querySelector("input").onchange = e => actions.onSeedChange(e.target.value);
   }
