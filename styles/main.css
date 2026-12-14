@@ -2680,6 +2680,10 @@ input {
 .hire-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:8px; margin-top:10px }
 .hire-list article { display:flex; flex-direction:column; align-items:center; gap:5px; padding:10px 4px; background:#1a2a43; border-radius:12px }
 .hire-list span { color:#b1c4da; font-size:12px }
-.hire-list button { width:90% }
+.hire-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 }
+.hire-actions button { flex:1 1 130px; background:#ffd283; color:#322111 }
+.recruits [data-list] { background:#192944; color:#ffdb93 }
+.recruits .hire-list { grid-template-columns:repeat(auto-fit,minmax(112px,1fr)) }
+.recruits .hire-list article:only-child { grid-column:1/-1 }
 @media(max-width:940px){ .header-links .header-link { display:none } }
 @media(max-width:660px){ .app-header { flex-wrap:wrap } .header-links { flex-wrap:wrap } }

@@ -14,7 +14,7 @@ import {
   HERO_MAP,
   PRESET_ENEMY_FORMATION
 } from "./core/heroes.js";
-import { DEFAULT_SEED, sanitizeSeed } from "./core/rng.js";
+import { createRng, DEFAULT_SEED, sanitizeSeed } from "./core/rng.js";
 import {
   assignHeroToSlot,
   cloneFormation,
@@ -363,16 +363,18 @@ function bootstrapApp() {
   });
 
   showMode("formation");
-  recruitButton.onclick = () => openRecruit(() => training, (id, method) => {
-    const next = recruit(training, id, method, Date.now());
-    if (next === training) return "未招募，资源未扣除。";
-    training = next;
+  recruitButton.onclick = () => openRecruit(() => training, (method, amount) => {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+    const result = recruit(training, method, amount, Date.now(), createRng(seed));
+    if (!result) return null;
+    training = result.state;
     Object.assign(playerMap, trainingMap(training));
     updateWallet();
     const saved = saveTraining(training);
-    const notice = playerMap[id].name + "已加入武将池" + (saved ? "" : "（仅本次会话）");
-    formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
-    return notice;
+    const id = result.draws.find(draw => !draw.duplicate)?.id;
+    if (id) formationView.setState({ selectedHeroId: id, activeFilter: "all",
+      notice: playerMap[id].name + "已加入武将池", noticeType: "success" });
+    return { draws: result.draws, saved };
   });
   entry.onclick = () => showPrologue(playerMap.zhugeliang, lineup => {
     sfx.unlock();

@@ -1,28 +1,84 @@
 import { test, assert, assertEqual } from "./runner.js";
 import { normalizeTraining, trainingMap } from "../src/core/training.js";
 import { recruit, FREE_INTERVAL } from "../src/core/recruit.js";
-import { HEROES } from "../src/core/heroes.js";
+import { HEROES, HERO_MAP } from "../src/core/heroes.js";
 
-test("自选招募", "全将测试档保留，不能重复扣费", () => {
-  const full = normalizeTraining();
+const fixed = value => ({ next: () => value });
+const stars = draw => HERO_MAP[draw.id].stars;
+
+test("招募", "全员旧档保留，重复得到本人碎片，银两不影响元宝保底", () => {
+  const full = normalizeTraining({ pity4: 9, pity5: 70 });
   assertEqual(full.owned.length, HEROES.length);
-  assert(recruit(full, "luzhi", "silver", 1) === full);
+  const { state } = recruit(full, "silver", 1, 0, fixed(0));
+  assertEqual(state.silver, 4000);
+  assertEqual(state.shards.yellowchief, 10);
+  assertEqual(full.shards.yellowchief, 0);
+  assertEqual(state.pity4, 9);
+  assertEqual(state.pity5, 70);
+  assertEqual(stars(recruit(state, "silver", 1, 0, fixed(0.999)).draws[0]), 4);
 });
 
-test("自选招募", "指定武将加入名单，余额不足或不在名单内不扣款", () => {
-  const start = normalizeTraining({owned: [], yuanbao: 20});
-  assert(recruit(start, "guanyu", "silver", 1) === start);
-  assert(recruit(start, "guanyu", "yuanbao", 1) === start);
-  const first = recruit(start, "yellowchief", "silver", 1);
-  assertEqual(first.silver, 3500);
-  const next = recruit(first, "luzhi", "yuanbao", 1);
-  assertEqual(next.yuanbao, 0);
-  assert(trainingMap(normalizeTraining(next)).luzhi);
+test("招募", "余额不足和非法次数不抽取", () => {
+  const data = normalizeTraining({ silver: 999, yuanbao: 899 });
+  for (const [method, n] of [["silver",1], ["yuanbao",10], ["free",10], ["yuanbao",2], ["other",1]]) {
+    assert(recruit(data, method, n, 1) === null);
+  }
 });
 
-test("自选招募", "免费自选间隔 24 小时，保存后保留", () => {
-  const first = normalizeTraining(recruit(normalizeTraining({owned: []}), "guanyu", "free", 100));
+test("招募", "十连先入队再分解，第十次四星，读档保留", () => {
+  const data = normalizeTraining({ owned: [], yuanbao: 900 });
+  const { state, draws } = recruit(data, "yuanbao", 10, 1, fixed(0));
+  const saved = normalizeTraining(JSON.parse(JSON.stringify(state)));
+  assertEqual(saved.yuanbao, 0);
+  assertEqual(draws.length, 10);
+  assert(!draws[0].duplicate && draws[1].duplicate);
+  assertEqual(saved.shards.yellowchief, 80);
+  assertEqual(stars(draws[9]), 4);
+  assert(trainingMap(saved).luzhi);
+  assertEqual(saved.pity4, 0);
+  assertEqual(saved.pity5, 10);
+});
+
+test("招募", "免费单抽共用保底，精确到24小时恢复，不叠加", () => {
+  const data = normalizeTraining({ pity4: 9 });
+  const first = normalizeTraining(recruit(data, "free", 1, 100, fixed(0)).state);
   assertEqual(first.freeAt, 100 + FREE_INTERVAL);
-  assert(recruit(first, "zhouyu", "free", first.freeAt - 1) === first);
-  assert(recruit(first, "zhouyu", "free", first.freeAt).owned.includes("zhouyu"));
+  assertEqual(first.pity4, 0);
+  assertEqual(first.pity5, 1);
+  assertEqual(first.yuanbao, 0);
+  assert(!recruit(first, "free", 1, first.freeAt - 1));
+  const next = recruit(first, "free", 1, first.freeAt + FREE_INTERVAL, fixed(0));
+  assertEqual(next.state.freeAt, first.freeAt + 2 * FREE_INTERVAL);
+  assert(recruit(first, "free", 1, first.freeAt, fixed(0)));
+});
+
+test("招募", "提前获得四星或五星只重置对应保底", () => {
+  const data = normalizeTraining({ yuanbao: 200, pity4: 5, pity5: 30 });
+  const a = recruit(data, "yuanbao", 1, 1, fixed(0.98)).state;
+  assertEqual(a.yuanbao, 100);
+  assertEqual(a.pity4, 6);
+  assertEqual(a.pity5, 0);
+  const b = recruit(a, "yuanbao", 1, 1, fixed(0.85)).state;
+  assertEqual(b.pity4, 0);
+  assertEqual(b.pity5, 1);
+});
+
+test("招募", "连续八次十连，两档冲突时第79抽四星、第80抽五星", () => {
+  let data = normalizeTraining({ yuanbao: 7200 });
+  for (let i = 1; i <= 8; i++) {
+    const { state, draws } = recruit(data, "yuanbao", 10, 1, fixed(0));
+    assertEqual(stars(draws[9]), i === 8 ? 5 : 4);
+    if (i === 8) assertEqual(stars(draws[8]), 4);
+    data = normalizeTraining(state);
+  }
+  assertEqual(data.pity4, 1);
+  assertEqual(data.pity5, 0);
+});
+
+test("招募", "十连中途五星后继续累计", () => {
+  const data = normalizeTraining({ yuanbao: 900, pity5: 77 });
+  const { state, draws } = recruit(data, "yuanbao", 10, 1, fixed(0));
+  assertEqual(stars(draws[2]), 5);
+  assertEqual(state.pity5, 7);
+  assertEqual(state.pity4, 0);
 });

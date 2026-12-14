@@ -1,26 +1,64 @@
-import { HEROES, HERO_MAP } from "./heroes.js";
+import { HEROES } from "./heroes.js";
 
 export const FREE_INTERVAL = 24 * 60 * 60 * 1000;
-export const PRICES = { silver: { 3: 1500, 4: 4500 }, yuanbao: { 3: 10, 4: 20, 5: 100 } };
+export const SHARDS = 10;
+export const POOLS = {
+  silver: { price: 1000, rates: { 3: 85, 4: 15 } },
+  yuanbao: { price: 100, ten: 900, rates: { 3: 85, 4: 13, 5: 2 } }
+};
 
-// 测试档保留现有阵容。后续新加入武将不会自动写入已有名单。
+const count = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
+
 export function normalizeRoster(data) {
   const owned = Array.isArray(data?.owned) ? data.owned : HEROES.map(h => h.id);
   return {
     owned: HEROES.filter(h => owned.includes(h.id) || h.id === "zhugeliang").map(h => h.id),
-    freeAt: Number.isSafeInteger(data?.freeAt) && data.freeAt > 0 ? data.freeAt : 0
+    freeAt: count(data?.freeAt),
+    pity4: Math.min(9, count(data?.pity4)),
+    pity5: Math.min(79, count(data?.pity5)),
+    shards: Object.fromEntries(HEROES.map(h => [h.id, count(data?.shards?.[h.id])]))
   };
 }
 
-export function recruit(data, id, method, now) {
-  if (!Object.hasOwn(HERO_MAP, id) || data.owned.includes(id)) return data;
-  const owned = [...data.owned, id];
-  if (method === "free") {
-    if (!Number.isSafeInteger(now) || now < data.freeAt) return data;
-    return { ...data, owned, freeAt: now + FREE_INTERVAL };
+function rarity(state, currency, rng) {
+  if (currency === "yuanbao") {
+    if (state.pity5 === 79) return 5;
+    // 若下一抽两档同时到期，提前兑现四星，保留下一抽的五星。
+    if (state.pity4 === 9 || (state.pity4 === 8 && state.pity5 === 78)) return 4;
   }
-  if (!Object.hasOwn(PRICES, method)) return data;
-  const price = PRICES[method][HERO_MAP[id].stars];
-  if (!price || data[method] < price) return data;
-  return { ...data, owned, [method]: data[method] - price };
+  let roll = rng.next() * 100;
+  for (const [stars, rate] of Object.entries(POOLS[currency].rates)) {
+    roll -= rate;
+    if (roll < 0) return Number(stars);
+  }
+}
+
+export function recruit(data, method, amount, now, rng) {
+  const free = method === "free";
+  const currency = free ? "yuanbao" : method;
+  if (!Object.hasOwn(POOLS, currency)) return null;
+  const pool = POOLS[currency];
+  const cost = amount === 1 ? pool.price : amount === 10 ? pool.ten : null;
+  if (!cost) return null;
+  if (free ? amount !== 1 || !Number.isSafeInteger(now) || now < data.freeAt : data[currency] < cost) return null;
+
+  const state = { ...data, owned: [...data.owned], shards: { ...data.shards } };
+  if (free) state.freeAt = now + FREE_INTERVAL;
+  else state[currency] -= cost;
+
+  const draws = [];
+  for (let i = 0; i < amount; i++) {
+    const stars = rarity(state, currency, rng);
+    const candidates = HEROES.filter(h => h.stars === stars);
+    const { id } = candidates[Math.floor(rng.next() * candidates.length)];
+    const duplicate = state.owned.includes(id);
+    if (duplicate) state.shards[id] += SHARDS;
+    else state.owned.push(id);
+    if (currency === "yuanbao") {
+      state.pity4 = stars === 4 ? 0 : state.pity4 + 1;
+      state.pity5 = stars === 5 ? 0 : state.pity5 + 1;
+    }
+    draws.push({ id, duplicate });
+  }
+  return { state, draws };
 }
