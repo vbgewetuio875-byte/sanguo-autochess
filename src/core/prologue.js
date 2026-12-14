@@ -1,4 +1,4 @@
-import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE } from "./stages.js";
+import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE, BOSS } from "./stages.js";
 import { runBattle } from "./battle.js";
 import { assignHeroToSlot, createEmptyFormation } from "./rules.js";
 import { HERO_MAP } from "./heroes.js";
@@ -77,6 +77,11 @@ function strongman(might, troops, id = STRONGMAN.id) {
 }
 
 const encounters = {
+  [BOSS]: { seed: 2032, units: [
+    { ...HERO_MAP.yellowchief, stats: { ...HERO_MAP.yellowchief.stats, might: 138, troops: 1350 } },
+    { ...HERO_MAP.zhangmancheng, stats: { might: 152, intellect: 86, command: 145, troops: 1980 } },
+    strongman(142, 1270)
+  ] },
   [SORCERY]: { seed: 2028, units: sentries },
   [ELITE]: { seed: 2029, units: eliteGuard },
   [VANGUARD]: { seed: 2030, units: [eliteGuard[0], strongman(128, 1480), eliteGuard[2]] },

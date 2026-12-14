@@ -146,9 +146,9 @@ function createFakeAudioContext({ rejectResume = false } = {}) {
 
 // ===== A 组：立绘与映射（A01–A06） =====
 
-test("MVP-1.5 立绘[A组]", "[A01] 14 名现有武将全部拥有立绘映射且品质边框覆盖各阵营", () => {
-  assertEqual(HEROES.length, 14);
-  assertEqual(PORTRAIT_HERO_IDS.length, 14);
+test("MVP-1.5 立绘[A组]", "[A01] 15 名现有武将全部拥有立绘映射且品质边框覆盖各阵营", () => {
+  assertEqual(HEROES.length, 15);
+  assertEqual(PORTRAIT_HERO_IDS.length, 15);
   for (const h of HEROES) {
     const url = getPortraitUrl(h.id);
     assert(Boolean(url) && url.endsWith(`assets/portraits/${h.id}.png`), `${h.name} 必须有本地立绘映射`);
@@ -242,7 +242,7 @@ test("MVP-1.5 立绘[A组]", "[A06] 后备替换后旧图片过期异步回调�
 
 // ===== B 组：专属特效 VFX（B01–B08） =====
 
-test("MVP-1.5 特效[B组]", "[B01] 14 个真实技能全部拥有专属 VFX 预设映射", () => {
+test("MVP-1.5 特效[B组]", "[B01] 15 个真实技能全部拥有专属 VFX 预设映射", () => {
   for (const hero of HEROES) {
     const preset = getSkillVfxPreset(hero.skill.id);
     assert(Boolean(preset), `${hero.name}·${hero.skill.name}(${hero.skill.id}) 必须存在专属 VFX 预设`);
@@ -427,7 +427,7 @@ test("MVP-1.5 特效[B组]", "[B08] 重播与返回调用 clear/destroy 后活�
 
 // ===== C 组：Web Audio 音效（C01–C08） =====
 
-test("MVP-1.5 音效[C组]", "[C01] 12 个真实技能全部拥有独立多层次 SFX 预设", () => {
+test("MVP-1.5 音效[C组]", "[C01] 15 个真实技能全部拥有独立多层次 SFX 预设", () => {
   const signatures = new Set();
   for (const hero of HEROES) {
     const preset = getSkillSfxPreset(hero.skill.id);
@@ -435,7 +435,7 @@ test("MVP-1.5 音效[C组]", "[C01] 12 个真实技能全部拥有独立多层�
     assertEqual(preset.heroId, hero.id);
     signatures.add(JSON.stringify(preset.layers));
   }
-  assertEqual(signatures.size, HEROES.length, "14 个技能音效参数必须全部独立区分，严禁复用同一段音效");
+  assertEqual(signatures.size, HEROES.length, "15 个技能音效参数必须全部独立区分，严禁复用同一段音效");
 });
 
 test("MVP-1.5 音效[C组]", "[C02] 无 AudioContext 环境安全降级不抛异常", () => {

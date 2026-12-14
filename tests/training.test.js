@@ -127,3 +127,22 @@ test("经略", "按兵力比例护援，排除敌军与阵亡者，同率按阵�
   assertEqual(actor.nextTakenReduction, 36);
   assertEqual(target.nextDealPenalty, undefined);
 });
+
+test("黄天令", "强化自身与最高武力友军，同武力优先靠前席位，忽略阵亡者", () => {
+  const hero = HERO_MAP.zhangmancheng;
+  const actor = { id:"a", alive:true, side:"player", slotIndex:1, command:90,
+    skills:{ control:{ hero, skill:hero.skill } } };
+  const target = { ...actor, id:"e", side:"enemy", might:999 };
+  const ally = { ...actor, id:"b", slotIndex:0, might:90 };
+  const other = { ...ally, id:"c", slotIndex:2 };
+  const units = [target, { ...ally, alive:false, might:100 }, other, ally, actor];
+  const cast = () => executePreAttackControl({actor,target,units,events:[],round:1,rng:{roll:p=>p===0.3}});
+  assert(cast());
+  assertEqual(actor.nextDealBonus,36);
+  assertEqual(ally.nextDealBonus,36);
+  assertEqual(other.nextDealBonus,undefined);
+  other.might++;
+  assert(cast());
+  assertEqual(other.nextDealBonus,36);
+  assertEqual(target.nextDealBonus,undefined);
+});

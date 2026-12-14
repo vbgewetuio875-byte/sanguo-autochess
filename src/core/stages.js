@@ -7,7 +7,8 @@ export const SORCERY = "prologue-3";
 export const ELITE = "prologue-4";
 export const VANGUARD = "prologue-5";
 export const BARRICADE = "prologue-6";
-export const ROUTE = [PROLOGUE, PURSUIT, SORCERY, ELITE, VANGUARD, BARRICADE];
+export const BOSS = "prologue-7";
+export const ROUTE = [PROLOGUE, PURSUIT, SORCERY, ELITE, VANGUARD, BARRICADE, BOSS];
 
 export function unlocked(data, key) {
   const i = ROUTE.indexOf(key);
@@ -16,7 +17,7 @@ export function unlocked(data, key) {
 }
 
 export const DAILY_LIMIT = 99;
-export const dailyLimit = key => key === ELITE ? 10 : DAILY_LIMIT;
+export const dailyLimit = key => key === ELITE || key === BOSS ? 10 : DAILY_LIMIT;
 export const DROP_RATES = { bronze: 10, silver: 1, shard: 10 };
 
 function eliteLoot(grant, rng) {

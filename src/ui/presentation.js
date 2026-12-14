@@ -207,7 +207,7 @@ export function analyzeBattleEvents(events) {
       stepWaitRatios.set(i, { skillId, ratio: 0.40 });
       if (plan.healIndex !== null) stepWaitRatios.set(plan.healIndex, { skillId, ratio: 0.25 });
       for (const bIdx of plan.benefitEventIndexes) stepWaitRatios.set(bIdx, { skillId, ratio: 0.35 });
-    } else if (skillId === "yi_ji" || skillId === "jing_lue") {
+    } else if (skillId === "huang_tian_ling" || skillId === "yi_ji" || skillId === "jing_lue") {
       stepWaitRatios.set(i, { skillId, ratio: 0.48 });
       const perAlly = plan.benefitEventIndexes.length > 0 ? 0.52 / plan.benefitEventIndexes.length : 0.25;
       for (const bIdx of plan.benefitEventIndexes) stepWaitRatios.set(bIdx, { skillId, ratio: perAlly });
@@ -478,6 +478,8 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
           if (targets.length === 0) {
             targets = getSideLivingPoints(enemySide);
           }
+        } else if (skillId === "huang_tian_ling") {
+          targets = [from, ...(plan?.benefitTargetIds || []).map(id => getPoint(id))].filter(Boolean);
         } else if (skillId === "yi_ji" || skillId === "ren_de") {
           if (plan && plan.benefitTargetIds.length > 0) {
             targets = plan.benefitTargetIds.map((id) => getPoint(id)).filter(Boolean);

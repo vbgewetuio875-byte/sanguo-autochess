@@ -212,6 +212,22 @@ export function executePreAttackControl({
     return true;
   }
 
+  if (skill.kind === "huang_tian_ling") {
+    const ally = units.filter(u => u.alive && u.side === actor.side && u.id !== actor.id)
+      .sort((a,b) => b.might - a.might || a.slotIndex - b.slotIndex)[0];
+    events.push({
+      type: "skill_trigger", round, actorId: actor.id, actorName: actor.name,
+      targetId: actor.id, targetName: actor.name, skillId: skill.id, skillName: skill.name,
+      skillType: SKILL_TYPES.CONTROL, sourceHeroName: hero.name
+    });
+    const amount = roundScaled(actor.command, skill.dealBonusRatio);
+    for (const recipient of ally ? [actor, ally] : [actor]) {
+      addOneShotStatus({ actor, target: recipient, field: "nextDealBonus", amount,
+        skillName: skill.name, events, round });
+    }
+    return true;
+  }
+
   if (skill.kind === "jing_lue") {
     // 只比较场上存活武将，兵力比例相同时按阵位从前到后。
     const protectedUnit = units.filter(u => u.alive && u.side === actor.side)

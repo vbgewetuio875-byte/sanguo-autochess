@@ -334,6 +334,17 @@ export const HEROES = Object.freeze([
       chance: 0.3, takenReductionRatio: 0.4,
       description: "攻击前有 30% 概率使我方当前兵力比例最低的武将（含自身）下次受击减免智力×40%的伤害。"
     })
+  }),
+  Object.freeze({
+    id: "zhangmancheng", name: "张曼成", faction: "群", stars: 4,
+    emblem: "令", roleTag: "黄天号令", color: "#b76117",
+    stats: Object.freeze({ might: 86, intellect: 66, command: 90, troops: 1080 }),
+    skill: Object.freeze({
+      id: "huang_tian_ling", name: "黄天令", type: SKILL_TYPES.CONTROL,
+      kind: "huang_tian_ling", timing: "before", stat: "command",
+      chance: 0.30, dealBonusRatio: 0.40,
+      description: "攻击前有 30% 概率使自身和场上武力最高的一名友军下次伤害各增加自身统率×40%。"
+    })
   })
 ]);
 

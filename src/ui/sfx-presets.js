@@ -315,6 +315,7 @@ function pitched(base, id, heroId, label, ratio) {
   return { ...base, id, heroId, label, layers };
 }
 const variants = {
+  huang_tian_ling: pitched(SKILL_SFX_PRESETS.jian_xiong, "huang_tian_ling", "zhangmancheng", "黄天令", 1.24),
   po_zhen: pitched(SKILL_SFX_PRESETS.wu_sheng, "po_zhen", "yellowchief", "破阵", 0.8),
   jing_lue: pitched(SKILL_SFX_PRESETS.yi_ji, "jing_lue", "luzhi", "经略", 1.18)
 };

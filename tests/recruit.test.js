@@ -82,3 +82,18 @@ test("招募", "十连中途五星后继续累计", () => {
   assertEqual(state.pity5, 7);
   assertEqual(state.pity4, 0);
 });
+
+test("招募", "双池四星同概率，张曼成首次获得、重复分解及保底", () => {
+  const d = normalizeTraining({owned:["luzhi"], gear:{}, yuanbao:100});
+  assertEqual(HEROES.filter(h => h.stars === 4).length, 2);
+  for (const method of ["silver","yuanbao"]) {
+    const result = recruit(d,method,1,0,fixed(0.9));
+    assertEqual(result.draws[0].id,"zhangmancheng");
+    assert(!result.draws[0].duplicate);
+    const saved = normalizeTraining(result.state);
+    assertEqual(trainingMap(saved).zhangmancheng.stars,4);
+    const repeat = recruit(saved,"silver",1,0,fixed(0.9));
+    assertEqual(repeat.state.shards.zhangmancheng,10);
+  }
+  assertEqual(recruit({...d,pity4:9},"yuanbao",1,0,fixed(0.5)).draws[0].id,"zhangmancheng");
+});

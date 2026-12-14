@@ -20,6 +20,21 @@ test("序章", "诸葛亮单独迎战两名独立黄巾兵", () => {
   }
 });
 
+test("初临三国", "第七关张曼成居中，统领和力士护阵，首领使用黄天令", () => {
+  const team = createEmptyFormation();
+  team.starters[0].mainId = "luzhi";
+  team.starters[1].mainId = "yellowchief";
+  const data = normalizeTraining({owned:["luzhi","yellowchief"],
+    ranks:{luzhi:{level:38,skill:7},yellowchief:{level:20}},
+    gear:Object.fromEntries(["weapon","armor","pouch","mount"].map(type=>[type+"0",{level:8,owner:"luzhi"}]))});
+  const battle = chapterEncounter(ROUTE[6],trainingMap(data),team);
+  const enemies = battle.events[0].units.filter(u=>u.side==="enemy");
+  assertDeepEqual(enemies.map(u=>[u.slotIndex,u.name]),[[0,"黄巾统领"],[1,"张曼成"],[2,"黄巾力士"]]);
+  assertEqual(enemies[1].stars,4);
+  assert(battle.events.some(e=>e.skillId==="huang_tian_ling"));
+  assertEqual(battle.winner,"player");
+});
+
 test("序章", "初始等级可胜，双方可发动攻击技", () => {
   const { winner, events } = firstEncounter();
   assertEqual(winner, "player");

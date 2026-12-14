@@ -223,6 +223,7 @@ export const COMMON_VFX_PRESETS = Object.freeze({
 });
 
 const variants = {
+  huang_tian_ling: { ...SKILL_VFX_PRESETS.yi_ji, id: "huang_tian_ling", heroId: "zhangmancheng", codename: "黄天令", primary: "#ffa420", secondary: "#ffe777", accent: "#ff6c26" },
   po_zhen: { ...SKILL_VFX_PRESETS.wu_sheng, id: "po_zhen", heroId: "yellowchief", codename: "破阵", primary: "#ffb72d", secondary: "#fff0cc" },
   jing_lue: { ...SKILL_VFX_PRESETS.yi_ji, id: "jing_lue", heroId: "luzhi", codename: "经略", primary: "#28ad95", secondary: "#ffda70" }
 };

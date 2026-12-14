@@ -272,6 +272,9 @@ export const SKILL_IDS_12 = Object.freeze([
 ]);
 
 export function getSkillTimeline(skillId) {
+  if (skillId === "huang_tian_ling") {
+    return { ...SKILL_TIMELINES.yi_ji, id: skillId, heroId: "zhangmancheng" };
+  }
   if (skillId === "po_zhen" || skillId === "jing_lue") {
     const base = SKILL_TIMELINES[skillId === "po_zhen" ? "wu_sheng" : "yi_ji"];
     return { ...base, id: skillId, heroId: skillId === "po_zhen" ? "yellowchief" : "luzhi" };
