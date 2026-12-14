@@ -315,6 +315,11 @@ function pitched(base, id, heroId, label, ratio) {
   return { ...base, id, heroId, label, layers };
 }
 const variants = {
+  lei_ji: pitched(SKILL_SFX_PRESETS.gang_lie, "lei_ji", "zhangjiao", "雷击", 1.32),
+  hu_fen: pitched(SKILL_SFX_PRESETS.wu_sheng, "hu_fen", "zhangliang", "虎奋", 0.69),
+  di_fu: pitched(SKILL_SFX_PRESETS.jian_xiong, "di_fu", "zhangbao", "地缚符", 0.82),
+  cheng_sheng: pitched(SKILL_SFX_PRESETS.wu_sheng, "cheng_sheng", "zhujun", "乘胜", 1.21),
+  zhen_jun: pitched(SKILL_SFX_PRESETS.zhi_heng, "zhen_jun", "huangfusong", "镇军", 0.76),
   huang_tian_ling: pitched(SKILL_SFX_PRESETS.jian_xiong, "huang_tian_ling", "zhangmancheng", "黄天令", 1.24),
   po_zhen: pitched(SKILL_SFX_PRESETS.wu_sheng, "po_zhen", "yellowchief", "破阵", 0.8),
   jing_lue: pitched(SKILL_SFX_PRESETS.yi_ji, "jing_lue", "luzhi", "经略", 1.18)

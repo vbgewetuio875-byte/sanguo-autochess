@@ -271,7 +271,16 @@ export const SKILL_IDS_12 = Object.freeze([
   "zhi_heng"
 ]);
 
+const heroTimelines = {
+  lei_ji: { ...SKILL_TIMELINES.gang_lie, id: "lei_ji", heroId: "zhangjiao" },
+  hu_fen: { ...SKILL_TIMELINES.wu_sheng, id: "hu_fen", heroId: "zhangliang" },
+  di_fu: { ...SKILL_TIMELINES.jian_xiong, id: "di_fu", heroId: "zhangbao" },
+  cheng_sheng: { ...SKILL_TIMELINES.wu_sheng, id: "cheng_sheng", heroId: "zhujun" },
+  zhen_jun: { ...SKILL_TIMELINES.zhi_heng, id: "zhen_jun", heroId: "huangfusong" },
+};
+
 export function getSkillTimeline(skillId) {
+  if (Object.hasOwn(heroTimelines, skillId)) return heroTimelines[skillId];
   if (skillId === "huang_tian_ling") {
     return { ...SKILL_TIMELINES.yi_ji, id: skillId, heroId: "zhangmancheng" };
   }

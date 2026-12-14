@@ -6,6 +6,7 @@ const gold = "#ffda81";
 const pearl = "#fff9da";
 
 const styles = {
+  lei_ji: ["雷击", "#ae4aff", "#eeeeff"],
   wu_sheng: ["武圣", "#0bc990", gold],
   pao_xiao: ["咆哮", "#ff9431", "#ff4521"],
   huo_ji: ["火计", "#ff5918", "#ffca50"],
@@ -114,7 +115,7 @@ function trail(c, from, to, t, scale, color, tint, id) {
     const u = b-(b-a)*i/8;
     const wobble = 18*scale*Math.sin(i*2.6+t*5);
     const py = y(u)+offset(u)+wobble;
-    if (id==="gang_lie") {
+    if (id==="gang_lie" || id==="lei_ji") {
       c.strokeStyle = tint;
       c.lineWidth = 1.5*scale;
       c.beginPath();
@@ -231,6 +232,21 @@ function signature(c, id, t, p, color, tint, extra) {
       halo(c,r,p*1.3,color,tint,7);
       break;
     }
+    case "lei_ji":
+      halo(c,r,-3*p,color,tint,8);
+      for (const side of [-1,0,1]) {
+        for (const w of [10,3]) {
+          c.beginPath();
+          c.moveTo(side*r,-r*2.6);
+          for (let j=1;j<=8;j++) {
+            c.lineTo((side*r + (j%2 ? 26 : -22))*(1-j/8), r*(j-8)*0.325);
+          }
+          c.strokeStyle = w===3 ? pearl : color;
+          c.lineWidth = w;
+          c.stroke();
+        }
+      }
+      break;
     case "gang_lie":
       for(let i=0;i<7;i++) {
         c.rotate(TAU/7);

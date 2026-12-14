@@ -514,6 +514,20 @@ export function runBattle({
           source: "normal",
           actionName: "普攻"
         });
+        // 雷击仅拦截普攻，闪避不消耗双方的下一次伤害状态。
+        const counter = target.skills[SKILL_TYPES.COUNTER];
+        if (counter?.skill.kind === "lei_ji" && rng.roll(counter.skill.chance)) {
+          const { skill, hero } = counter;
+          const enemies = getLivingEnemiesSorted(target, activeUnits);
+          const struck = enemies.length === 1 ? enemies[0] : enemies[Math.floor(rng.next() * enemies.length)];
+          events.push({ type: "skill_trigger", round, actorId: target.id, actorName: target.name,
+            targetId: struck.id, targetName: struck.name, skillId: skill.id, skillName: skill.name,
+            skillType: skill.type, sourceHeroName: hero.name, dodged: true });
+          applyDamage({ attacker: target, target: struck, multiplier: skill.damageMultiplier,
+            statKey: "command", source: "counter", skillName: skill.name, round });
+          if (winner) break;
+          continue;
+        }
         applyDamage({
           attacker: actor,
           target,
@@ -565,6 +579,10 @@ export function runBattle({
           round
         });
       } else if (skill.kind === "pao_xiao" || skill.kind === "single_strike") {
+        if (skill.id === "cheng_sheng") {
+          target = getLivingEnemiesSorted(actor, activeUnits)
+            .sort((a,b) => a.hp * b.maxHp - b.hp * a.maxHp || a.slotIndex - b.slotIndex)[0];
+        }
         const totalHits = skill.kind === "single_strike" ? 1 : skill.hits || 3;
         events.push({
           type: "skill_trigger",

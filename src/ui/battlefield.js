@@ -818,6 +818,7 @@ export function createBattlefieldView(stageEl, options = {}) {
               ? "·破武"
               : "";
         flashSkillBanner(`${ev.actorName} · 【${ev.skillName}${suffix}】`, ev.skillType, animScale + 260);
+        if (ev.dodged) spawnFloat(ev.actorId, "闪避", "shield");
         spawnFloat(ev.actorId, `【${ev.skillName}${suffix}】`, ev.skillType);
         setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.skillName}${suffix}】`);
         break;

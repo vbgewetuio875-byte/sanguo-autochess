@@ -81,7 +81,11 @@ export function applyPassiveSkill(unit, _rng, events, round = 0) {
   const { skill, hero } = entry;
   unit.passiveApplied = true;
   let detail = "";
-  if (skill.stat === "command_intellect") {
+  if (skill.stat === "command_might") {
+    unit.might = roundScaled(unit.baseStats.might, 1 + skill.bonusRatio);
+    unit.command = roundScaled(unit.baseStats.command, 1 + skill.bonusRatio);
+    detail = `武力 ${unit.baseStats.might} → ${unit.might}，统率 ${unit.baseStats.command} → ${unit.command}`;
+  } else if (skill.stat === "command_intellect") {
     const prevCmd = unit.command;
     const prevInt = unit.intellect;
     unit.command = roundScaled(unit.baseStats.command, 1 + skill.bonusRatio);
@@ -177,6 +181,19 @@ export function executePreAttackControl({
   }
 
   if (!rng.roll(skill.chance)) return false;
+
+  if (skill.kind === "di_fu") {
+    const enemies = units.filter(u => u.alive && u.side !== actor.side)
+      .sort((a,b) => b.might - a.might || a.slotIndex - b.slotIndex).slice(0,2);
+    events.push({ type: "skill_trigger", round, actorId: actor.id, actorName: actor.name,
+      targetId: enemies[0].id, targetName: enemies.map(u => u.name).join("、"),
+      skillId: skill.id, skillName: skill.name, skillType: skill.type, sourceHeroName: hero.name });
+    for (const enemy of enemies) {
+      addOneShotStatus({ actor, target: enemy, field: "nextDealPenalty",
+        amount: roundScaled(actor.intellect, skill.dealPenaltyRatio), skillName: skill.name, events, round });
+    }
+    return true;
+  }
 
   if (skill.kind === "long_dan") {
     events.push({
@@ -423,7 +440,7 @@ export function tryTriggerCounterOnDamaged({
   if (!defender.alive) return false;
 
   const entry = defender.skills[SKILL_TYPES.COUNTER];
-  if (!entry) return false;
+  if (!entry || entry.skill.kind === "lei_ji") return false;
   if (!rng.roll(entry.skill.chance)) return false;
 
   const { skill, hero } = entry;

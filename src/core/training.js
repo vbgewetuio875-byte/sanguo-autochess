@@ -8,6 +8,11 @@ export const STATS = { might: "武力", intellect: "智力", command: "统率", 
 
 // 每级武、智、统、兵；各技能效果每级增加的百分点。触发率和自损比例不变。
 const curves = {
+  zhangjiao: [[2,4,5,42], { damageMultiplier: 6 }],
+  zhangliang: [[3,1,3,32], { multiplier: 5 }],
+  zhangbao: [[1,3,3,27], { dealPenaltyRatio: 2 }],
+  zhujun: [[3,2,2,30], { multiplier: 5 }],
+  huangfusong: [[2,2,3,31], { bonusRatio: 1 }],
   zhangmancheng: [[3, 1, 3, 32], { dealBonusRatio: 2 }],
   yellowchief: [[2, 1, 1, 24], { multiplier: 4 }],
   luzhi:      [[1, 3, 3, 30], { takenReductionRatio: 2 }],
@@ -65,7 +70,7 @@ export function trainedHero(id, { level, skill: rank }) {
   });
   // 仅更新倍率，保留描述里的触发率、自损和连击概率。
   skill.description = skill.description.replace("（占位）", "").replace(
-    id === "sunquan" ? /15%/ : /×\d+%/g,
+    skill.type === "passive" ? /\d+%/ : /×\d+%/g,
     match => (match.startsWith("×") ? "×" : "") + values.shift() + "%"
   );
   return { ...base, level, growth, stats, skill };

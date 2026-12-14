@@ -56,8 +56,8 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   assert(enemy.skills.control.description.includes("60%"));
 });
 
-test("品质", "初始十二将五星，新武将可上阵且战斗保留品质与技能", () => {
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 12);
+test("品质", "十三将五星，新武将可上阵且战斗保留品质与技能", () => {
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 13);
   assertEqual(HERO_MAP.yellowchief.stars, 3);
   assertEqual(HERO_MAP.luzhi.stars, 4);
   const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
@@ -145,4 +145,47 @@ test("黄天令", "强化自身与最高武力友军，同武力优先靠前席�
   assert(cast());
   assertEqual(other.nextDealBonus,36);
   assertEqual(target.nextDealBonus,undefined);
+});
+
+const squadOf = (...ids) => ({
+  starters: [0,1,2].map(i => ({ mainId:ids[i] ?? null, deputyIds:[] })), reserves:[]
+});
+function forceSkill(id, chance = 1) {
+  const h = HERO_MAP[id];
+  return { ...h, skill:{ ...h.skill, chance } };
+}
+
+test("雷击", "只闪避普攻，以统率反击随机场上敌人，固定种子可重播", () => {
+  assertEqual(HERO_MAP.zhangjiao.skill.chance, 0.35);
+  const options = { playerFormation:squadOf("huangfusong","sunquan","guojia"),
+    enemyFormation:squadOf("zhangjiao"), heroMap:{ ...HERO_MAP, zhangjiao:forceSkill("zhangjiao") },
+    seed:42, maxRounds:3 };
+  const { events } = runBattle(options);
+  assertEqual(JSON.stringify(events), JSON.stringify(runBattle(options).events));
+  const hits = events.filter(e => e.type === "damage" && e.source === "counter");
+  assert(hits.length > 0 && new Set(hits.map(e => e.targetId)).size > 1);
+  assert(hits.every(e => e.powerType === "command" && e.effectivePower === 99));
+  assertEqual(events.filter(e => e.dodged).length, hits.length);
+  assert(!events.some(e => e.type === "damage" && e.targetName === "张角"));
+  const direct = runBattle({ ...options, playerFormation:squadOf("zhangliang"),
+    heroMap:{ ...options.heroMap, zhangliang:forceSkill("zhangliang") } }).events;
+  assert(direct.some(e => e.type === "damage" && e.skillName === "虎奋"));
+  assert(!direct.some(e => e.skillId === "lei_ji"));
+  const miss = runBattle({ ...options, heroMap:{ ...HERO_MAP, zhangjiao:forceSkill("zhangjiao",0) } }).events;
+  assert(miss.some(e => e.type === "damage" && e.targetName === "张角"));
+  assert(!miss.some(e => e.dodged));
+});
+
+test("汉末群英", "地缚符压制两位高武敌人，乘胜追击伤兵，镇军常驻", () => {
+  const { events } = runBattle({ playerFormation:squadOf("zhangbao","zhujun"),
+    enemyFormation:squadOf("huangfusong","zhangliang","guojia"), maxRounds:1,
+    heroMap:{ ...HERO_MAP, zhangbao:forceSkill("zhangbao"), zhujun:forceSkill("zhujun") } });
+  const seal = events.filter(e => e.type === "status_apply" && e.skillName === "地缚符");
+  assertEqual(seal.map(e => e.targetName).join(","), "张梁,皇甫嵩");
+  assertEqual(seal[0].amount,38);
+  const buff = events.find(e => e.skillId === "zhen_jun");
+  assertEqual(buff.might,92);
+  assertEqual(buff.command,106);
+  const first = events.find(e => e.actorName === "张宝" && e.type === "damage");
+  assertEqual(events.find(e => e.skillId === "cheng_sheng").targetId,first.targetId);
 });

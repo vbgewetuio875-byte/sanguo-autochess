@@ -223,6 +223,11 @@ export const COMMON_VFX_PRESETS = Object.freeze({
 });
 
 const variants = {
+  lei_ji: { ...SKILL_VFX_PRESETS.gang_lie, id: "lei_ji", heroId: "zhangjiao", codename: "雷击", primary: "#b463ff", secondary: "#ece1ff" },
+  hu_fen: { ...SKILL_VFX_PRESETS.wu_sheng, id: "hu_fen", heroId: "zhangliang", codename: "虎奋", primary: "#ff8425", secondary: "#ffdc52" },
+  di_fu: { ...SKILL_VFX_PRESETS.jian_xiong, id: "di_fu", heroId: "zhangbao", codename: "地缚符", primary: "#28d3a5", secondary: "#ffdc62" },
+  cheng_sheng: { ...SKILL_VFX_PRESETS.wu_sheng, id: "cheng_sheng", heroId: "zhujun", codename: "乘胜", primary: "#ff3956", secondary: "#fff0c4" },
+  zhen_jun: { ...SKILL_VFX_PRESETS.zhi_heng, id: "zhen_jun", heroId: "huangfusong", codename: "镇军", primary: "#528eff", secondary: "#ffd670" },
   huang_tian_ling: { ...SKILL_VFX_PRESETS.yi_ji, id: "huang_tian_ling", heroId: "zhangmancheng", codename: "黄天令", primary: "#ffa420", secondary: "#ffe777", accent: "#ff6c26" },
   po_zhen: { ...SKILL_VFX_PRESETS.wu_sheng, id: "po_zhen", heroId: "yellowchief", codename: "破阵", primary: "#ffb72d", secondary: "#fff0cc" },
   jing_lue: { ...SKILL_VFX_PRESETS.yi_ji, id: "jing_lue", heroId: "luzhi", codename: "经略", primary: "#28ad95", secondary: "#ffda70" }

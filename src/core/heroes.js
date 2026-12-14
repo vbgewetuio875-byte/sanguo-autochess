@@ -1,4 +1,4 @@
-// MVP-1.3 十二武将差异化四维与专属技能配置（类型分布：攻击4 / 控场4 / 卖血3 / 被动1）
+// 可养成武将的四维与专属技能配置
 // 技能机制、属性挂钩与遗计阵亡必发为用户已确认规则；概率、倍率、上限及基础四维为 MVP 占位可调
 
 export const SKILL_TYPES = Object.freeze({
@@ -32,13 +32,13 @@ export const SKILL_TYPE_META = Object.freeze({
     id: SKILL_TYPES.COUNTER,
     name: "卖血技",
     short: "卖",
-    summary: "受到敌方伤害后概率触发反制（遗计阵亡时必定触发），不递归"
+    summary: "受伤后概率反制，雷击在普攻命中前判定，遗计阵亡必发，反击不递归"
   },
   [SKILL_TYPES.PASSIVE]: {
     id: SKILL_TYPES.PASSIVE,
     name: "被动技",
     short: "被",
-    summary: "开战概率激活并全局生效，禁止重复叠加"
+    summary: "入场必定激活并持续生效，禁止重复叠加"
   }
 });
 
@@ -344,6 +344,56 @@ export const HEROES = Object.freeze([
       kind: "huang_tian_ling", timing: "before", stat: "command",
       chance: 0.30, dealBonusRatio: 0.40,
       description: "攻击前有 30% 概率使自身和场上武力最高的一名友军下次伤害各增加自身统率×40%。"
+    })
+  }),
+  Object.freeze({
+    id: "zhangjiao", name: "张角", faction: "群", stars: 5,
+    emblem: "雷", roleTag: "大贤良师", color: "#9240be",
+    stats: Object.freeze({ might: 65, intellect: 97, command: 99, troops: 1220 }),
+    skill: Object.freeze({
+      id: "lei_ji", name: "雷击", type: SKILL_TYPES.COUNTER,
+      kind: "lei_ji", stat: "command", chance: 0.35, damageMultiplier: 1.10,
+      description: "受到普通攻击时有 35% 概率闪避本次攻击，并对场上一名随机敌人造成统率×110%的伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "zhangliang", name: "张梁", faction: "群", stars: 4,
+    emblem: "虎", roleTag: "人公将军", color: "#cf6521",
+    stats: Object.freeze({ might: 94, intellect: 55, command: 80, troops: 1120 }),
+    skill: Object.freeze({
+      id: "hu_fen", name: "虎奋", type: SKILL_TYPES.ATTACK,
+      kind: "single_strike", stat: "might", chance: 0.32, multiplier: 1.60,
+      description: "攻击时有 32% 概率以重拳替代普攻，对当前目标造成武力×160%的伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "zhangbao", name: "张宝", faction: "群", stars: 4,
+    emblem: "符", roleTag: "地公将军", color: "#158675",
+    stats: Object.freeze({ might: 57, intellect: 94, command: 84, troops: 990 }),
+    skill: Object.freeze({
+      id: "di_fu", name: "地缚符", type: SKILL_TYPES.CONTROL,
+      kind: "di_fu", stat: "intellect", timing: "before", chance: 0.30, dealPenaltyRatio: 0.40,
+      description: "攻击前有 30% 概率使场上武力最高的两名敌人下次伤害各降低自身智力×40%。"
+    })
+  }),
+  Object.freeze({
+    id: "zhujun", name: "朱儁", faction: "群", stars: 4,
+    emblem: "烈", roleTag: "破围先锋", color: "#ba3034",
+    stats: Object.freeze({ might: 90, intellect: 74, command: 85, troops: 1060 }),
+    skill: Object.freeze({
+      id: "cheng_sheng", name: "乘胜", type: SKILL_TYPES.ATTACK,
+      kind: "single_strike", stat: "might", chance: 0.30, multiplier: 1.55,
+      description: "攻击时有 30% 概率替代普攻，追击场上兵力比例最低的敌人，造成武力×155%的伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "huangfusong", name: "皇甫嵩", faction: "群", stars: 4,
+    emblem: "镇", roleTag: "汉廷名帅", color: "#4363aa",
+    stats: Object.freeze({ might: 82, intellect: 83, command: 95, troops: 1100 }),
+    skill: Object.freeze({
+      id: "zhen_jun", name: "镇军", type: SKILL_TYPES.PASSIVE,
+      kind: "zhen_jun", stat: "command_might", bonusRatio: 0.12,
+      description: "入场时自身武力与统率各提高 12%，持续整场战斗。"
     })
   })
 ]);
