@@ -16,12 +16,13 @@ const lines = [
   ["诸葛亮", "来不及细说了！退到我身后，我用火计逼退他们！", "sage"]
 ];
 
-export function showPrologue(start, cleared, attemptsLeft, playerName = "林川") {
+export function showPrologue(start, cleared, attemptsLeft, playerName = "林川", exit, required = false) {
   const d = document.createElement("dialog");
   d.className = "story";
   d.setAttribute("aria-label", "序章第一关 · 陌路初逢");
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
+  d.oncancel = e => { if (required) e.preventDefault(); else exit?.(); };
   let page = 0;
   let lastLeft;
   function render() {
@@ -32,7 +33,7 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
     const button = last ? (left ? "开始战斗" : "今日已达上限") : "继续　›";
     d.innerHTML = `
       <header><div><small>序章　·　第一关 ${cleared ? "　已通关" : ""}</small><h2>陌路初逢</h2></div>
-        <button data-exit>返回编队</button></header>
+        <button data-exit>${required ? "返回存档" : "返回首页"}</button></header>
       <img class="actor left ${name === "林川" ? "" : "quiet"}" src="./assets/story/lin.png" alt="林川">
         ${scene === "road" ? "" : `<img class="actor right ${name === "林川" ? "quiet" : ""}" src="${scene === "yellow" ? "./assets/story/yellow.png" : "./assets/portraits/zhugeliang.png"}" alt="${scene === "yellow" ? "黄巾兵" : "诸葛亮"}">`}
       <section class="speech" aria-live="polite">
@@ -51,7 +52,7 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
   d.onclick = e => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.hasAttribute("data-exit")) return d.close();
+    if (b.hasAttribute("data-exit")) { d.close(); exit?.(); return; }
     if (b.disabled || !d.open) return;
     if (b.hasAttribute("data-prev")) page--;
     else if (b.hasAttribute("data-skip") || page === lines.length - 1) {
@@ -67,18 +68,18 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
   d.showModal();
 }
 
-export function showResult({ story, winner, notice, back, train, replay, log }) {
+export function showResult({ story, second, retry, winner, notice, back, train, replay, log }) {
   const d = document.createElement("dialog");
   const victory = winner === "player";
-  const guide = story && victory;
+  const guide = story && victory && !second;
   d.className = "lesson-win battle-result";
-  d.innerHTML = `<small>${story ? "序章 · 陌路初逢" : "自由战斗"}</small>
-    <h2>${guide ? "序章通关" : victory ? "战斗胜利" : winner === "enemy" ? "战斗失败" : "平局"}</h2>
+  d.innerHTML = `<small>${second ? "序章 · 追兵再至" : story ? "序章 · 陌路初逢" : "自由战斗"}</small>
+    <h2>${guide ? "第一关通关" : victory ? "战斗胜利" : winner === "enemy" ? "战斗失败" : "平局"}</h2>
     <strong></strong>
-    ${guide ? "<p>诸葛亮「黄巾兵已退，你可还好？」</p><p>可在武将养成中使用经验卷和兵书提升武将与技能等级。</p>" : ""}
+
     <details><summary>查看战报</summary></details>
-    <footer><button data-close>返回编队</button><button data-replay>重播</button>
-      ${guide ? '<button data-next>培养诸葛亮</button>' : ""}</footer>`;
+    <footer><button data-close>${retry ? "重新挑战" : "返回编队"}</button><button data-replay>重播</button>
+      ${guide ? '<button data-next>武将养成</button>' : ""}</footer>`;
   d.querySelector("strong").textContent = notice;
   const report = log.cloneNode(true);
   report.removeAttribute("id");

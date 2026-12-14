@@ -2,7 +2,7 @@ import { HEROES, HERO_MAP } from "../core/heroes.js";
 import { POOLS, SHARDS } from "../core/recruit.js";
 import { renderQualityFrameSvg } from "./portraits.js";
 
-export function openRecruit(getData, choose) {
+export function openRecruit(getData, choose, afterGuide) {
   const d = document.createElement("dialog");
   d.className = "recruits";
   d.setAttribute("aria-label", "武将招募");
@@ -97,6 +97,26 @@ export function openRecruit(getData, choose) {
     }
   };
   render();
+  if (afterGuide) {
+    d.oncancel = e => e.preventDefault();
+    d.querySelector("nav").remove();
+    d.querySelector("header").querySelectorAll("button").forEach(b => b.remove());
+    d.querySelector("footer").innerHTML = `<div class="hire-pity">诸葛亮赠予 · 不消耗免费次数，不计入保底</div>
+      <div class="hire-actions"><button data-guide-draw class="guide-target">招募一次<small>序章专属 · 赠送</small></button></div>`;
+    d.onclick = e => {
+      const button = e.target.closest("[data-guide-draw]");
+      if (!button || button.disabled) return;
+      button.disabled = true;
+      const result = choose("guide", 1);
+      if (!result) return;
+      d.querySelector(".hire-scene").innerHTML = '<img src="./assets/story/luzhi-full.png" alt="卢植">';
+      d.querySelector("footer").innerHTML = '<div class="hire-pity">获得四星武将 · 卢植</div>';
+      afterGuide(() => d.close(), result.saved);
+    };
+    d.onclose = () => d.remove();
+    d.showModal();
+    return;
+  }
   const timer = setInterval(tick, 1000);
   d.onclose = () => { clearInterval(timer); d.remove(); };
   d.showModal();

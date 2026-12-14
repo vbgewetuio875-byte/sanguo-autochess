@@ -12,7 +12,7 @@ const count = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
 export function normalizeRoster(data) {
   const owned = Array.isArray(data?.owned) ? data.owned : HEROES.map(h => h.id);
   return {
-    owned: HEROES.filter(h => owned.includes(h.id) || h.id === "zhugeliang").map(h => h.id),
+    owned: HEROES.filter(h => owned.includes(h.id)).map(h => h.id),
     freeAt: count(data?.freeAt),
     pity4: Math.min(9, count(data?.pity4)),
     pity5: Math.min(79, count(data?.pity5)),
@@ -61,4 +61,10 @@ export function recruit(data, method, amount, now, rng) {
     draws.push({ id, duplicate });
   }
   return { state, draws };
+}
+
+export function guideDraw(data) {
+  if (data.guide !== "draw" || !data.prologueCleared || data.owned.includes("luzhi")) return null;
+  return { state: { ...data, owned: [...data.owned, "luzhi"], guide: "arrival" },
+    draws: [{ id: "luzhi", duplicate: false }] };
 }

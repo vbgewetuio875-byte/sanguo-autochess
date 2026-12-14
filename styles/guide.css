@@ -1,0 +1,24 @@
+.guide-talk {
+  width:min(90vw,700px); margin:auto auto 5vh; padding:16px; max-height:88dvh;
+  border:1px solid #e5b96e; border-radius:12px; color:#fff1d2;
+  background:linear-gradient(125deg,#1e3649fa,#090f21fa); box-shadow:0 12px 40px #0008;
+}
+.guide-talk[open] { display:flex; align-items:center; gap:14px }
+.guide-talk::backdrop { background:linear-gradient(#05091322,#070b1677) }
+.guide-talk img { width:min(23vw,26vh,140px); filter:drop-shadow(0 3px 8px #0008) }
+.guide-talk section { flex:1 }
+.guide-talk strong { color:#ffda88; font:700 21px KaiTi,serif }
+.guide-talk p { line-height:1.6; margin:8px 0 }
+.guide-talk small { display:block; color:#ace7d9 }
+.guide-talk button, .guide-stages > button {
+  display:block; margin:10px 0 0 auto; padding:9px 20px; font:bold 16px serif; cursor:pointer;
+  color:#412411; background:linear-gradient(#ffebbb,#dfa952); border:1px solid #fad682; border-radius:6px;
+}
+.guide-stages.training { width:min(92vw,420px) }
+.guide-stages > button { width:100%; margin-bottom:12px; min-height:46px }
+.guide-target { outline:3px solid #ffe68b !important; outline-offset:2px; box-shadow:0 0 24px #ffbb3e !important }
+.guide-hint {
+  position:fixed; z-index:1000; pointer-events:none; max-width:90vw; padding:9px 16px;
+  background:#101c2cf7; color:#ffdf8c; font:bold 16px/1.5 serif;
+  border:1px solid #ffc762; border-radius:8px; box-shadow:0 4px 16px #0009;
+}

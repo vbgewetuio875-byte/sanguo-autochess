@@ -1,13 +1,14 @@
+import { dialogue, guideButton, stageMenu } from "./ui/guide.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
 import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
-import { recruit } from "./core/recruit.js";
+import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { PROLOGUE, PURSUIT, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, GEAR } from "./core/equipment.js";
-import { firstEncounter } from "./core/prologue.js";
-import { showPrologue, showResult } from "./ui/prologue.js?v=20261214-battle";
+import { firstEncounter, pursuitEncounter } from "./core/prologue.js";
+import { showPrologue, showResult } from "./ui/prologue.js?v=guide1";
 import { trainingMap, upgrade } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -37,7 +38,7 @@ import { createVfxEngine } from "./ui/vfx.js?v=fx12";
 import { createSfxEngine } from "./ui/sfx.js";
 import { createPresentationCoordinator } from "./ui/presentation.js";
 
-function bootstrapApp(name, storage, avatar, fresh, profileId) {
+function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   const profilesButton = document.getElementById("profiles-entry");
   let home;
   profilesButton.onclick = () => home.show();
@@ -109,6 +110,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
   const heading = document.querySelector(".brand-group h1");
   let originalTitle = heading.textContent;
   let storyResult = null;
+  let storyKey = PROLOGUE;
   let playback = null;
   const battlefieldView = createBattlefieldView(battleStageEl, {
     onInspectOpen: () => playback?.pauseForInspect?.(),
@@ -149,7 +151,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
     const story = result === storyResult;
     const replay = settled.has(result);
     if (!replay) {
-      const grant = settleBattle(training, winner, story ? PROLOGUE : null);
+      const grant = settleBattle(training, winner, story ? storyKey : null);
       training = grant.next;
       const saved = saveTraining(training, storage);
       updateWallet();
@@ -159,12 +161,19 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       if (story && winner === "player") entry.textContent = "序章 · 已通关";
     }
     const back = () => { playback.stop(); showMode("formation"); };
+    if (training.guide === "first") {
+      if (forfeited) { showMode("formation"); return firstStage(); }
+      return showResult({ story, winner, log:battleLogEl, notice:settled.get(result),
+        back:() => { back(); firstStage(); }, replay:() => playback.replay(), retry:true });
+    }
     if (forfeited) {
       showMode("formation");
       formationView.setState({ notice: replay ? "已退出重播" : "已退出战斗 · 本场失败，无奖励", noticeType: "warn" });
       return;
     }
+    if (story && training.guide === "victory") return afterVictory(settled.get(result));
     showResult({
+      second: story && storyKey === PURSUIT,
       story, winner, log: battleLogEl,
       notice: replay ? "重播结束 · 不重复结算" : settled.get(result),
       back, replay: () => playback.replay(),
@@ -210,6 +219,8 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
   }
 
   function trainHero(selectedId, slot = null) {
+    if (!playerMap[selectedId]) selectedId = training.owned[0];
+    if (!selectedId) return;
     openTraining(selectedId, () => training, (id, type, itemId) => {
       const next = type === "equip" ? equip(training, id, itemId)
         : type === "enhance" ? enhance(training, itemId) : upgrade(training, id, type);
@@ -230,7 +241,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
 
   const formationView = createFormationView(formationRoot, {
     onTrain: trainHero,
-    onHome: () => home.show(),
+    onHome: () => training.guide === "story" ? guideStory() : home.show(),
     onStory: () => entry.click(),
     onRecruit: () => recruitButton.click(),
     onAssign(section, squadIndex, role, slotIndex, heroId) {
@@ -265,6 +276,10 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
         notice: saveRes.ok ? baseMsg : `${baseMsg}（${saveRes.error}）`,
         noticeType: saveRes.ok ? "success" : "warn"
       });
+      if (training.guide === "formation" && heroId === "luzhi") {
+        progress("story");
+        guideButton(formationRoot, "[data-cmd=home]", "卢植已上阵，点击「主页」");
+      }
     },
 
     onRemove(section, squadIndex, role, slotIndex) {
@@ -393,8 +408,8 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
 
   showMode("formation");
   recruitButton.onclick = () => openRecruit(() => training, (method, amount) => {
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
-    const result = recruit(training, method, amount, Date.now(), createRng(seed));
+    const result = method === "guide" ? guideDraw(training) : recruit(training, method, amount,
+      Date.now(), createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1));
     if (!result) return null;
     training = result.state;
     Object.assign(playerMap, trainingMap(training));
@@ -404,18 +419,22 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
     if (id) formationView.setState({ selectedHeroId: id, activeFilter: "all",
       notice: playerMap[id].name + "已加入武将池", noticeType: "success" });
     return { draws: result.draws, saved };
-  });
-  entry.onclick = () => showPrologue(() => {
+  }, training.guide === "draw" ? (close, saved) => {
+    arrival(close, saved);
+  } : null);
+  const firstStage = () => showPrologue(() => {
     sfx.unlock();
     const next = beginStage(training, PROLOGUE, today());
     if (next === training) return;
-    storyResult = firstEncounter(playerMap);
+    storyKey = PROLOGUE;
+    storyResult = firstEncounter(playerMap.zhugeliang ? playerMap : HERO_MAP);
     training = next;
     saveTraining(training, storage);
     heading.textContent = "序章 · 陌路初逢　1 对 2";
     showMode("battle");
     playback.loadBattle(storyResult, true);
-  }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name);
+  }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
+    () => training.guide === "first" ? location.reload() : home.show(), training.guide === "first");
   if (training.prologueCleared) entry.textContent = "序章 · 已通关";
   home = createHome({
     name, avatar, profileId, data: () => training, sfx,
@@ -425,13 +444,91 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       return name;
     },
     soundChanged: () => playback.syncAudioUi(),
-    formation: () => formationView.first(),
+    formation: () => {
+      formationView.first();
+      if (training.guide === "formation") guideButton(formationRoot, ".commander", "点击中央空位，选择卢植");
+    },
     story: () => entry.click(),
     train: () => trainHero("zhugeliang"),
     recruit: () => recruitButton.click()
   });
-  if (fresh) entry.click();
-  else home.show();
+  const capital = document.getElementById("capital");
+  function progress(guide) {
+    training = { ...training, guide };
+    saveTraining(training, storage);
+  }
+  function afterVictory(reward) {
+    dialogue([["诸葛亮", "现在没时间解释了。后头还有不少追兵，我也有别的事要办。", "zhugeliang"]], () => {
+      playback.stop();
+      showMode("formation");
+      progress("home");
+      atHome();
+    }, reward);
+  }
+  function atHome() {
+    home.show();
+    dialogue([["诸葛亮", "我要先离开了。走之前，先找个帮手来保护你吧。", "zhugeliang"]], () => {
+      progress("draw");
+      guideButton(capital, "[data-go=recruit]", "点击「武将招募」寻找帮手");
+    });
+  }
+  function arrival(close, saved = true) {
+    if (!close) home.show();
+    dialogue([
+      ["卢植", "我怎么到这儿来了？", "luzhi"],
+      [name, "孔明？……人呢？刚才还在我身边的。"],
+      ["卢植", "是你……冥冥之中，天意似乎要我保护你。若让你陨落，这个世界极有可能陷入浩劫！", "luzhi"],
+      ["黄巾兵", "找到了！就在前面！快围上去！", "yellow"],
+      ["卢植", "又来了一伙黄巾兵！快回首页，点开「武将编队」，让我上阵迎敌。", "luzhi"]
+    ], () => {
+      close?.();
+      progress("formation");
+      guideFormation();
+    }, saved ? "获得四星武将 · 卢植" : "存档失败，仅本次会话有效");
+  }
+  function guideFormation() {
+    home.show();
+    guideButton(capital, "[data-go=formation]", "点击「武将编队」，让卢植上阵");
+  }
+  function guideStory() {
+    home.show();
+    guideButton(capital, "[data-go=story]", "卢植已上阵，点击「剧情模式」迎击追兵");
+  }
+  function launchPursuit() {
+    sfx.unlock();
+    const next = beginStage(training, PURSUIT, today());
+    if (next === training) return home.show();
+    storyResult = pursuitEncounter(playerMap, currentFormation);
+    storyKey = PURSUIT;
+    training = next;
+    progress(null);
+    heading.textContent = "序章 · 追兵再至";
+    showMode("battle");
+    playback.loadBattle(storyResult, true);
+  }
+  function openStory() {
+    if (!training.prologueCleared) return firstStage();
+    const ready = validateFormation(currentFormation, playerMap, { requireAtLeastOneStarter:true }).ok;
+    stageMenu({ first:firstStage, second:launchPursuit, close:() => home.show(),
+      secondOnly:training.guide === "story" && ready, ready, left:remaining(training, PURSUIT, today()) });
+  }
+  entry.onclick = openStory;
+  if (training.guide === "first") firstStage();
+  else if (training.guide === "victory") afterVictory("第一关已通关 · 奖励已领取");
+  else if (training.guide === "home") atHome();
+  else if (training.guide === "draw") {
+    home.show();
+    guideButton(capital, "[data-go=recruit]", "点击「武将招募」寻找帮手");
+  } else if (training.guide === "arrival") arrival();
+  else if (training.guide === "formation" || training.guide === "story") {
+    if (currentFormation.starters.some(s => s.mainId === "luzhi")) {
+      progress("story");
+      guideStory();
+    } else {
+      progress("formation");
+      guideFormation();
+    }
+  } else home.show();
 }
 
 startViewport(resume => selectProfile(bootstrapApp, resume));

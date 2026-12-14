@@ -11,7 +11,7 @@ export function equipmentView(data, hero, selected) {
     </button>`;
   });
   const type = TYPES[selected];
-  const cards = ITEMS.filter(item => item.type === selected).map(item => {
+  const cards = ITEMS.filter(item => item.type === selected && data.gear[item.id]).map(item => {
     const { id, name, tier, quality } = item;
     const { owner, level } = data.gear[id];
     const { cost, silver, max, available } = gearQuote(data, id);
@@ -29,5 +29,5 @@ export function equipmentView(data, hero, selected) {
   });
   return `<div class="gear-slots">${tabs.join("")}</div>
     <div class="gear-stock"><span>${hero.name} · ${type.name}</span><span>${type.material} ×${data.materials[selected]}</span></div>
-    <div class="gear-cards">${cards.join("")}</div>`;
+    <div class="gear-cards">${cards.join("") || "尚未获得此类装备"}</div>`;
 }

@@ -43,7 +43,7 @@ test("装备", "四品质四类型逐级提升，满级停止扣费", () => {
 });
 
 test("装备", "同槽替换、转移、卸下保留强化等级", () => {
-  let d = enhance(normalizeTraining(), "weapon1");
+  let d = enhance(normalizeTraining({ owned: HEROES.map(h => h.id), gear: Object.fromEntries(ITEMS.map(item => [item.id, {}])) }), "weapon1");
   d = equip(equip(d, "luzhi", "weapon0"), "luzhi", "weapon1");
   assertEqual(d.gear.weapon0.owner, null);
   d = equip(d, "guanyu", "weapon1");
@@ -55,7 +55,7 @@ test("装备", "同槽替换、转移、卸下保留强化等级", () => {
 });
 
 test("装备", "四槽加成进入战斗，敌方同名将不受影响", () => {
-  let data = normalizeTraining();
+  let data = normalizeTraining({ owned: HEROES.map(h => h.id), gear: Object.fromEntries(ITEMS.map(item => [item.id, {}])) });
   for (const type of Object.keys(TYPES)) data = equip(data, "guanyu", type + "3");
   const battle = runBattle({ playerFormation: DEFAULT_PLAYER_FORMATION, enemyFormation: DEFAULT_PLAYER_FORMATION,
     heroMap: trainingMap(data), enemyHeroMap: HERO_MAP, seed: 7 });

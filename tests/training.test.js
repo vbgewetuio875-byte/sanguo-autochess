@@ -44,7 +44,7 @@ test("武将养成", "满级和道具不足均不扣费，旧档与异常数据�
 });
 
 test("武将养成", "同阵容仅我方主将四维与副将技能提升", () => {
-  let data = upgrade(normalizeTraining(), "guanyu", "level");
+  let data = upgrade(normalizeTraining({ owned: HEROES.map(h => h.id), gear: {} }), "guanyu", "level");
   data = upgrade(data, "zhaoyun", "skill");
   const { events } = runBattle({ playerFormation: DEFAULT_PLAYER_FORMATION,
     enemyFormation: DEFAULT_PLAYER_FORMATION, heroMap: trainingMap(data), enemyHeroMap: HERO_MAP, seed: 8 });

@@ -28,3 +28,14 @@ export function firstEncounter(heroMap = HERO_MAP, playerFormation = placeStrate
   Object.keys(PATROL).forEach((id, i) => { enemyFormation.starters[i].mainId = id; });
   return runBattle({ heroMap, enemyHeroMap: PATROL, playerFormation, enemyFormation, seed: 2026 });
 }
+
+// 第二关使用实际编队，两名追兵的强度按未养成的卢植单独上阵设计。
+export function pursuitEncounter(heroMap, playerFormation) {
+  const enemyFormation = createEmptyFormation();
+  const enemies = {};
+  Object.values(PATROL).forEach((unit, i) => {
+    enemyFormation.starters[i].mainId = unit.id;
+    enemies[unit.id] = { ...unit, stats: { ...unit.stats, might: 43, troops: 235 } };
+  });
+  return runBattle({ heroMap, enemyHeroMap: enemies, playerFormation, enemyFormation, seed: 2027 });
+}

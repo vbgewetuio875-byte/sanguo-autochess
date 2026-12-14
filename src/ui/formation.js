@@ -55,6 +55,12 @@ export function createFormationView(root, actions, options = {}) {
         `<button data-id="${h.id}" ${check.ok ? "" : "disabled"}>${thumb(h.id)}
           <b>${h.name} · ${h.stars}星</b><small>${SKILL_TYPE_META[h.skill.type].short} · ${h.skill.name}</small>
           ${check.ok ? "" : `<span>${check.reason}</span>`}</button>`).join("")}</div>`);
+    if (getData().guide === "formation") {
+      d.oncancel = e => e.preventDefault();
+      d.querySelector("header button").hidden = true;
+      d.querySelector("[data-id=luzhi]").classList.add("guide-target");
+      d.querySelector("h2").textContent = "选择卢植上阵";
+    }
     d.querySelector("[data-remove]")?.addEventListener("click", () => {
       d.close();
       actions.onRemove(section(), index % 3, role, pos);

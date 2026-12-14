@@ -1,3 +1,9 @@
+import { guideDraw } from "../src/core/recruit.js";
+import { equip, enhance } from "../src/core/equipment.js";
+import { pursuitEncounter } from "../src/core/prologue.js";
+import { trainingMap } from "../src/core/training.js";
+import { beginStage, settleBattle, PROLOGUE, PURSUIT } from "../src/core/stages.js";
+import { createEmptyFormation } from "../src/core/rules.js";
 import { ownedHeroes, ownedItems } from "../src/ui/home.js";
 import { test, assert, assertEqual, assertThrows } from "./runner.js";
 import { profiles } from "../src/storage/profiles.js";
@@ -103,4 +109,47 @@ test("主页", "图鉴只列出当前存档已获得的武将和装备", () => {
   const data = { owned: ["luzhi"], gear: { mount1: {} } };
   assertEqual(ownedHeroes(data).map(h => h.id).join(), "luzhi");
   assertEqual(ownedItems(data).map(h => h.id).join(), "mount1");
+});
+
+test("序章引导", "新存档没有武将或装备，重新读取及首胜不补齐库存", () => {
+  const saves = profiles(memory());
+  const storage = saves.open(0, saves.create(0, "云舒").id);
+  const fresh = loadTraining(storage);
+  assertEqual(fresh.guide, "first");
+  assertEqual(fresh.owned.length, 0);
+  assertEqual(ownedItems(fresh).length, 0);
+  assert(beginStage(fresh, PURSUIT, "day") === fresh);
+  assert(guideDraw(fresh) === null);
+  const first = beginStage(fresh, PROLOGUE, "day");
+  assertEqual(settleBattle(first, "enemy", PROLOGUE).next.guide, "first");
+  assert(saveTraining(settleBattle(first, "player", PROLOGUE).next, storage));
+  const saved = loadTraining(storage);
+  assertEqual(saved.guide, "victory");
+  assertEqual(Object.keys(trainingMap(saved)).length, 0);
+  assertEqual(ownedItems(saved).length, 0);
+});
+
+test("序章引导", "卢植仅送一次，保留双保底、免费时间及余额，空装可过第二关", () => {
+  const saves = profiles(memory());
+  const storage = saves.open(0, saves.create(0, "青禾").id);
+  const before = { ...loadTraining(storage), prologueCleared:true, guide:"draw",
+    pity4:9, pity5:79, freeAt:123456, yuanbao:20 };
+  const gift = guideDraw(before);
+  assertEqual(gift.draws.length, 1);
+  assertEqual(gift.draws[0].id, "luzhi");
+  assert(saveTraining(gift.state, storage));
+  const saved = loadTraining(storage);
+  assertEqual(saved.owned.join(), "luzhi");
+  assertEqual(saved.shards.luzhi, 0);
+  for (const key of ["pity4","pity5","freeAt","yuanbao","silver"]) assertEqual(saved[key], before[key]);
+  assert(!guideDraw(saved) && !guideDraw({ ...saved, guide:"draw" }));
+  assert(enhance(saved, "weapon0") === saved && equip(saved, "luzhi", "weapon0") === saved);
+  const team = createEmptyFormation();
+  team.starters[0].mainId = "luzhi";
+  const battle = pursuitEncounter(trainingMap(saved), team);
+  assertEqual(battle.events[0].units[0].heroId, "luzhi");
+  assertEqual(battle.winner, "player");
+  const second = settleBattle(beginStage(saved, PURSUIT, "day"), battle.winner, PURSUIT).next;
+  assert(second.stages[PURSUIT].cleared && second.stages[PROLOGUE].cleared);
+  assertEqual(second.yuanbao, 40);
 });

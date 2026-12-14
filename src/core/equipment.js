@@ -24,6 +24,7 @@ export function normalizeEquipment(data) {
   }
   for (const { id, type } of ITEMS) {
     const old = data?.gear?.[id];
+    if (data?.gear && !old) continue;
     const level = Number.isInteger(old?.level) ? Math.min(MAX_GEAR, Math.max(1, old.level)) : 1;
     const owner = old?.owner;
     const valid = typeof owner === "string" && Object.hasOwn(HERO_MAP, owner) && !occupied.has(owner + type);
@@ -39,11 +40,11 @@ export function bonus(item, level) {
 }
 
 export function equipped(data, heroId, type) {
-  return ITEMS.find(item => item.type === type && data.gear[item.id].owner === heroId);
+  return ITEMS.find(item => item.type === type && data.gear[item.id]?.owner === heroId);
 }
 
 export function equip(data, heroId, id) {
-  if (!Object.hasOwn(HERO_MAP, heroId) || !Object.hasOwn(GEAR, id)) return data;
+  if (!data.owned.includes(heroId) || !Object.hasOwn(GEAR, id) || !data.gear[id]) return data;
   const gear = { ...data.gear };
   const previous = equipped(data, heroId, GEAR[id].type);
   if (previous) gear[previous.id] = { ...gear[previous.id], owner: null };
@@ -61,7 +62,7 @@ export function gearQuote(data, id) {
 }
 
 export function enhance(data, id) {
-  if (!Object.hasOwn(GEAR, id)) return data;
+  if (!Object.hasOwn(GEAR, id) || !data.gear[id]) return data;
   const { cost, silver, available } = gearQuote(data, id);
   if (!available) return data;
   const { type } = GEAR[id];

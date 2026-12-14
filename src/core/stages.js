@@ -2,6 +2,7 @@ import { grantPlayerXP, normalizeXP } from "./player.js";
 import { grantRewards } from "./equipment.js";
 
 export const PROLOGUE = "prologue-1";
+export const PURSUIT = "prologue-2";
 export const DAILY_LIMIT = 99;
 
 export function normalizeStages(data) {
@@ -27,6 +28,7 @@ export function remaining(data, key, day) {
 }
 
 export function beginStage(data, key, day) {
+  if (key === PURSUIT && !data.prologueCleared) return data;
   const left = remaining(data, key, day);
   if (left <= 0) return data;
   const record = { day, attempts: DAILY_LIMIT - left + 1, cleared: data.stages[key]?.cleared === true };
@@ -40,7 +42,7 @@ export function settleBattle(data, winner, key = null) {
   if (!key || data.stages[key]?.cleared) return grant;
   const stages = { ...data.stages, [key]: { ...data.stages[key], cleared: true } };
   return {
-    next: { ...grant.next, stages, yuanbao: data.yuanbao + 20,
+    next: { ...grant.next, stages, guide: key === PROLOGUE && data.guide === "first" ? "victory" : data.guide, yuanbao: data.yuanbao + 20,
       prologueCleared: key === PROLOGUE || data.prologueCleared },
     summary: "首次通关 · 元宝 +20 · " + grant.summary
   };

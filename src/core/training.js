@@ -25,6 +25,8 @@ const curves = {
 };
 
 export function normalizeTraining(data) {
+  // 无存档时显式创建空库存。旧版存档缺少集合字段时仍按历史规则迁移。
+  if (data == null) data = { owned: [], gear: {}, guide: "first" };
   const count = (v, fallback) => Number.isSafeInteger(v) && v >= 0 ? v : fallback;
   const ranks = {};
   for (const { id } of HEROES) {
@@ -35,7 +37,8 @@ export function normalizeTraining(data) {
     };
   }
   const progress = normalizeStages(data);
-  return { ...normalizeRoster(data), ...progress, ...normalizeEquipment(data), silver: count(data?.silver, 5000),
+  return { guide: ["first", "victory", "home", "draw", "arrival", "formation", "story"].includes(data?.guide) ? data.guide : null,
+    ...normalizeRoster(data), ...progress, ...normalizeEquipment(data), silver: count(data?.silver, 5000),
     prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
 
@@ -62,7 +65,7 @@ export function trainingMap(data) {
   const map = Object.fromEntries(HEROES.filter(h => data.owned.includes(h.id)).map(({ id }) => [id, trainedHero(id, data.ranks[id])]));
   for (const item of ITEMS) {
     const record = data.gear[item.id];
-    if (record.owner && map[record.owner]) map[record.owner].stats[item.stat] += bonus(item, record.level);
+    if (record?.owner && map[record.owner]) map[record.owner].stats[item.stat] += bonus(item, record.level);
   }
   return map;
 }
@@ -77,7 +80,7 @@ export function quote(data, id, type) {
 }
 
 export function upgrade(data, id, type) {
-  if (!Object.hasOwn(data.ranks, id) || !Object.hasOwn(LIMIT, type)) return data;
+  if (!data.owned.includes(id) || !Object.hasOwn(data.ranks, id) || !Object.hasOwn(LIMIT, type)) return data;
   const { item, cost, silver, available } = quote(data, id, type);
   if (!available) return data;
   const rank = data.ranks[id];
