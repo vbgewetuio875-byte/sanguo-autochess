@@ -1,0 +1,63 @@
+.header-links { display:flex; align-items:center; gap:10px }
+.story, .lesson-win {
+  color:#fff6de; border:1px solid #b58d54; border-radius:16px; padding:0;
+  background:#111b2c; margin:auto; box-shadow:0 24px 85px #0009;
+}
+.story::backdrop,.lesson-win::backdrop { background:#050c18eb }
+.story {
+  width:min(1180px,98vw); height:min(730px,96dvh); max-width:98vw; max-height:96dvh;
+  background:linear-gradient(#15172099,transparent 32%,#08132055),url("../assets/story/road.jpg") center/cover;
+  overflow:hidden; isolation:isolate;
+}
+.story header { position:absolute; inset:0 0 auto; padding:clamp(12px,3vh,32px) 4%; display:flex; justify-content:space-between; align-items:center; text-shadow:0 2px 6px #211407 }
+.story h2,.lesson-win h2 { font:700 clamp(22px,4vh,38px) serif; letter-spacing:.14em; margin:4px 0 }
+.story small,.lesson-win small { color:#ffdfa1; font-size:13px; letter-spacing:.08em }
+.story button,.lesson-win button {
+  font:inherit; background:#0a172bd9; border:1px solid #a79170; color:#ffeac9;
+  border-radius:8px; padding:0 18px; min-height:44px; cursor:pointer;
+}
+.story button:disabled { opacity:.4; cursor:default }
+.story button[data-next],.lesson-win button[data-next] { margin-left:auto; font-weight:700; color:#34220f; background:linear-gradient(#ffe3a4,#eab55e); min-width:132px }
+.story button:focus-visible,.lesson-win button:focus-visible { outline:2px solid white; outline-offset:2px }
+.actor { position:absolute; width:min(44%,65dvh); bottom:10%; z-index:-1; filter:drop-shadow(0 8px 15px #29160a66) }
+.actor.left { left:4% }
+.actor.right { right:4% }
+.actor.quiet { filter:brightness(.65) saturate(.8); width:min(40%,59dvh) }
+.speech {
+  position:absolute; bottom:0; width:100%; padding:16px 5% 20px;
+  background:linear-gradient(100deg,#0b1529fc,#152337f5); border-top:2px solid #d2aa67;
+}
+.speech div,.story footer,.lesson-win footer { display:flex; align-items:center; gap:10px }
+.speech div { justify-content:space-between }
+.speech b,.lesson-win strong { color:#ffd384; font-size:19px }
+.speech p { font-size:clamp(16px,2.5vh,21px); line-height:1.6; margin:8px 0; min-height:3.2em }
+.lesson { position:absolute; inset:16% 0 34%; display:flex; justify-content:center; align-items:center; gap:5% }
+.lesson div, .lesson .pick { display:grid; text-align:center; justify-items:center; gap:6px; padding:14px; background:#0d1b32ef; border:1px solid #d9ad61; border-radius:12px; width:min(38%,250px) }
+.lesson img { width:min(17vh,145px); border-radius:8px }
+.lesson b { color:#ffd384 }
+.lesson span { color:#bfcee3; font-size:13px }
+.lesson-win { width:min(92vw,480px); padding:24px; line-height:1.6 }
+.faction-yellow { --faction-color:#d7a439 }
+@media(max-height:560px){
+  .story header { padding:7px 3% }
+  .speech { padding:7px 4% }
+  .speech p { margin:3px 0; min-height:2.8em; line-height:1.4; font-size:15px }
+  .speech b { font-size:16px }
+  .actor { bottom:20%; width:min(42%,66dvh) }
+  .lesson { inset:16% 0 35% }
+  .lesson div, .lesson .pick { padding:6px; gap:2px; font-size:14px }
+  .lesson-win { padding:14px }
+}
+@media(max-width:620px){
+  .story button,.lesson-win button { padding:0 8px; font-size:14px }
+  .story button[data-next] { min-width:100px }
+  .actor,.actor.quiet { bottom:30%;width:68% }
+  .actor.left { left:-15% }
+  .actor.right { right:-13% }
+  .lesson div, .lesson .pick { width:44%; padding:6px; font-size:13px }
+  .lesson img { width:90px }
+  .header-links .header-link { display:none }
+}
+
+.lesson .pick:disabled { opacity:1; border-color:#7ce6bd }
+.lesson .pick:not(:disabled) { box-shadow:0 0 0 2px #ffce73; color:white }

@@ -23,6 +23,10 @@ export const PORTRAIT_MAP = Object.freeze(
 );
 
 export const FACTION_THEMES = Object.freeze({
+  黄: Object.freeze({
+    key: "yellow", label: "黄", primary: "#bf851d", metal: "#ffdc83",
+    metalDark: "#895a14", glow: "rgba(247, 182, 40, .5)", bgTop: "#49310a", bgBottom: "#221809"
+  }),
   蜀: Object.freeze({
     key: "shu",
     label: "蜀",
@@ -72,6 +76,7 @@ export function getFactionTheme(faction) {
 
 export function getPortraitUrl(heroId, basePath = "./") {
   if (typeof heroId !== "string" || !heroId) return null;
+  if (heroId === "yellow_a" || heroId === "yellow_b") return basePath + "assets/story/yellow.png";
   if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, heroId)) return null;
   const prefix = typeof basePath === "string" ? basePath : "./";
   return `${prefix}${PORTRAIT_MAP[heroId]}`;

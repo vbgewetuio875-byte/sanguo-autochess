@@ -1,3 +1,5 @@
+import { firstEncounter } from "./core/prologue.js";
+import { showPrologue, showVictory } from "./ui/prologue.js";
 import { trainingMap, upgrade } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -71,6 +73,10 @@ function bootstrapApp() {
   const sfx = createSfxEngine();
   const vfx = createVfxEngine({ stageEl: battleStageEl });
 
+  const entry = document.getElementById("story-entry");
+  const heading = document.querySelector(".brand-group h1");
+  const originalTitle = heading.textContent;
+  let storyResult = null;
   let playback = null;
   const battlefieldView = createBattlefieldView(battleStageEl, {
     onInspectOpen: () => playback?.pauseForInspect?.(),
@@ -80,6 +86,8 @@ function bootstrapApp() {
 
   function showMode(mode) {
     const isBattle = mode === "battle";
+    if (!isBattle) heading.textContent = originalTitle;
+    entry.hidden = isBattle;
     formationRoot.hidden = isBattle;
     battleRoot.hidden = !isBattle;
     if (isBattle) {
@@ -100,6 +108,22 @@ function bootstrapApp() {
       if (settled.has(result)) return;
       settled.add(result);
       const win = result.winner === "player";
+      if (result === storyResult) {
+        if (!win) return;
+        let reward = "本关首通奖励已领取";
+        if (!training.prologueCleared) {
+          training = { ...training, prologueCleared: true,
+            scrolls: training.scrolls + 12, books: training.books + 4 };
+          const saved = saveTraining(training);
+          reward = "首通奖励 · 经验卷 +12　兵书 +4" + (saved ? "" : "（仅本次会话）");
+          entry.textContent = "序章 · 已通关";
+        }
+        showVictory(reward, () => {
+          battleControlsEl.querySelector('[data-pb="back"]').click();
+          trainHero("zhugeliang");
+        });
+        return;
+      }
       const scrolls = win ? 12 : 8;
       const books = win ? 4 : 2;
       training = { ...training, scrolls: training.scrolls + scrolls, books: training.books + books };
@@ -152,20 +176,22 @@ function bootstrapApp() {
     return res;
   }
 
+  function trainHero(selectedId) {
+    openTraining(selectedId, () => training, (id, type) => {
+      const next = upgrade(training, id, type);
+      if (next === training) return "无法升级";
+      training = next;
+      Object.assign(playerMap, trainingMap(training));
+      const saved = saveTraining(training);
+      const notice = playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") +
+        "升至 " + training.ranks[id][type] + " 级" + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
+      formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
+      return notice;
+    });
+  }
+
   const formationView = createFormationView(formationRoot, {
-    onTrain(selectedId) {
-      openTraining(selectedId, () => training, (id, type) => {
-        const next = upgrade(training, id, type);
-        if (next === training) return "无法升级";
-        training = next;
-        Object.assign(playerMap, trainingMap(training));
-        const saved = saveTraining(training);
-        const notice = playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") +
-          "升至 " + training.ranks[id][type] + " 级" + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
-        formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
-        return notice;
-      });
-    },
+    onTrain: trainHero,
     onAssign(section, squadIndex, role, slotIndex, heroId) {
       sfx.unlock();
       const res = assignHeroToSlot(
@@ -317,6 +343,15 @@ function bootstrapApp() {
   });
 
   showMode("formation");
+  entry.onclick = () => showPrologue(playerMap.zhugeliang, lineup => {
+    sfx.unlock();
+    storyResult = firstEncounter(playerMap, lineup);
+    heading.textContent = "序章 · 陌路初逢　1 对 2";
+    showMode("battle");
+    playback.loadBattle(storyResult, true);
+  }, training.prologueCleared);
+  if (training.prologueCleared) entry.textContent = "序章 · 已通关";
+  else if (!loaded.restored) entry.click();
 }
 
 bootstrapApp();

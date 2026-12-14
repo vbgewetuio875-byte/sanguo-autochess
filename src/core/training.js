@@ -29,7 +29,7 @@ export function normalizeTraining(data) {
       skill: Math.min(LIMIT.skill, count(rank?.skill, 1) || 1)
     };
   }
-  return { scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
+  return { prologueCleared: data?.prologueCleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
 
 export function trainedHero(id, { level, skill: rank }) {

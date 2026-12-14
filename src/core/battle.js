@@ -562,8 +562,8 @@ export function runBattle({
           skillName: skill.name,
           round
         });
-      } else if (skill.kind === "pao_xiao") {
-        const totalHits = skill.hits || 3;
+      } else if (skill.kind === "pao_xiao" || skill.kind === "single_strike") {
+        const totalHits = skill.kind === "single_strike" ? 1 : skill.hits || 3;
         events.push({
           type: "skill_trigger",
           round,
