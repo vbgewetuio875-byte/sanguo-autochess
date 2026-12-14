@@ -188,3 +188,23 @@ test("黄巾统领", "旧档补齐铜装，保留已有强化等级与其他武�
   assertDeepEqual(forged.gear.weapon0, saved.gear.weapon0);
   assertDeepEqual(forged.gear.armor0, saved.gear.armor0);
 });
+
+test("初临三国", "五六关二星力士独立站位与难度", () => {
+  const team = createEmptyFormation();
+  team.starters[0].mainId = "luzhi";
+  for (const [i,level] of [[4,32],[5,38]]) {
+    const data = normalizeTraining({owned:["luzhi"], ranks:{luzhi:{level,skill:7}},
+      gear:Object.fromEntries(["weapon","armor","pouch","mount"].map(type=>[type+"0",{level:8,owner:"luzhi"}]))});
+    const battle = chapterEncounter(ROUTE[i], trainingMap(data), team);
+    const enemies = battle.events[0].units.filter(u=>u.side==="enemy");
+    const strong = enemies.filter(u=>u.name==="黄巾力士");
+    assertEqual(strong.length,i-3);
+    assertEqual(new Set(enemies.map(u=>u.heroId)).size,3);
+    for (const unit of strong) {
+      assertEqual(unit.stars,2);
+      assertEqual(unit.skills.attack.name,"撼地");
+      assertEqual(getPortraitUrl(unit.heroId),"./assets/story/strong.png");
+    }
+    assertEqual(battle.winner,"player");
+  }
+});

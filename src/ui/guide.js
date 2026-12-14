@@ -1,4 +1,4 @@
-import { ROUTE, remaining, unlocked } from "../core/stages.js";
+import { ROUTE, remaining, unlocked, dailyLimit, ELITE, DROP_RATES } from "../core/stages.js";
 import { getPortraitUrl } from "./portraits.js";
 
 // 每段对白只在用户继续后推进。存档在各段之间记录进度。
@@ -61,9 +61,9 @@ export function guideButton(root, selector, message, action) {
   }, { once:true, capture:true });
 }
 
-export const titles = ["陌路初逢", "追兵再至", "黄巾术士", "黄巾统领"];
-const portraits = ["yellow_a", "yellow_b", "yellow_mage", "yellowchief"];
-const numerals = "一二三四";
+export const titles = ["陌路初逢", "追兵再至", "黄巾术士", "黄巾统领", "力士拦路", "双力守隘"];
+const portraits = ["yellow_a", "yellow_b", "yellow_mage", "yellowchief", "yellow_strong", "yellow_strong"];
+const numerals = "一二三四五六";
 const lock = '<svg class="seal-lock" viewBox="0 0 24 24" aria-label="未解锁"><path d="M6 10V7a6 6 0 0 1 12 0v3h2v12H4V10zm3 0h6V7a3 3 0 0 0-6 0zm2 4v5h2v-5z" fill="currentColor"/></svg>';
 
 export function stageMenu({ data, today, ready, enter, close }) {
@@ -86,14 +86,14 @@ export function stageMenu({ data, today, ready, enter, close }) {
         <button class="volume" data-volume="1" disabled><small>第一章</small><b>黄巾之乱</b><span>${lock}未开放</span></button>
       </div>`}
       <footer role="status">${guide ? (map ? (guidedIndex === 3 ? "卢植　「随我迎战黄巾统领！」" : guidedIndex === 2 ? "卢植　「准备妥当了，随我去第三关！」" : "卢植　「追兵来了，快进入第二关！」") : "请选择序章「初临三国」") :
-        map ? "战胜前一关后，可挑战下一关" : "选择章节"}</footer>`;
+        map ? `<button data-loot>每日次数与精英掉落说明　ⓘ</button>` : "选择章节"}</footer>`;
     if (guide) d.querySelector(map ? `[data-stage="${guidedIndex}"]` : "[data-volume]").classList.add("guide-target");
   }
   function route() {
     return `<div class="journey">
       <svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M12 58 C23 58 25 26 37 26 S50 53 62 53 S75 23 87 23" vector-effect="non-scaling-stroke"/>
-        <path class="tall-trail" d="M27 77 C53 77 47 57 73 57 S1 35 27 35 S49 15 73 15" vector-effect="non-scaling-stroke"/>
+        <path d="M9 59 L25.4 24 L41.8 59 L58.2 24 L74.6 59 L91 24" vector-effect="non-scaling-stroke"/>
+        <path class="tall-trail" d="M25 79 H75 V46 H25 V13 H75" vector-effect="non-scaling-stroke"/>
       </svg>
       ${ROUTE.map((key,i) => {
         const done = data.stages[key]?.cleared;
@@ -101,9 +101,9 @@ export function stageMenu({ data, today, ready, enter, close }) {
         return `<button data-stage="${i}" ${i === 0 ? "data-first" : i === 1 ? "data-second" : ""}
           class="checkpoint ${locked ? "locked" : done ? "won" : "next"}"
           ${guide && i !== guidedIndex ? "disabled" : ""} aria-label="第${numerals[i]}关 ${titles[i]}${locked ? " 未解锁" : ""}">
-          <span class="enemy-face"><img src="${getPortraitUrl(portraits[i])}" alt="${["黄巾兵","黄巾兵","黄巾术士","黄巾统领"][i]}">
-            ${locked ? lock : done ? '<i>✓</i>' : ""}${i === 3 ? "<em>精英</em>" : ""}</span>
-          <b>第${numerals[i]}关</b><small>${titles[i]}</small></button>`;
+          <span class="enemy-face"><img src="${getPortraitUrl(portraits[i])}" alt="${["黄巾兵","黄巾兵","黄巾术士","黄巾统领","黄巾力士","黄巾力士"][i]}">
+            ${locked ? lock : done ? '<i>✓</i>' : ""}${key === ELITE ? "<em>精英</em>" : ""}</span>
+          <b>第${numerals[i]}关</b><small>${titles[i]}</small><small class="attempts">${remaining(data,key,today())} / ${dailyLimit(key)}</small></button>`;
       }).join("")}</div>`;
   }
   function back() {
@@ -116,6 +116,20 @@ export function stageMenu({ data, today, ready, enter, close }) {
   d.onclick = e => {
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
+    if (b.hasAttribute("data-loot")) {
+      const info = document.createElement("dialog");
+      info.className = "training guide-stages";
+      info.innerHTML = `<header><h2>每日挑战与精英掉落</h2><button aria-label="关闭">×</button></header>
+        <p>普通关每日各 99 次，精英关各 10 次。北京时间零点刷新，开战扣次，重播不扣次。</p>
+        <p>第四关胜利有 ${DROP_RATES.bronze}% 概率获得铜装、${DROP_RATES.silver}% 概率获得银装，至多一件。重复铜装、银装分别转为 5、10 个对应强化材料。</p>
+        <p>另有 ${DROP_RATES.shard}% 概率获得三星黄巾统领碎片 ×1，可与装备同时掉落。</p>`;
+      d.append(info);
+      info.querySelector("button").onclick = () => info.close();
+      info.onclose = () => info.remove();
+      info.showModal();
+      return;
+    }
+    if (b.closest("dialog") !== d) return;
     if (b.hasAttribute("data-back")) return back();
     if (b.dataset.volume === "0") { map = true; render(); return; }
     const i = Number(b.dataset.stage);

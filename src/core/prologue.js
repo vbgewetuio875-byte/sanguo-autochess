@@ -1,4 +1,4 @@
-import { SORCERY, ELITE, PURSUIT } from "./stages.js";
+import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE } from "./stages.js";
 import { runBattle } from "./battle.js";
 import { assignHeroToSlot, createEmptyFormation } from "./rules.js";
 import { HERO_MAP } from "./heroes.js";
@@ -62,12 +62,34 @@ const eliteGuard = [
   { ...MAGE, stats: { ...MAGE.stats, intellect: 112, troops: 560 } }
 ];
 
+export const STRONGMAN = {
+  id: "yellow_strong", name: "黄巾力士", stars: 2, faction: "群", emblem: "力", color: "#c4792d",
+  stats: { might: 68, intellect: 18, command: 40, troops: 420 },
+  skill: {
+    id: "heavy_blow", name: "撼地", type: "attack", kind: "single_strike",
+    timing: "replace_attack", stat: "might", chance: 0.18, multiplier: 1.4,
+    description: "攻击时有 18% 概率施展撼地，对单个目标造成武力×140%伤害。"
+  }
+};
+
+function strongman(might, troops, id = STRONGMAN.id) {
+  return { ...STRONGMAN, id, stats: { ...STRONGMAN.stats, might, troops } };
+}
+
+const encounters = {
+  [SORCERY]: { seed: 2028, units: sentries },
+  [ELITE]: { seed: 2029, units: eliteGuard },
+  [VANGUARD]: { seed: 2030, units: [eliteGuard[0], strongman(128, 1480), eliteGuard[2]] },
+  [BARRICADE]: { seed: 2031, units: [strongman(122, 1120, "yellow_strong_b"), strongman(136, 1560),
+    { ...MAGE, stats: { ...MAGE.stats, intellect: 120, troops: 640 } }] }
+};
+
 export function chapterEncounter(key, heroMap, playerFormation) {
   if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation);
-  if (key !== SORCERY && key !== ELITE) throw new Error("未知关卡");
-  const enemies = key === ELITE ? eliteGuard : sentries;
+  if (!Object.hasOwn(encounters, key)) throw new Error("未知关卡");
+  const { seed, units: enemies } = encounters[key];
   const enemyFormation = createEmptyFormation();
   enemies.forEach((unit, i) => { enemyFormation.starters[i].mainId = unit.id; });
   return runBattle({ heroMap, playerFormation, enemyFormation,
-    enemyHeroMap: Object.fromEntries(enemies.map(u => [u.id, u])), seed: key === ELITE ? 2029 : 2028 });
+    enemyHeroMap: Object.fromEntries(enemies.map(u => [u.id, u])), seed });
 }

@@ -1,7 +1,7 @@
 import { playerProgress, formationUnlocked } from "../src/core/player.js";
 import { assert, assertEqual, test } from "./runner.js";
 import { normalizeTraining } from "../src/core/training.js";
-import { beginStage, PROLOGUE, remaining, settleBattle } from "../src/core/stages.js";
+import { beginStage, ELITE, VANGUARD, BARRICADE, PROLOGUE, remaining, settleBattle } from "../src/core/stages.js";
 
 test("关卡", "首次胜利奖励元宝，重新读档后重复胜利只发普通奖励", () => {
   const d = beginStage(normalizeTraining(), PROLOGUE, "day1");
@@ -73,4 +73,39 @@ test("玩家等级", "后备与首发同样受副将限制", () => {
   assert(!formationUnlocked({ starters: [], reserves: [squad] }, {playerXP: 899}));
   assert(formationUnlocked({ starters: [], reserves: [squad] }, {playerXP: 900}));
   assert(!formationUnlocked({ starters: [], reserves: [{deputyIds:[]}] }, {playerXP:699}));
+});
+
+test("精英关", "独立十次上限，旧档超限兼容，跨日刷新", () => {
+  let d = normalizeTraining({ prologueCleared:true, stages:{
+    "prologue-2":{cleared:true}, "prologue-3":{cleared:true}, [ELITE]:{cleared:true},
+    [VANGUARD]:{cleared:true}
+  } });
+  for (let i=0; i<10; i++) d = normalizeTraining(beginStage(d, ELITE, "day"));
+  assertEqual(remaining(d, ELITE, "day"), 0);
+  assert(beginStage(d, ELITE, "day") === d);
+  for (const key of [PROLOGUE,VANGUARD,BARRICADE]) assertEqual(remaining(d,key,"day"), 99);
+  d.stages[ELITE].attempts = 65;
+  assertEqual(remaining(normalizeTraining(d), ELITE, "day"), 0);
+  assertEqual(remaining(d, ELITE, "tomorrow"), 10);
+});
+
+test("精英关", "首胜与重复胜利可掉落，铜银互斥，碎片独立，重复装备不覆盖", () => {
+  const data = normalizeTraining({ gear:{weapon0:{level:8,owner:"luzhi"}}, owned:["luzhi"] });
+  const rng = (...rolls) => ({next:() => rolls.shift()});
+  const copper = settleBattle(data, "player", ELITE, rng(0.099,0,0.09));
+  assertEqual(copper.next.materials.weapon, data.materials.weapon + 10);
+  assertEqual(copper.next.gear.weapon0.level, 8);
+  assertEqual(copper.next.gear.weapon0.owner, "luzhi");
+  assertEqual(copper.next.shards.yellowchief, 1);
+  assertEqual(data.shards.yellowchief, 0);
+  const silver = settleBattle(copper.next, "player", ELITE, rng(0.10,0.25,0.10));
+  const saved = normalizeTraining(JSON.parse(JSON.stringify(silver.next)));
+  assertEqual(saved.gear.armor1.level, 1);
+  assertEqual(saved.shards.yellowchief, 1);
+  assertEqual(saved.yuanbao, 20);
+  assertEqual(settleBattle(saved,"player",ELITE,rng(0.109,0.25,0.8)).next.materials.armor, saved.materials.armor+15);
+  assert(!settleBattle(saved,"player",ELITE,rng(0.11,0.10)).summary.includes("精英掉落"));
+  const forbidden = {next:() => { throw Error("普通关和失败不得抽取"); }};
+  settleBattle(saved,"enemy",ELITE,forbidden);
+  settleBattle(saved,"player",VANGUARD,forbidden);
 });

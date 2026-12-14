@@ -5,7 +5,7 @@ import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, ROUTE, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { PROLOGUE, ROUTE, ELITE, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, GEAR, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
@@ -151,7 +151,9 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     const story = result === storyResult;
     const replay = settled.has(result);
     if (!replay) {
-      const grant = settleBattle(training, winner, story ? storyKey : null);
+      const loot = story && storyKey === ELITE && winner === "player"
+        ? createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) : null;
+      const grant = settleBattle(training, winner, story ? storyKey : null, loot);
       training = grant.next;
       const saved = saveTraining(training, storage);
       updateWallet();

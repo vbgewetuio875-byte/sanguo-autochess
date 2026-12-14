@@ -1,5 +1,5 @@
 import { HEROES, HERO_MAP } from "../core/heroes.js";
-import { MAGE, PATROL } from "../core/prologue.js";
+import { MAGE, PATROL, STRONGMAN } from "../core/prologue.js";
 
 export const PORTRAIT_HERO_IDS = Object.freeze(HEROES.map(h => h.id));
 export const PORTRAIT_MAP = Object.freeze(
@@ -61,8 +61,11 @@ export function getFactionTheme(faction) {
   return FACTION_THEMES["蜀"];
 }
 
+const isStrongman = id => id === STRONGMAN.id || id === "yellow_strong_b";
+
 export function getPortraitUrl(heroId, basePath = "./") {
   if (typeof heroId !== "string" || !heroId) return null;
+  if (isStrongman(heroId)) return basePath + "assets/story/strong.png";
   if (heroId === MAGE.id) return basePath + "assets/story/mage.png";
   if (heroId === "yellow_a" || heroId === "yellow_b") return basePath + "assets/story/yellow.png";
   if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, heroId)) return null;
@@ -108,7 +111,7 @@ export function renderPortraitMarkup({
   basePath = "./",
   slotToken = ""
 }) {
-  const stars = (HERO_MAP[heroId] || PATROL[heroId] || (heroId === MAGE.id ? MAGE : null))?.stars;
+  const stars = (HERO_MAP[heroId] || PATROL[heroId] || (heroId === MAGE.id ? MAGE : isStrongman(heroId) ? STRONGMAN : null))?.stars;
   const url = getPortraitUrl(heroId, basePath);
   const mirrorCls = mirror ? "is-mirrored" : "";
   const safeName = escapeHtml(name || heroId || "武将");
