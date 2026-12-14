@@ -6,7 +6,7 @@ import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
 import { PROLOGUE, ROUTE, ELITE, beginStage, remaining, settleBattle } from "./core/stages.js";
-import { equip, enhance, GEAR, BRONZE, TYPES } from "./core/equipment.js";
+import { equip, enhance, gearItem, bagFull, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
 import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
@@ -237,8 +237,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       Object.assign(playerMap, trainingMap(training));
       const saved = saveTraining(training, storage);
       const action = type === "equip"
-        ? (training.gear[itemId].owner ? playerMap[id].name + "装备了" : "已卸下") + GEAR[itemId].name
-        : type === "enhance" ? GEAR[itemId].name + "升至 " + training.gear[itemId].level + " 级"
+        ? (training.gear[itemId].owner ? playerMap[id].name + "装备了" : "已卸下") + gearItem(itemId).name
+        : type === "enhance" ? gearItem(itemId).name + "升至 " + training.gear[itemId].level + " 级"
         : playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") + "升至 " + training.ranks[id][type] + " 级";
       const notice = action + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
       formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
@@ -445,6 +445,13 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
   home = createHome({
     name, avatar, profileId, data: () => training, sfx,
+    salvage(id) {
+      const next = salvage(training, id);
+      if (next === training || !saveTraining(next, storage)) return false;
+      training = next;
+      updateWallet();
+      return true;
+    },
     save(input, portrait) {
       name = storage.editProfile(input, portrait);
       heading.textContent = originalTitle = "三国主副将 · " + name;
@@ -606,6 +613,10 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     playback.loadBattle(storyResult, true);
   }
   function openStory() {
+    if (bagFull(training)) {
+      home.show();
+      return home.cleanup();
+    }
     const ready = validateFormation(currentFormation, playerMap, { requireAtLeastOneStarter:true }).ok;
     stageMenu({ data:training, today, ready, enter:launchStage, close:() => home.show() });
   }

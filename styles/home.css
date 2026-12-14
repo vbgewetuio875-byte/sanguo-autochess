@@ -94,3 +94,9 @@ body:has(#game-viewport) { overflow:hidden; background:#081522 }
 @media (orientation:landscape) and (max-height:560px) {
   #capital aside { position:absolute; top:46%; right:var(--pad); transform:translateY(-50%) }
 }
+.court [data-salvage], .court [data-confirm] {
+  background:#803b26; color:#ffe5b1; border:1px solid #e4ad69; border-radius:6px;
+}
+.court [data-salvage] { width:100%; margin-top:auto }
+.court main > [role=status] { color:#ffdc94; margin:8px 0 12px; font-size:14px }
+.court main > [role=status]:empty { display:none }

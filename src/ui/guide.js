@@ -121,7 +121,7 @@ export function stageMenu({ data, today, ready, enter, close }) {
       info.className = "training guide-stages";
       info.innerHTML = `<header><h2>每日挑战与精英掉落</h2><button aria-label="关闭">×</button></header>
         <p>普通关每日各 99 次，精英关各 10 次。北京时间零点刷新，开战扣次，重播不扣次。</p>
-        <p>第四关胜利有 ${DROP_RATES.bronze}% 概率获得铜装、${DROP_RATES.silver}% 概率获得银装，至多一件。重复铜装、银装分别转为 5、10 个对应强化材料。</p>
+        <p>第四关胜利有 ${DROP_RATES.bronze}% 概率获得铜装、${DROP_RATES.silver}% 概率获得银装，至多一件。同名装备可重复获得，背包最多存放 50 件，满时需先清理。</p>
         <p>另有 ${DROP_RATES.shard}% 概率获得三星黄巾统领碎片 ×1，可与装备同时掉落。</p>`;
       d.append(info);
       info.querySelector("button").onclick = () => info.close();

@@ -1,5 +1,5 @@
 import { grantPlayerXP, normalizeXP } from "./player.js";
-import { grantRewards, grantBronze, ITEMS, TYPES } from "./equipment.js";
+import { grantRewards, grantBronze, ITEMS, addGear, bagFull } from "./equipment.js";
 
 export const PROLOGUE = "prologue-1";
 export const PURSUIT = "prologue-2";
@@ -20,7 +20,7 @@ export const dailyLimit = key => key === ELITE ? 10 : DAILY_LIMIT;
 export const DROP_RATES = { bronze: 10, silver: 1, shard: 10 };
 
 function eliteLoot(grant, rng) {
-  const next = { ...grant.next, gear: { ...grant.next.gear }, shards: { ...grant.next.shards } };
+  const next = { ...grant.next, shards: { ...grant.next.shards } };
   const drops = [];
   const roll = rng.next() * 100;
   const tier = roll < DROP_RATES.bronze ? 0 : roll < DROP_RATES.bronze + DROP_RATES.silver ? 1 : -1;
@@ -28,12 +28,9 @@ function eliteLoot(grant, rng) {
     const pool = ITEMS.filter(item => item.tier === tier);
     const item = pool[Math.floor(rng.next() * pool.length)];
     const label = item.quality + "装·" + item.name;
-    if (next.gear[item.id]) {
-      const count = tier === 0 ? 5 : 10;
-      next.materials = { ...next.materials, [item.type]: next.materials[item.type] + count };
-      drops.push(label + "（重复转为" + TYPES[item.type].material + " ×" + count + "）");
-    } else {
-      next.gear[item.id] = { level: 1, owner: null };
+    next.gear = addGear(next.gear, item.id);
+    if (next.gear !== grant.next.gear) {
+      next.discovered = [...new Set([...(next.discovered || []), item.id])];
       drops.push(label);
     }
   }
@@ -67,7 +64,7 @@ export function remaining(data, key, day) {
 }
 
 export function beginStage(data, key, day) {
-  if (!unlocked(data, key)) return data;
+  if (bagFull(data) || !unlocked(data, key)) return data;
   const left = remaining(data, key, day);
   if (left <= 0) return data;
   const record = { day, attempts: dailyLimit(key) - left + 1, cleared: data.stages[key]?.cleared === true };

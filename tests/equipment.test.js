@@ -1,9 +1,11 @@
+import { beginStage, PROLOGUE } from "../src/core/stages.js";
+import { ownedItems } from "../src/ui/home.js";
 import { test, assert, assertEqual, assertDeepEqual } from "./runner.js";
 import { HERO_MAP, HEROES, DEFAULT_PLAYER_FORMATION } from "../src/core/heroes.js";
 import { PATROL } from "../src/core/prologue.js";
 import { runBattle } from "../src/core/battle.js";
 import { normalizeTraining, trainingMap, upgrade } from "../src/core/training.js";
-import { ITEMS, TYPES, equip, enhance, bonus, grantRewards } from "../src/core/equipment.js";
+import { ITEMS, TYPES, addGear, inventory, salvage, salvageQuote, equip, enhance, bonus, grantRewards } from "../src/core/equipment.js";
 
 test("阵营", "可编队与剧情单位只归属魏蜀吴群", () => {
   for (const h of [...HEROES, ...Object.values(PATROL)]) assert(["魏","蜀","吴","群"].includes(h.faction));
@@ -74,4 +76,63 @@ test("银两", "三种升级均需银两及材料，战斗可补给", () => {
   assertEqual(next.materials.mount, 17);
   assertEqual(upgrade(next,"guanyu","level").silver, 1490);
   assertEqual(upgrade(next,"guanyu","skill").silver, 1400);
+});
+
+test("背包", "同名装备独立升级、穿戴、转移和分解，图鉴只收录一次", () => {
+  let d = normalizeTraining({ owned:["luzhi","guanyu"], gear:{ weapon0:{level:5} } });
+  d = { ...d, gear:addGear(d.gear, "weapon0") };
+  d = enhance(d,"weapon0-2");
+  d = equip(equip(d,"luzhi","weapon0"),"guanyu","weapon0-2");
+  d = normalizeTraining(JSON.parse(JSON.stringify(d)));
+  assertEqual(inventory(d).length, 2);
+  assertEqual(ownedItems(d).length, 1);
+  assertEqual(trainingMap(d).luzhi.stats.might, HERO_MAP.luzhi.stats.might + 7);
+  assertEqual(trainingMap(d).guanyu.stats.might, HERO_MAP.guanyu.stats.might + 4);
+  assert(salvage(d,"weapon0-2") === d);
+  d = equip(d,"luzhi","weapon0-2");
+  assertEqual(d.gear.weapon0.owner, null);
+  assertEqual(d.gear["weapon0-2"].owner,"luzhi");
+  d = salvage(d,"weapon0");
+  assert(salvage(d,"weapon0") === d);
+  assertEqual(d.gear["weapon0-2"].level, 2);
+  d = salvage(equip(d,"luzhi","weapon0-2"),"weapon0-2");
+  const saved = normalizeTraining({ ...d, stages:{"prologue-3":{cleared:true}} });
+  assertEqual(inventory(saved).length, 0);
+  assertEqual(ownedItems(saved)[0].id,"weapon0");
+});
+
+test("背包", "含穿戴装备最多五十件，满包不消耗挑战次数，清理后可进入", () => {
+  let gear = { weapon0:{owner:"luzhi",level:1} };
+  for (let i=1;i<50;i++) gear = addGear(gear,"weapon0");
+  const d = normalizeTraining({gear,owned:["luzhi"]});
+  assertEqual(inventory(d).length,50);
+  assert(addGear(d.gear,"armor1") === d.gear);
+  assert(beginStage(d,PROLOGUE,"day") === d);
+  const cleared = normalizeTraining(salvage(d,"weapon0-2"));
+  assertEqual(inventory(cleared).length,49);
+  assertEqual(beginStage(cleared,PROLOGUE,"day").stages[PROLOGUE].attempts,1);
+});
+
+test("分解", "四档品质的基础收益递增，每级强化消耗按六成取整返还", () => {
+  for (const item of ITEMS) {
+    let d = normalizeTraining({gear:{[item.id]:{}},silver:100000,materials:{[item.type]:500}});
+    const base = salvageQuote(d,item.id);
+    const start = d;
+    for (let lv=1;lv<=30;lv++) {
+      const quote = salvageQuote(d,item.id);
+      const silver = start.silver - d.silver;
+      const materials = start.materials[item.type] - d.materials[item.type];
+      assertEqual(quote.silver, base.silver + Math.floor(silver * 0.6));
+      assertEqual(quote.material, base.material + Math.floor(materials * 0.6));
+      const next = salvage(d,item.id);
+      assertEqual(next.silver,d.silver + quote.silver);
+      assertEqual(next.materials[item.type],d.materials[item.type] + quote.material);
+      if (item.tier) {
+        const id = item.type + (item.tier-1);
+        const lower = salvageQuote({gear:{[id]:{level:lv}}},id);
+        assert(quote.silver > lower.silver && quote.material > lower.material);
+      }
+      d = enhance(d,item.id);
+    }
+  }
 });

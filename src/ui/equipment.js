@@ -1,4 +1,4 @@
-import { ITEMS, TYPES, MAX_GEAR, equipped, gearQuote, bonus } from "../core/equipment.js";
+import { inventory, TYPES, MAX_GEAR, equipped, gearQuote, bonus } from "../core/equipment.js";
 import { HERO_MAP } from "../core/heroes.js";
 import { STATS } from "../core/training.js";
 
@@ -11,14 +11,14 @@ export function equipmentView(data, hero, selected) {
     </button>`;
   });
   const type = TYPES[selected];
-  const cards = ITEMS.filter(item => item.type === selected && data.gear[item.id]).map(item => {
+  const cards = inventory(data).filter(item => item.type === selected && data.gear[item.id]).map(item => {
     const { id, name, tier, quality } = item;
     const { owner, level } = data.gear[id];
     const { cost, silver, max, available } = gearQuote(data, id);
     const wearing = owner === hero.id;
     const label = wearing ? "卸下" : owner ? "从" + HERO_MAP[owner].name + "转入" : "装备";
     return `<article data-quality="${tier + 2}" class="gear-card ${wearing ? "worn" : ""}">
-      <h3><b>${quality}</b> ${name}</h3>
+      <h3><b>${quality}</b> ${name} · #${item.serial}</h3>
       <small>Lv.${level} / ${MAX_GEAR} · ${owner ? HERO_MAP[owner].name : "闲置"}</small>
       <strong>${STATS[item.stat]} +${bonus(item, level)}${max ? "" : " → +" + bonus(item, level + 1)}</strong>
       <button data-up="equip" data-item="${id}">${label}</button>

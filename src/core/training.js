@@ -1,6 +1,6 @@
 import { normalizeRoster } from "./recruit.js";
 import { normalizeStages, PROLOGUE, SORCERY, ELITE } from "./stages.js";
-import { normalizeEquipment, ITEMS, bonus, BRONZE, grantBronze, equip, equipped, enhance } from "./equipment.js";
+import { normalizeEquipment, inventory, bonus, BRONZE, grantBronze, equip, equipped, enhance } from "./equipment.js";
 import { HEROES, HERO_MAP } from "./heroes.js";
 
 export const LIMIT = { level: 60, skill: 10 };
@@ -40,8 +40,11 @@ export function normalizeTraining(data) {
   const equipment = normalizeEquipment(data);
   const roster = normalizeRoster(data);
   // 老版本已通关第三关的存档补齐缺失铜装，保留原等级和归属。
-  const missedGift = progress.stages[SORCERY]?.cleared && BRONZE.some(item => !equipment.gear[item.id]);
-  if (missedGift) equipment.gear = grantBronze(equipment.gear);
+  const missedGift = !Array.isArray(data?.discovered) && progress.stages[SORCERY]?.cleared && BRONZE.some(item => !equipment.discovered.includes(item.id));
+  if (missedGift) {
+    equipment.gear = grantBronze(equipment.gear);
+    equipment.discovered = [...new Set([...equipment.discovered, ...inventory(equipment).map(item => item.template)])];
+  }
   const catchUp = missedGift && !progress.stages[ELITE]?.cleared && roster.owned.includes("luzhi");
   return { guide: catchUp ? "oath" : ["oath", "wear", "forge", "study", "fourth", "first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
     ...roster, ...progress, ...equipment, silver: count(data?.silver, 5000),
@@ -69,7 +72,7 @@ export function trainedHero(id, { level, skill: rank }) {
 
 export function trainingMap(data) {
   const map = Object.fromEntries(HEROES.filter(h => data.owned.includes(h.id)).map(({ id }) => [id, trainedHero(id, data.ranks[id])]));
-  for (const item of ITEMS) {
+  for (const item of inventory(data)) {
     const record = data.gear[item.id];
     if (record?.owner && map[record.owner]) map[record.owner].stats[item.stat] += bonus(item, record.level);
   }

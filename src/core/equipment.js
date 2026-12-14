@@ -18,9 +18,29 @@ export const GEAR = Object.fromEntries(ITEMS.map(item => [item.id, item]));
 
 export const BRONZE = ITEMS.filter(item => item.tier === 0);
 
+export const CAPACITY = 50;
+export const bagFull = data => Object.keys(data.gear).length >= CAPACITY;
+
+// 首件沿用旧存档键；同款其他实例只追加序号，不因删除或排序而重编号。
+export function gearItem(id) {
+  if (typeof id !== "string") return null;
+  const match = /^([a-z]+[0-3])(?:-([2-9]|[1-4]\d|50))?$/.exec(id);
+  const base = match && GEAR[match[1]];
+  return base ? { ...base, id, template: base.id, serial: Number(match[2] || 1) } : null;
+}
+
+export const inventory = data => Object.keys(data.gear).map(gearItem).filter(Boolean);
+
+export function addGear(gear, template) {
+  if (!Object.hasOwn(GEAR, template) || Object.keys(gear).length >= CAPACITY) return gear;
+  let id = template;
+  for (let n = 2; gear[id]; n++) id = template + "-" + n;
+  return { ...gear, [id]: { level: 1, owner: null } };
+}
+
 export function grantBronze(gear) {
-  const next = { ...gear };
-  for (const { id } of BRONZE) next[id] ??= { level: 1, owner: null };
+  let next = gear;
+  for (const { id } of BRONZE) if (!next[id]) next = addGear(next, id);
   return next;
 }
 
@@ -30,7 +50,9 @@ export function normalizeEquipment(data) {
     const n = data?.materials?.[type];
     materials[type] = Number.isSafeInteger(n) && n >= 0 ? n : 12;
   }
-  for (const { id, type } of ITEMS) {
+  const discovered = new Set(Array.isArray(data?.discovered) ? data.discovered.filter(id => Object.hasOwn(GEAR,id)) : []);
+  for (const { id, type, template } of data?.gear ? inventory(data).slice(0, CAPACITY) : ITEMS) {
+    discovered.add(template || id);
     const old = data?.gear?.[id];
     if (data?.gear && !old) continue;
     const level = Number.isInteger(old?.level) ? Math.min(MAX_GEAR, Math.max(1, old.level)) : 1;
@@ -39,7 +61,7 @@ export function normalizeEquipment(data) {
     if (valid) occupied.add(owner + type);
     gear[id] = { level, owner: valid ? owner : null };
   }
-  return { gear, materials };
+  return { gear, materials, discovered: [...discovered] };
 }
 
 export function bonus(item, level) {
@@ -48,32 +70,62 @@ export function bonus(item, level) {
 }
 
 export function equipped(data, heroId, type) {
-  return ITEMS.find(item => item.type === type && data.gear[item.id]?.owner === heroId);
+  return inventory(data).find(item => item.type === type && data.gear[item.id]?.owner === heroId);
 }
 
 export function equip(data, heroId, id) {
-  if (!data.owned.includes(heroId) || !Object.hasOwn(GEAR, id) || !data.gear[id]) return data;
+  if (!data.owned.includes(heroId) || !gearItem(id) || !data.gear[id]) return data;
   const gear = { ...data.gear };
-  const previous = equipped(data, heroId, GEAR[id].type);
+  const previous = equipped(data, heroId, gearItem(id).type);
   if (previous) gear[previous.id] = { ...gear[previous.id], owner: null };
   gear[id] = { ...gear[id], owner: previous?.id === id ? null : heroId };
   return { ...data, gear };
 }
 
+function enhancementCost(tier, level) {
+  return { cost: Math.ceil(level / 5) + tier, silver: (tier + 2) * 10 * level };
+}
+
+export function salvageQuote(data, id) {
+  const item = gearItem(id);
+  const record = data.gear[id];
+  if (!item || !record || record.owner) return null;
+  let silver = 0, material = 0;
+  for (let level = 1; level < record.level; level++) {
+    const spent = enhancementCost(item.tier, level);
+    silver += spent.silver;
+    material += spent.cost;
+  }
+  return {
+    silver: [50, 120, 260, 500][item.tier] + Math.floor(silver * 0.6),
+    material: [2, 4, 8, 16][item.tier] + Math.floor(material * 0.6),
+    type: item.type
+  };
+}
+
+export function salvage(data, id) {
+  const reward = salvageQuote(data, id);
+  if (!reward) return data;
+  const gear = { ...data.gear };
+  delete gear[id];
+  const discovered = [...new Set([...(data.discovered || []), gearItem(id).template])];
+  return { ...data, gear, discovered, silver: data.silver + reward.silver,
+    materials: { ...data.materials, [reward.type]: data.materials[reward.type] + reward.material } };
+}
+
 export function gearQuote(data, id) {
-  const { type, tier } = GEAR[id];
+  const { type, tier } = gearItem(id);
   const { level } = data.gear[id];
-  const cost = Math.ceil(level / 5) + tier;
-  const silver = (tier + 2) * 10 * level;
+  const { cost, silver } = enhancementCost(tier, level);
   const max = level >= MAX_GEAR;
   return { cost, silver, max, available: !max && data.silver >= silver && data.materials[type] >= cost };
 }
 
 export function enhance(data, id) {
-  if (!Object.hasOwn(GEAR, id) || !data.gear[id]) return data;
+  if (!gearItem(id) || !data.gear[id]) return data;
   const { cost, silver, available } = gearQuote(data, id);
   if (!available) return data;
-  const { type } = GEAR[id];
+  const { type } = gearItem(id);
   const item = data.gear[id];
   return { ...data, silver: data.silver - silver,
     materials: { ...data.materials, [type]: data.materials[type] - cost },

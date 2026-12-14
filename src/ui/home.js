@@ -1,7 +1,7 @@
 import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
-import { ITEMS, TYPES, bonus } from "../core/equipment.js";
+import { ITEMS, TYPES, bonus, inventory, gearItem, CAPACITY, bagFull, salvageQuote } from "../core/equipment.js";
 import { STATS } from "../core/training.js";
 
 const icons = {
@@ -33,23 +33,31 @@ export function ownedHeroes(data) {
 }
 
 export function ownedItems(data) {
-  return ITEMS.filter(item => Object.hasOwn(data.gear, item.id));
+  const seen = new Set([...(data.discovered || []), ...inventory(data).map(item => item.template)]);
+  return ITEMS.filter(item => seen.has(item.id));
 }
 
-function collection(data, bag) {
+function collection(options, bag, cleanup = false) {
   const d = modal(bag ? "背包" : "图鉴");
   const main = d.querySelector("main");
-  main.innerHTML = `<nav><button>${bag ? "材料" : "武将图鉴"}</button><button>${bag ? "装备" : "装备图鉴"}</button></nav><div class="shelves"></div>`;
+  main.innerHTML = `<nav><button>${bag ? "材料" : "武将图鉴"}</button><button>${bag ? "装备" : "装备图鉴"}</button></nav><p role="status"></p><div class="shelves"></div>`;
   const shelves = main.querySelector(".shelves");
   const tabs = main.querySelectorAll("nav button");
-  function draw(index) {
+  const status = main.querySelector("[role=status]");
+  function draw(index, message = "") {
+    const data = options.data();
+    if (bag) tabs[1].textContent = "装备 " + Object.keys(data.gear).length + "/" + CAPACITY;
+    status.textContent = bag && index ? message || (bagFull(data)
+      ? "装备背包已满，无法闯关。请先分解闲置装备。"
+      : "已穿戴装备也占用容量，卸下后才可分解。") : "";
     tabs.forEach((b, i) => b.setAttribute("aria-pressed", i === index));
     if (index) {
-      shelves.innerHTML = ownedItems(data).map(item => {
-        const { owner, level } = data.gear[item.id];
+      shelves.innerHTML = (bag ? inventory(data) : ownedItems(data)).map(item => {
+        const { owner, level } = data.gear[item.id] || {};
         return `<article><small>${item.quality} · ${TYPES[item.type].name}</small>
-          <b>${item.name}</b><span>${STATS[item.stat]} +${bonus(item, bag ? level : 1)}</span>
-          <span>${bag ? "Lv." + level + " · " + (HERO_MAP[owner]?.name ?? "未穿戴") : "强化材料 · " + TYPES[item.type].material}</span></article>`;
+          <b>${item.name}${bag ? " · #" + item.serial : ""}</b><span>${STATS[item.stat]} +${bonus(item, bag ? level : 1)}</span>
+          <span>${bag ? "Lv." + level + " · " + (HERO_MAP[owner]?.name ?? "未穿戴") : "强化材料 · " + TYPES[item.type].material}</span>
+          ${bag ? `<button data-salvage="${item.id}" ${owner ? "disabled" : ""}>${owner ? "已穿戴" : "分解"}</button>` : ""}</article>`;
       }).join("");
     } else if (bag) {
       const rows = [["经验卷", data.scrolls], ["兵书", data.books],
@@ -64,7 +72,30 @@ function collection(data, bag) {
     if (!shelves.childElementCount) shelves.textContent = "尚未获得";
   }
   tabs.forEach((b,i) => b.onclick = () => draw(i));
-  draw(0);
+  shelves.onclick = e => {
+    const id = e.target.closest("[data-salvage]")?.dataset.salvage;
+    if (!id) return;
+    const data = options.data();
+    const reward = salvageQuote(data, id);
+    if (!reward) return;
+    const item = gearItem(id);
+    const confirm = modal("确认分解");
+    const returns = "银两 +" + reward.silver + " · " + TYPES[reward.type].material + " +" + reward.material;
+    confirm.querySelector("main").innerHTML = `
+      <h3>${item.quality} · ${item.name} #${item.serial}　Lv.${data.gear[id].level}</h3>
+      <p>${returns}</p>
+      <p>含装备基础价值和 60% 的累计强化消耗，逐项向下取整。分解后无法恢复。</p>
+      <nav><button data-cancel>取消</button><button data-confirm>确认分解</button></nav>`;
+    confirm.querySelector("[data-cancel]").onclick = () => confirm.close();
+    confirm.querySelector("[data-confirm]").onclick = event => {
+      event.currentTarget.disabled = true;
+      const ok = options.salvage(id);
+      confirm.close();
+      draw(1, ok ? "已分解" + item.name + " · " + returns : "存档写入失败，装备已保留。");
+      status.scrollIntoView({ block:"nearest" });
+    };
+  };
+  draw(cleanup ? 1 : 0);
 }
 
 function edit(name, avatar, heroes, save) {
@@ -161,15 +192,15 @@ export function createHome(options) {
     formation: () => { hide(); options.formation(); },
     train: options.train,
     recruit: options.recruit,
-    atlas: () => collection(data(), false),
-    bag: () => collection(data(), true),
+    atlas: () => collection(options, false),
+    bag: () => collection(options, true),
     settings: () => settings(options)
   };
   root.onclick = e => {
     const button = e.target.closest("[data-go]");
     if (button) actions[button.dataset.go]();
   };
-  return { refresh, hide, show() {
+  return { refresh, hide, cleanup: () => collection(options, true, true), show() {
     refresh();
     shell.hidden = true;
     root.hidden = false;
