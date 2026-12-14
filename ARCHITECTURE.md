@@ -79,3 +79,7 @@ sanguo-autochess/
 ## 本地多存档
 
 启动时由 src/ui/profiles.js 选择进度，src/storage/profiles.js 将三个位置分别保存在 sanguo.profile.v1.1 至 sanguo.profile.v1.3。每格记录唯一 ID、姓名和独立的编队、养成数据。音效偏好仍由当前浏览器共享。旧单档首次复制到第一格，确认删除迁入档时才移除旧键。写入前核对 ID，避免旧页面覆盖已重建的档位。
+
+## 主页与方向
+
+src/ui/home.js 通过回调使用当前档资料、养成数据和战斗音效实例。src/ui/viewport.js 读取 sanguo.layout，首次手动指定方向时通过 sessionStorage 一次性恢复当前档，并在同源 iframe 内运行游戏，使媒体查询、弹窗与 Canvas 共用方向。桌面横向窗口切换竖屏后居中显示，触屏设备方向不符时旋转游戏视口。

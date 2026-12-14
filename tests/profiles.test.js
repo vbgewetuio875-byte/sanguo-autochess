@@ -1,3 +1,4 @@
+import { ownedHeroes, ownedItems } from "../src/ui/home.js";
 import { test, assert, assertEqual, assertThrows } from "./runner.js";
 import { profiles } from "../src/storage/profiles.js";
 import { TRAINING_KEY, saveTraining, loadTraining } from "../src/storage/training.js";
@@ -80,4 +81,26 @@ test("本地存档", "单档损坏不覆盖原数据，不阻塞其他位置", (
   saves.create(1, "乙");
   assertEqual(saves.list()[1].name, "乙");
   assertEqual(store.getItem("sanguo.profile.v1.1"), "{");
+});
+
+test("本地存档", "更名和头像随档保存，不影响养成及其他存档", () => {
+  const store = memory();
+  const saves = profiles(store);
+  const a = saves.create(0, "甲");
+  saves.create(1, "乙");
+  const storage = saves.open(0, a.id);
+  saveTraining({ silver: 123 }, storage);
+  assertThrows(() => storage.editProfile("  ", ""));
+  storage.editProfile(" 青禾 ", "zhugeliang");
+  const slots = profiles(store).list();
+  assertEqual(slots[0].name, "青禾");
+  assertEqual(slots[0].avatar, "zhugeliang");
+  assertEqual(slots[1].name, "乙");
+  assertEqual(loadTraining(storage).silver, 123);
+});
+
+test("主页", "图鉴只列出当前存档已获得的武将和装备", () => {
+  const data = { owned: ["luzhi"], gear: { mount1: {} } };
+  assertEqual(ownedHeroes(data).map(h => h.id).join(), "luzhi");
+  assertEqual(ownedItems(data).map(h => h.id).join(), "mount1");
 });

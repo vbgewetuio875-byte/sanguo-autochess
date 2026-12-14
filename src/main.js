@@ -1,3 +1,5 @@
+import { startViewport } from "./ui/viewport.js";
+import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
@@ -34,9 +36,10 @@ import { createVfxEngine } from "./ui/vfx.js";
 import { createSfxEngine } from "./ui/sfx.js";
 import { createPresentationCoordinator } from "./ui/presentation.js";
 
-function bootstrapApp(name, storage) {
+function bootstrapApp(name, storage, avatar, fresh, profileId) {
   const profilesButton = document.getElementById("profiles-entry");
-  profilesButton.onclick = () => location.reload();
+  let home;
+  profilesButton.onclick = () => home.show();
   document.querySelector(".app-header h1").textContent = "三国主副将 · " + name;
   const formationRoot = document.getElementById("formation-view");
   const battleRoot = document.getElementById("battle-view");
@@ -53,6 +56,7 @@ function bootstrapApp(name, storage) {
   const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" });
   const today = () => calendar.format(new Date());
   function updateWallet() {
+    home?.refresh();
     wallet.textContent = "元宝 " + training.yuanbao + "　银两 " + training.silver;
   }
   updateWallet();
@@ -100,7 +104,7 @@ function bootstrapApp(name, storage) {
 
   const entry = document.getElementById("story-entry");
   const heading = document.querySelector(".brand-group h1");
-  const originalTitle = heading.textContent;
+  let originalTitle = heading.textContent;
   let storyResult = null;
   let playback = null;
   const battlefieldView = createBattlefieldView(battleStageEl, {
@@ -119,6 +123,7 @@ function bootstrapApp(name, storage) {
     formationRoot.hidden = isBattle;
     battleRoot.hidden = !isBattle;
     if (isBattle) {
+      home.hide();
       vfx.init();
       vfx.resize();
     } else {
@@ -394,7 +399,20 @@ function bootstrapApp(name, storage) {
     playback.loadBattle(storyResult, true);
   }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name);
   if (training.prologueCleared) entry.textContent = "序章 · 已通关";
-  else if (!loaded.restored) entry.click();
+  home = createHome({
+    name, avatar, profileId, data: () => training, sfx,
+    save(input, portrait) {
+      name = storage.editProfile(input, portrait);
+      heading.textContent = originalTitle = "三国主副将 · " + name;
+      return name;
+    },
+    soundChanged: () => playback.syncAudioUi(),
+    story: () => entry.click(),
+    train: () => trainHero("zhugeliang"),
+    recruit: () => recruitButton.click()
+  });
+  if (fresh) entry.click();
+  else home.show();
 }
 
-selectProfile(bootstrapApp);
+startViewport(resume => selectProfile(bootstrapApp, resume));

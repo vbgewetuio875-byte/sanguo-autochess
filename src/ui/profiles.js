@@ -1,6 +1,6 @@
 import { profiles } from "../storage/profiles.js";
 
-export function selectProfile(start) {
+export function selectProfile(start, resume) {
   const d = document.createElement("dialog");
   d.className = "training profiles";
   d.setAttribute("aria-label", "本地存档");
@@ -14,11 +14,11 @@ export function selectProfile(start) {
       ? "无法读写本地存档，请检查浏览器存储权限和可用空间。" : error.message;
   }
 
-  function enter(index, slot) {
+  function enter(index, slot, fresh = false) {
     const storage = saves.open(index, slot.id);
     d.close();
     d.remove();
-    start(slot.name, storage);
+    start(slot.name, storage, slot.avatar, fresh, slot.id);
   }
 
   function edit(index, slot) {
@@ -40,7 +40,7 @@ export function selectProfile(start) {
           saves.remove(index, slot.id);
           list();
         } else {
-          enter(index, saves.create(index, d.querySelector("input").value));
+          enter(index, saves.create(index, d.querySelector("input").value), true);
         }
       } catch (error) { report(error); }
     };
@@ -52,6 +52,9 @@ export function selectProfile(start) {
     try {
       saves = profiles(localStorage);
       const slots = saves.list();
+      const index = slots.findIndex(slot => resume && slot?.id === resume);
+      resume = null;
+      if (index >= 0) return enter(index, slots[index]);
       slots.forEach((slot, i) => {
         const row = document.createElement("div");
         row.innerHTML = `<small>其${"一二三"[i]}</small><b></b>

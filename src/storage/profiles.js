@@ -31,6 +31,12 @@ export function profiles(store) {
     return slot;
   }
 
+  function validate(input) {
+    const name = input.trim();
+    if (!name || [...name].length > 12) throw new Error("请输入 1 至 12 个字符的主角姓名");
+    return name;
+  }
+
   return {
     list: () => keys.map((_, i) => {
       try { return read(i); }
@@ -40,8 +46,7 @@ export function profiles(store) {
       }
     }),
     create(index, input) {
-      const name = input.trim();
-      if (!name || [...name].length > 12) throw new Error("请输入 1 至 12 个字符的主角姓名");
+      const name = validate(input);
       if (read(index)) throw new Error("该位置已有存档，请先删除旧档");
       const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
       store.setItem(keys[index], JSON.stringify({ id, name, values: {} }));
@@ -63,6 +68,13 @@ export function profiles(store) {
         store.setItem(keys[index], JSON.stringify(slot));
       }
       return {
+        editProfile(input, avatar) {
+          const slot = current(index, id);
+          slot.name = validate(input);
+          slot.avatar = avatar;
+          store.setItem(keys[index], JSON.stringify(slot));
+          return slot.name;
+        },
         getItem: key => current(index, id).values[key] ?? null,
         setItem: update,
         removeItem: key => update(key, null)

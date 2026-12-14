@@ -1,0 +1,176 @@
+import { layout, setLayout } from "./viewport.js";
+import { HEROES, HERO_MAP } from "../core/heroes.js";
+import { ITEMS, TYPES, bonus } from "../core/equipment.js";
+import { STATS } from "../core/training.js";
+
+const icons = {
+  atlas: "M3 5Q8 3 12 7Q16 3 21 5V19Q16 17 12 21Q8 17 3 19Z M12 7V21M6 9L9 10M15 10L18 9",
+  bag: "M8 8L6 3L10 4L12 2L14 4L18 3L16 8Q27 21 15 21H9Q-3 21 8 8ZM7 8H17M12 11L15 15L12 18L9 15Z",
+  settings: "M10 2H14L15 5L18 6L21 6L23 10L20 12L22 16L19 19L16 18L14 22H10L8 18L5 19L2 16L4 12L1 10L3 6H6L9 5ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12",
+  formation: "M12 2L17 7L12 12L7 7ZM6 12L10 16L6 20L2 16ZM18 12L22 16L18 20L14 16ZM12 15V22",
+  train: "M12 22V8M6 10L12 2L18 10M12 19Q2 20 2 10Q10 11 12 19Q22 20 22 10Q14 11 12 19",
+  recruit: "M4 17L17 4L21 8L8 21ZM15 5L18 2L23 7L20 10M2 17L5 14L11 20L8 23ZM3 4H9M6 1V7M16 17H22M19 14V20",
+  story: "M5 22V2M5 4C10 0 14 9 21 4V15C15 19 11 10 5 15M2 22H8"
+};
+const action = (key, title) => `<button data-go="${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${title}</button>`;
+const image = id => id ? "./assets/portraits/" + id + ".png" : "./assets/story/lin.png";
+
+function modal(title) {
+  const d = document.createElement("dialog");
+  d.className = "training court";
+  d.setAttribute("aria-label", title);
+  d.innerHTML = `<header><h2>${title}</h2><button aria-label="关闭">×</button></header><main></main>`;
+  document.body.append(d);
+  d.querySelector("button").onclick = () => d.close();
+  d.onclose = () => d.remove();
+  d.showModal();
+  return d;
+}
+
+export function ownedHeroes(data) {
+  return HEROES.filter(h => data.owned.includes(h.id));
+}
+
+export function ownedItems(data) {
+  return ITEMS.filter(item => Object.hasOwn(data.gear, item.id));
+}
+
+function collection(data, bag) {
+  const d = modal(bag ? "背包" : "图鉴");
+  const main = d.querySelector("main");
+  main.innerHTML = `<nav><button>${bag ? "材料" : "武将图鉴"}</button><button>${bag ? "装备" : "装备图鉴"}</button></nav><div class="shelves"></div>`;
+  const shelves = main.querySelector(".shelves");
+  const tabs = main.querySelectorAll("nav button");
+  function draw(index) {
+    tabs.forEach((b, i) => b.setAttribute("aria-pressed", i === index));
+    if (index) {
+      shelves.innerHTML = ownedItems(data).map(item => {
+        const { owner, level } = data.gear[item.id];
+        return `<article><small>${item.quality} · ${TYPES[item.type].name}</small>
+          <b>${item.name}</b><span>${STATS[item.stat]} +${bonus(item, bag ? level : 1)}</span>
+          <span>${bag ? "Lv." + level + " · " + (HERO_MAP[owner]?.name ?? "未穿戴") : "强化材料 · " + TYPES[item.type].material}</span></article>`;
+      }).join("");
+    } else if (bag) {
+      const rows = [["经验卷", data.scrolls], ["兵书", data.books],
+        ...Object.entries(TYPES).map(([key,t]) => [t.material, data.materials[key]]),
+        ...HEROES.filter(h => data.shards[h.id]).map(h => [h.name + "碎片", data.shards[h.id]])];
+      shelves.innerHTML = rows.map(([label,n]) => `<article><b>${label}</b><small>× ${n}</small></article>`).join("");
+    } else {
+      shelves.innerHTML = ownedHeroes(data).map(h => `<article>
+        <img alt="${h.name}" src="${image(h.id)}"><b>${h.name} · ${h.faction}</b>
+        <small>${h.stars}星 · ${h.skill.name}</small><span>${h.skill.description.replace("（占位）", "")}</span></article>`).join("");
+    }
+    if (!shelves.childElementCount) shelves.textContent = "尚未获得";
+  }
+  tabs.forEach((b,i) => b.onclick = () => draw(i));
+  draw(0);
+}
+
+function edit(name, avatar, heroes, save) {
+  const d = modal("主角资料");
+  const main = d.querySelector("main");
+  main.innerHTML = `<form><label>主角姓名<input required autocomplete="off"></label>
+    <div class="faces"></div><p role="alert"></p><button>保存修改</button></form>`;
+  const input = main.querySelector("input");
+  input.value = name;
+  const faces = main.querySelector(".faces");
+  for (const h of [{id:"", name:"主角"}, ...heroes]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `<img src="${image(h.id)}" alt="">${h.name}`;
+    b.setAttribute("aria-pressed", avatar === h.id);
+    b.onclick = () => {
+      avatar = h.id;
+      for (const other of faces.children) other.setAttribute("aria-pressed", b === other);
+    };
+    faces.append(b);
+  }
+  main.querySelector("form").onsubmit = e => {
+    e.preventDefault();
+    try { save(input.value, avatar); d.close(); }
+    catch (error) { main.querySelector("p").textContent = error.message; }
+  };
+}
+
+function settings({sfx, soundChanged, profileId}) {
+  const d = modal("设置");
+  const main = d.querySelector("main");
+  const state = sfx.getState();
+  main.innerHTML = `<p>屏幕方向</p><nav><button value="landscape">横屏</button><button value="portrait">竖屏</button><button value="auto">自动</button></nav>
+    <small role="status"></small><label>音量 <b></b><input type="range" min="0" max="100"></label>
+    <button data-slots>返回存档界面</button>`;
+  const slider = main.querySelector("input");
+  slider.value = state.muted ? 0 : Math.round(state.volume * 100);
+  const showVolume = () => main.querySelector("b").textContent = slider.value + "%";
+  showVolume();
+  slider.oninput = () => {
+    sfx.setMuted(false);
+    sfx.setVolume(Number(slider.value) / 100);
+    soundChanged();
+    showVolume();
+  };
+  main.querySelector("[data-slots]").onclick = () => location.reload();
+  const buttons = main.querySelectorAll("nav button");
+  const sync = () => buttons.forEach(b => b.setAttribute("aria-pressed", layout() === b.value));
+  sync();
+  for (const b of buttons) b.onclick = () => {
+    try {
+      setLayout(b.value, profileId);
+      sync();
+    } catch {
+      main.querySelector("[role=status]").textContent = "无法保存屏幕方向，请检查浏览器存储权限。";
+    }
+  };
+}
+
+export function createHome(options) {
+  const {data} = options;
+  let name = options.name;
+  let avatar = ownedHeroes(data()).find(h => h.id === options.avatar)?.id ?? "";
+  const root = document.createElement("main");
+  root.id = "capital";
+  root.hidden = true;
+  root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><strong></strong><span>✎</span></button>
+    <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span></div></header>
+    <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
+    <footer><div class="chapter"><small>序 章　 /　 第 一 关</small><h1>陌路初逢</h1>
+    ${action("story","剧情模式")}</div>
+    <nav>${action("formation","武将编队")}${action("train","武将养成")}${action("recruit","武将招募")}</nav></footer>`;
+  document.body.append(root);
+  const shell = document.querySelector(".app-shell");
+  function refresh() {
+    root.querySelector("strong").textContent = name;
+    root.querySelector("img").src = image(avatar);
+    const [silver, gold] = root.querySelectorAll(".purse b");
+    silver.textContent = data().silver;
+    gold.textContent = data().yuanbao;
+  }
+  function hide() {
+    root.hidden = true;
+    shell.hidden = false;
+  }
+  const actions = {
+    profile: () => edit(name, avatar, ownedHeroes(data()), (input,id) => {
+      name = options.save(input, id);
+      avatar = id;
+      refresh();
+    }),
+    story: () => { hide(); options.story(); },
+    formation: hide,
+    train: options.train,
+    recruit: options.recruit,
+    atlas: () => collection(data(), false),
+    bag: () => collection(data(), true),
+    settings: () => settings(options)
+  };
+  root.onclick = e => {
+    const button = e.target.closest("[data-go]");
+    if (button) actions[button.dataset.go]();
+  };
+  return { refresh, hide, show() {
+    refresh();
+    shell.hidden = true;
+    root.hidden = false;
+    window.scrollTo(0,0);
+  }};
+}

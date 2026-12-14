@@ -1,0 +1,92 @@
+.app-shell[hidden], #capital[hidden] { display:none }
+#capital {
+  --gold:#ffde9b;
+  --ink:linear-gradient(145deg,#192e39f5,#091624ee);
+  --edge:1px solid #e9bd77;
+  --pad:clamp(14px,3.5vw,66px);
+  color:#fff4db; position:relative; min-height:100dvh;
+  background:linear-gradient(#07172c88,transparent 21%,transparent 48%,#07132252 66%,#060f1df5),url("../assets/story/capital.png") 47% center/cover;
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:clamp(12px,3.5dvh,44px) var(--pad) clamp(16px,6dvh,84px);
+  font-family:STKaiti,KaiTi,"Noto Serif SC",serif;
+}
+#capital button {
+  cursor:pointer; color:inherit; font:inherit; font-weight:700; border:var(--edge);
+  background:var(--ink); display:flex; align-items:center; justify-content:center;
+  box-shadow:0 5px 15px #080d1980,inset 0 0 0 3px #14212b,inset 0 0 0 4px #c9ab7155;
+  transition:filter .15s, transform .15s;
+}
+#capital button:hover { filter:brightness(1.22); transform:translateY(-2px) }
+#capital button:active { transform:scale(.97) }
+#capital svg { width:1.9em; height:1.9em; stroke:var(--gold); fill:#e7b96a20; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round }
+#capital header,#capital footer,.purse,#capital nav { display:flex; justify-content:space-between; align-items:center; gap:clamp(8px,1.4vw,26px) }
+#capital [data-go=profile] { padding:0 15px 0 0; border-radius:50px; gap:10px; min-height:46px; max-width:44%; font-size:clamp(15px,1.5vw,23px) }
+#capital strong { overflow-wrap:anywhere }
+#capital header img { width:clamp(48px,5.5vw,84px); aspect-ratio:1; border-radius:50%; object-fit:cover; object-position:center 12%; background:radial-gradient(#ffdc95,#633e28); border:3px double var(--gold); margin:-4px; flex:none }
+#capital header button span { color:var(--gold) }
+.purse span { display:flex; align-items:center; gap:.6em; color:#e6e8e8; background:#091725e8; border:1px solid #e9c789ac; border-radius:50px; padding:.45em 1em; font:clamp(13px,1.2vw,18px) system-ui }
+.purse span:before { content:""; width:1.05em; height:1.05em; background:radial-gradient(ellipse at 35% 25%,white,#b5c7d9 48%,#5e718e); border-radius:50%; box-shadow:inset 0 0 0 2px #fff7 }
+.purse span+span:before { background:radial-gradient(ellipse at 45% 30%,#fffb9a,#ffa520 55%,#c26c06); border-radius:20% 20% 60% 60%; height:.85em; width:1.3em }
+.purse b { color:white; font-variant-numeric:tabular-nums }
+.purse span+span b { color:var(--gold) }
+#capital aside { display:flex; flex-direction:column; gap:clamp(6px,1.5dvh,18px); align-self:flex-end; margin:12px 0 }
+#capital aside button { flex-direction:column; font-size:clamp(13px,1.08vw,18px); gap:3px; width:4.8em; height:4.8em; border-radius:50% }
+#capital footer { align-items:flex-end }
+.chapter { text-shadow:0 3px 9px #100800,0 0 24px #1a0c01 }
+.chapter small { color:#ffe2ac; font-weight:bold; font-size:clamp(13px,1.1vw,18px) }
+.chapter h1 { font-size:clamp(36px,min(5.3vw,8dvh),88px); line-height:1.2; letter-spacing:.12em; margin:.12em 0 .32em }
+#capital [data-go=story] { font-size:clamp(19px,1.9vw,32px); letter-spacing:.18em; background:linear-gradient(#b5442a,#731d18); gap:.65em; border-radius:6px; min-height:48px; padding:.52em 1.55em; box-shadow:0 5px 20px #090a11ab,inset 0 0 0 3px #8b2a1b,inset 0 0 0 4px #efb275ab }
+#capital [data-go=story] svg { width:1.3em; height:1.3em }
+#capital nav button { flex-direction:column; font-size:clamp(15px,1.38vw,24px); gap:.55em; width:6.8em; height:6em; border-radius:14px 3px }
+#capital nav svg { width:2.2em; height:2.2em }
+@media(orientation:portrait) {
+  #capital footer { flex-direction:column; align-items:center; text-align:center; gap:24px }
+  #capital header { align-items:flex-start }
+  .purse { flex-direction:column; gap:5px; align-items:flex-end }
+  #capital nav button { width:min(28vw,7em) }
+}
+@media(max-height:560px) {
+  #capital { padding-block:12px }
+  #capital aside { flex-direction:row; margin:6px 0 }
+  #capital aside button { width:52px; height:52px; font-size:12px; gap:1px }
+  #capital nav button { height:70px; width:92px; font-size:14px; gap:4px }
+  #capital nav svg { width:26px; height:26px }
+  #capital .chapter h1 { font-size:32px; margin:2px 0 6px }
+  #capital [data-go=story] { padding:8px 20px }
+}
+@media(max-width:520px) {
+  #capital header img { width:44px }
+  #capital [data-go=profile] { padding-right:10px; gap:6px }
+  #capital nav button { font-size:14px; height:78px }
+  .purse span { font-size:12px }
+}
+.training.court { background:linear-gradient(140deg,#1b3542,#0c1728); border-color:#d8af73; color:#fff0d5 }
+.court nav,.court form,.court label { display:flex; margin:14px 0; gap:10px }
+.court form,.court label { flex-direction:column }
+.court nav button { flex:1 }
+.court button[aria-pressed=true],.court form>button { background:#ffd493; color:#422314; border-color:#fff4d0 }
+.court input { width:100%; min-height:44px; accent-color:#ffd493; font-size:16px }
+.court input:not([type=range]) { border:1px solid #927c59; background:#102037; border-radius:8px; padding:8px; color:white }
+.shelves,.faces { display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(min(144px,100%),1fr)) }
+.faces { grid-template-columns:repeat(auto-fill,minmax(82px,1fr)) }
+.shelves article,.faces button { background:#0a1627a8; border:1px solid #a896703d; border-radius:10px; padding:10px; display:flex; flex-direction:column; align-items:center; gap:5px; color:white }
+.shelves span { color:#c2cdda; font-size:13px; line-height:1.5 }
+.court .faces img { width:60px; height:60px; object-fit:cover; object-position:top; border-radius:50% }
+.court [role=alert] { color:#ffbc9e }
+.court [role=alert]:empty { display:none }
+
+body:has(#game-viewport) { overflow:hidden; background:#081522 }
+#game-viewport { position:fixed; inset:0; width:100%; height:100%; border:none; margin:auto }
+@media (orientation:portrait) {
+  #game-viewport[data-layout=landscape] { inset:50% auto auto 50%; width:100dvh; height:100vw; transform:translate(-50%,-50%) rotate(90deg) }
+}
+@media (orientation:landscape) {
+  #game-viewport[data-layout=portrait] { width:min(100vw, max(320px,65dvh), 95dvh) }
+}
+@media (orientation:landscape) and (pointer:coarse) {
+  #game-viewport[data-layout=portrait] { inset:50% auto auto 50%; width:100dvh; height:100vw; transform:translate(-50%,-50%) rotate(-90deg) }
+}
+
+@media (orientation:portrait) {
+  .app-shell:has(#battle-view:not([hidden])) { overflow-x:clip }
+}
