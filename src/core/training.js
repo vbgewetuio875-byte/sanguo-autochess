@@ -5,6 +5,8 @@ export const STATS = { might: "武力", intellect: "智力", command: "统率", 
 
 // 每级武、智、统、兵；各技能效果每级增加的百分点。触发率和自损比例不变。
 const curves = {
+  yellowchief: [[2, 1, 1, 24], { multiplier: 6 }],
+  luzhi:      [[1, 2, 3, 21], { damageMultiplier: 4, dealPenaltyRatio: 3 }],
   guanyu:     [[3, 1, 2, 23], { baseMultiplier: 6, bonusMultiplier: 8 }],
   zhangfei:   [[3, 1, 1, 33], { multiplier: 3 }],
   zhugeliang: [[1, 3, 2, 19], { multiplier: 5 }],

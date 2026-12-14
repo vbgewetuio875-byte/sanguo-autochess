@@ -15,7 +15,7 @@ import {
   getFactionTheme,
   getPortraitUrl,
   preloadPortraits,
-  renderFactionFrameSvg,
+  renderQualityFrameSvg,
   renderPortraitMarkup
 } from "../src/ui/portraits.js";
 import { SKILL_VFX_PRESETS, getSkillVfxPreset } from "../src/ui/vfx-presets.js";
@@ -144,15 +144,15 @@ function createFakeAudioContext({ rejectResume = false } = {}) {
 
 // ===== A 组：立绘与映射（A01–A06） =====
 
-test("MVP-1.5 立绘[A组]", "[A01] 12 名现有武将全部拥有立绘映射且国别边框覆盖蜀魏吴", () => {
-  assertEqual(HEROES.length, 12);
-  assertEqual(PORTRAIT_HERO_IDS.length, 12);
+test("MVP-1.5 立绘[A组]", "[A01] 14 名现有武将全部拥有立绘映射且品质边框覆盖各阵营", () => {
+  assertEqual(HEROES.length, 14);
+  assertEqual(PORTRAIT_HERO_IDS.length, 14);
   for (const h of HEROES) {
     const url = getPortraitUrl(h.id);
     assert(Boolean(url) && url.endsWith(`assets/portraits/${h.id}.png`), `${h.name} 必须有本地立绘映射`);
     const theme = getFactionTheme(h.faction);
     assertEqual(theme.label, h.faction, `${h.name} 国籍映射必须准确`);
-    assert(renderFactionFrameSvg(h.faction).includes("<svg"), `${h.faction} 华丽边框必须生成有效 SVG`);
+    assert(renderQualityFrameSvg(h.stars).includes("<svg"), `${h.faction} 华丽边框必须生成有效 SVG`);
   }
 });
 
@@ -169,10 +169,10 @@ test("MVP-1.5 立绘[A组]", "[A02] 立绘路径为 GitHub Pages 兼容相对路
   assertEqual(noImg.scheduled, 0);
 });
 
-test("MVP-1.5 立绘[A组]", "[A03] 12 张立绘映射键值完整且与 HERO_MAP 一一对应（零遗漏/零孤立）", () => {
+test("MVP-1.5 立绘[A组]", "[A03] 14 张立绘映射键值完整且与 HERO_MAP 一一对应（零遗漏/零孤立）", () => {
   const keys = Object.keys(PORTRAIT_MAP).sort();
   const heroIds = HEROES.map((h) => h.id).sort();
-  assertDeepEqual(keys, heroIds, "PORTRAIT_MAP 必须与 12 名武将 ID 严格一一对应");
+  assertDeepEqual(keys, heroIds, "PORTRAIT_MAP 必须与 14 名武将 ID 严格一一对应");
   for (const k of keys) {
     assert(PORTRAIT_MAP[k].startsWith("assets/portraits/") && PORTRAIT_MAP[k].endsWith(".png"));
   }
@@ -240,7 +240,7 @@ test("MVP-1.5 立绘[A组]", "[A06] 后备替换后旧图片过期异步回调�
 
 // ===== B 组：专属特效 VFX（B01–B08） =====
 
-test("MVP-1.5 特效[B组]", "[B01] 12 个真实技能全部拥有专属 VFX 预设映射", () => {
+test("MVP-1.5 特效[B组]", "[B01] 14 个真实技能全部拥有专属 VFX 预设映射", () => {
   for (const hero of HEROES) {
     const preset = getSkillVfxPreset(hero.skill.id);
     assert(Boolean(preset), `${hero.name}·${hero.skill.name}(${hero.skill.id}) 必须存在专属 VFX 预设`);
@@ -433,7 +433,7 @@ test("MVP-1.5 音效[C组]", "[C01] 12 个真实技能全部拥有独立多层�
     assertEqual(preset.heroId, hero.id);
     signatures.add(JSON.stringify(preset.layers));
   }
-  assertEqual(signatures.size, 12, "12 个技能音效参数必须全部独立区分，严禁复用同一段音效");
+  assertEqual(signatures.size, HEROES.length, "14 个技能音效参数必须全部独立区分，严禁复用同一段音效");
 });
 
 test("MVP-1.5 音效[C组]", "[C02] 无 AudioContext 环境安全降级不抛异常", () => {
@@ -737,9 +737,9 @@ test("MVP-1.5-R1 整改", "[P1-02] 编队页点击「清空编队」按钮正确
 });
 
 test("MVP-1.5-R1 整改", "[P2-04] 同国籍多武将华丽 SVG 边框渐变 ID 严格全局唯一不冲突", () => {
-  const s1 = renderFactionFrameSvg("蜀");
-  const s2 = renderFactionFrameSvg("蜀");
-  const s3 = renderFactionFrameSvg("蜀");
+  const s1 = renderQualityFrameSvg(5);
+  const s2 = renderQualityFrameSvg(5);
+  const s3 = renderQualityFrameSvg(5);
   const ids = [...`${s1}${s2}${s3}`.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
   assertEqual(ids.length, 6, "3 个蜀国边框共应生成 6 个渐变 ID");
   assertEqual(new Set(ids).size, 6, "同国籍多武将同时渲染时 SVG 渐变 ID 不得重复");

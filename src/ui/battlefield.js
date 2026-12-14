@@ -5,7 +5,7 @@ import { MAX_STARTERS, getEffectivePowerInfo } from "../core/rules.js";
 import {
   bindPortraitFallbacks,
   getFactionTheme,
-  renderFactionFrameSvg,
+  renderQualityFrameSvg,
   renderPortraitMarkup
 } from "./portraits.js";
 import { getSkillVfxPreset } from "./vfx-presets.js";
@@ -426,7 +426,7 @@ export function createBattlefieldView(stageEl, options = {}) {
         >
           <span class="portrait-backdrop faction-${theme.key}" aria-hidden="true"></span>
           ${portraitHtml}
-          ${renderFactionFrameSvg(unit.faction)}
+          ${renderQualityFrameSvg(unit.stars || HERO_MAP[unit.heroId]?.stars || 2)}
           <span class="faction-corner-badge faction-${theme.key}" aria-label="国籍：${escapeHtml(theme.label)}">${escapeHtml(theme.label)}</span>
         </button>
 
@@ -580,7 +580,7 @@ export function createBattlefieldView(stageEl, options = {}) {
           <div class="modal-hero-overview">
             <div class="modal-portrait-stage faction-${theme.key}">
               ${portraitHtml}
-              ${renderFactionFrameSvg(unit.faction)}
+              ${renderQualityFrameSvg(unit.stars || HERO_MAP[unit.heroId]?.stars || 2)}
             </div>
             <div class="modal-stats-summary">
               <div class="modal-hp-line">当前兵力：<strong>${unit.hp} / ${unit.maxHp}</strong></div>

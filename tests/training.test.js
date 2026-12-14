@@ -54,3 +54,18 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   assert(player.skills.control.description.includes("64%"));
   assert(enemy.skills.control.description.includes("60%"));
 });
+
+test("品质", "初始十二将五星，新武将可上阵且战斗保留品质与技能", () => {
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 12);
+  assertEqual(HERO_MAP.yellowchief.stars, 3);
+  assertEqual(HERO_MAP.luzhi.stars, 4);
+  const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
+  // 固定双方都能在阵亡前发动新技能的随机序列。
+  const result = runBattle({ playerFormation: team, enemyFormation: DEFAULT_PLAYER_FORMATION, seed: 1 });
+  for (const id of ["yellowchief", "luzhi"]) {
+    const hero = HERO_MAP[id];
+    const unit = result.events[0].units.find(u => u.heroId === id);
+    assertEqual(unit.stars, hero.stars);
+    assert(result.events.some(e => e.type === "skill_trigger" && e.skillId === hero.skill.id));
+  }
+});

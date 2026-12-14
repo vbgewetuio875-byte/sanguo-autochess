@@ -1,4 +1,4 @@
-// 主副将 3v3+后备编队规则、4/4/3/1 技能分类、新默认阵容、四维校验与统一状态伤害管线断言测试
+// 主副将 3v3+后备编队规则、5/5/3/1 技能分类、新默认阵容、四维校验与统一状态伤害管线断言测试
 
 import {
   DEFAULT_PLAYER_FORMATION,
@@ -84,7 +84,7 @@ test("四维与公式", "普攻武智取高（相等标武/智仅结算一次）
 });
 
 test("编队规则", "技能分布严格为 攻击4/控场4/卖血3/被动1，新默认双方 3+2 编队完全合法且副将零属性加成", () => {
-  assertEqual(HEROES.length, 12);
+  assertEqual(HEROES.length, 14);
   assertEqual(MAX_STARTERS, 3);
   assertEqual(MAX_RESERVES, 2);
   assertEqual(MAX_DEPUTIES, 3);
@@ -94,7 +94,7 @@ test("编队规则", "技能分布严格为 攻击4/控场4/卖血3/被动1，�
     assert(isValidFourStats(h.stats), `${h.name} 四维必须合法`);
     counts[h.skill.type] += 1;
   }
-  assertDeepEqual(counts, { attack: 4, control: 4, counter: 3, passive: 1 }, "12 武将类型分布必须为 4/4/3/1");
+  assertDeepEqual(counts, { attack: 5, control: 5, counter: 3, passive: 1 }, "14 武将类型分布必须为 5/5/3/1");
 
   assert(
     validateFormation(DEFAULT_PLAYER_FORMATION, HERO_MAP, { requireAtLeastOneStarter: true }).ok,

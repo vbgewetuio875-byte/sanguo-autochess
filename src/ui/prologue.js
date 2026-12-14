@@ -1,3 +1,4 @@
+import { renderQualityFrameSvg } from "./portraits.js";
 import { PATROL, placeStrategist } from "../core/prologue.js";
 
 const lines = [
@@ -34,12 +35,12 @@ export function showPrologue(hero, start, cleared) {
       ${briefing ? `
         <section class="lesson">
           <button class="pick" data-place ${step === 2 ? "disabled" : ""}><b>${["武将池 · 点击选择", "首发第一席 · 点击放入", "首发主将 · 已上阵"][step]}</b>
-            <img src="./assets/portraits/zhugeliang.png" alt="诸葛亮">
+            <span class="rank-picture"><img src="./assets/portraits/zhugeliang.png" alt="诸葛亮">${renderQualityFrameSvg(hero.stars)}</span>
             <strong>诸葛亮　Lv.${hero.level}</strong>
             <span>${step === 1 ? "＋ 空主将位" : "火计　·　全体攻击"}</span>
           </button>
           <div><b>敌方　·　黄巾兵 × 2</b>
-            <img src="./assets/story/yellow.png" alt="黄巾兵">
+            <span class="rank-picture"><img src="./assets/story/yellow.png" alt="黄巾兵">${renderQualityFrameSvg(PATROL.yellow_a.stars)}</span>
             <strong>兵力　${PATROL.yellow_a.stats.troops} / 人</strong>
             <span>猛击　·　单体攻击</span>
           </div>

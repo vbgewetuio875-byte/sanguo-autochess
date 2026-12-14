@@ -1,3 +1,4 @@
+import { renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
 import { STATS, LIMIT, trainedHero, quote } from "../core/training.js";
 
@@ -20,12 +21,12 @@ export function openTraining(id, getData, change) {
     }
     panel.innerHTML = `
       <header><select aria-label="选择养成武将">${HEROES.map(x =>
-        `<option value="${x.id}" ${id === x.id ? "selected" : ""}>${x.name} · ${x.faction}</option>`).join("")}</select>
+        `<option value="${x.id}" ${id === x.id ? "selected" : ""}>${x.name} · ${x.stars}星</option>`).join("")}</select>
         <span>经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b></span>
         <button data-close aria-label="关闭养成">×</button></header>
       <div class="training-grid">
         <section>
-          <div class="training-head"><img src="./assets/portraits/${id}.png" alt="${h.name}">
+          <div class="training-head"><div class="rank-picture"><img src="./assets/portraits/${id}.png" alt="${h.name}">${renderQualityFrameSvg(h.stars)}</div>
             <div><h2>${h.name}</h2>等级 ${rank.level} / ${LIMIT.level}</div></div>
           <div class="training-stats">${Object.entries(STATS).map(([k, name], i) =>
             `<div>${name} <strong>${h.stats[k]}</strong> <small>${rank.level < LIMIT.level ? "+" + h.growth[i] : "满级"}</small></div>`).join("")}</div>

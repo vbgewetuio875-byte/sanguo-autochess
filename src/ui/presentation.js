@@ -119,7 +119,7 @@ export function analyzeBattleEvents(events) {
             hitIndex: next.hitIndex || plan.damageIndexes.length,
             afterNested
           });
-          if (skillId === "wu_sheng" || skillId === "qiang_xi" || skillId === "gang_lie") {
+          if (skillId === "wu_sheng" || skillId === "po_zhen" || skillId === "qiang_xi" || skillId === "gang_lie") {
             break;
           }
           if (skillId === "pao_xiao" && plan.damageIndexes.length >= (ev.totalHits || 3)) {
@@ -142,7 +142,7 @@ export function analyzeBattleEvents(events) {
     plansByTrigger.set(i, plan);
 
     // 合并事件步进等待预算
-    if (skillId === "wu_sheng" && plan.damageIndexes.length === 1) {
+    if ((skillId === "wu_sheng" || skillId === "po_zhen") && plan.damageIndexes.length === 1) {
       const dIdx = plan.damageIndexes[0];
       if (plan.attackActionIndex !== null) {
         stepWaitRatios.set(i, { skillId, ratio: phases.dashEnd ?? 0.24 });
@@ -190,7 +190,7 @@ export function analyzeBattleEvents(events) {
       for (let k = 0; k < plan.benefitEventIndexes.length; k += 1) {
         stepWaitRatios.set(plan.benefitEventIndexes[k], { skillId, ratio: 0.24 });
       }
-    } else if (skillId === "fan_jian" && plan.damageIndexes.length === 1) {
+    } else if ((skillId === "fan_jian" || skillId === "jing_lue") && plan.damageIndexes.length === 1) {
       stepWaitRatios.set(i, { skillId, ratio: 0.56 });
       stepWaitRatios.set(plan.damageIndexes[0], { skillId, ratio: 0.24 });
       for (const bIdx of plan.benefitEventIndexes) {
@@ -416,12 +416,12 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
   function resolveImpactIntensity(ev, ownerInfo) {
     if (!ev || ev.type !== "damage") return "light";
     if (ev.source === "normal") return "light";
-    if (ownerInfo?.skillId === "wu_sheng" || ownerInfo?.skillId === "qiang_xi") return "ultimate";
+    if (ownerInfo?.skillId === "po_zhen" || ownerInfo?.skillId === "wu_sheng" || ownerInfo?.skillId === "qiang_xi") return "ultimate";
     if (ownerInfo?.skillId === "gang_lie" || ownerInfo?.skillId === "huo_ji") return "heavy";
     if (ownerInfo?.skillId === "pao_xiao") {
       return (ev.hitIndex || ownerInfo.hitOrder) >= 3 ? "heavy" : "medium";
     }
-    if (ownerInfo?.skillId === "fan_jian") return "medium";
+    if (ownerInfo?.skillId === "fan_jian" || ownerInfo?.skillId === "jing_lue") return "medium";
     return ev.source === "attack" ? "heavy" : "medium";
   }
 

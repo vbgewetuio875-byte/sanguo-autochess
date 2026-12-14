@@ -2626,3 +2626,16 @@ input {
   .training-grid { grid-template-columns: 1fr; }
   .training header { gap: 6px; font-size: 12px; }
 }
+
+.rank-picture { position: relative; display: inline-block; }
+.rank-picture img { display: block; }
+[data-quality="2"] { --rim: linear-gradient(130deg,#9b5129,#ffc995,#a6542d) }
+[data-quality="3"] { --rim: linear-gradient(130deg,#7e97b5,#fff,#adc2df) }
+[data-quality="4"] { --rim: linear-gradient(130deg,#de8614,#fff8a4,#ffae14) }
+[data-quality="5"] { --rim: linear-gradient(125deg,#ff7cba,#ffde77,#6bffdd,#79afff,#eb83ff) }
+.portrait-box[class*="-thumb"][data-quality] {
+  border: 2px solid transparent;
+  background: linear-gradient(#152137,#0d1424) padding-box, var(--rim) border-box;
+}
+.faction-corner-badge.faction-han,.faction-tag.faction-汉 { background:#932740 }
+.faction-corner-badge.faction-yellow,.faction-tag.faction-黄 { background:#90541c }

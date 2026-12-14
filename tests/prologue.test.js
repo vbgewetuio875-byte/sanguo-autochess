@@ -10,6 +10,7 @@ test("序章", "诸葛亮单独迎战两名独立黄巾兵", () => {
   assertEqual(reserves.player.length + reserves.enemy.length, 0);
   for (const u of units.slice(1)) {
     assertEqual(u.side, "enemy");
+    assertEqual(u.stars, 2);
     assertEqual(u.skills.attack.name, "猛击");
     assertEqual(getPortraitUrl(u.heroId), "./assets/story/yellow.png");
   }

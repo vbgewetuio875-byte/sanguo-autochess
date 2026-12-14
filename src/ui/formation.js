@@ -23,7 +23,7 @@ import {
 import {
   bindPortraitFallbacks,
   getFactionTheme,
-  renderFactionFrameSvg,
+  renderQualityFrameSvg,
   renderPortraitMarkup
 } from "./portraits.js";
 
@@ -411,7 +411,7 @@ export function createFormationView(container, callbacks, options = {}) {
                 basePath,
                 slotToken: `detail-${hero.id}`
               })}
-              ${renderFactionFrameSvg(hero.faction)}
+              ${renderQualityFrameSvg(hero.stars)}
               <span class="faction-corner-badge faction-${getFactionTheme(hero.faction).key}">${escapeHtml(hero.faction)}</span>
             </div>
             <div>
@@ -454,7 +454,7 @@ export function createFormationView(container, callbacks, options = {}) {
           <ul class="rule-list">
             <li>战场最多<strong>左 3 右 3</strong>，左上角/右上角展示双方后备队列。</li>
             <li>场上武将阵亡后，后备按顺位<strong>① → ② 自动满兵补入原席位</strong>，下回合起参与行动。</li>
-            <li>任一方场上武将全部阵亡且己方后备耗尽时，该方战败；同队 12 武将唯一且四类技能互斥。</li>
+            <li>任一方场上武将全部阵亡且己方后备耗尽时，该方战败；同队武将不可重复且四类技能互斥。</li>
           </ul>
         </div>
 

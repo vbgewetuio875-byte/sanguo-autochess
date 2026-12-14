@@ -304,7 +304,23 @@ export const COMMON_SFX_PRESETS = Object.freeze({
   })
 });
 
+function pitched(base, id, heroId, label, ratio) {
+  const layers = base.layers.map(layer => {
+    const copy = { ...layer };
+    for (const key of ["startFreq", "endFreq", "baseFreq"]) {
+      if (copy[key]) copy[key] = Math.round(copy[key] * ratio);
+    }
+    return copy;
+  });
+  return { ...base, id, heroId, label, layers };
+}
+const variants = {
+  po_zhen: pitched(SKILL_SFX_PRESETS.wu_sheng, "po_zhen", "yellowchief", "破阵", 0.8),
+  jing_lue: pitched(SKILL_SFX_PRESETS.fan_jian, "jing_lue", "luzhi", "经略", 1.18)
+};
+
 export function getSkillSfxPreset(skillId) {
+  if (Object.hasOwn(variants, skillId)) return variants[skillId];
   if (typeof skillId === "string" && Object.prototype.hasOwnProperty.call(SKILL_SFX_PRESETS, skillId)) {
     return SKILL_SFX_PRESETS[skillId];
   }

@@ -47,6 +47,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "guanyu",
     name: "关羽",
+    stars: 5,
     faction: "蜀",
     emblem: "关",
     roleTag: "破武强攻",
@@ -68,6 +69,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "zhangfei",
     name: "张飞",
+    stars: 5,
     faction: "蜀",
     emblem: "张",
     roleTag: "多段爆发",
@@ -89,6 +91,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "zhugeliang",
     name: "诸葛亮",
+    stars: 5,
     faction: "蜀",
     emblem: "亮",
     roleTag: "全体火攻",
@@ -109,6 +112,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "dianwei",
     name: "典韦",
+    stars: 5,
     faction: "魏",
     emblem: "韦",
     roleTag: "自损重击",
@@ -132,6 +136,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "zhaoyun",
     name: "赵云",
+    stars: 5,
     faction: "蜀",
     emblem: "赵",
     roleTag: "攻守蓄势",
@@ -153,6 +158,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "zhouyu",
     name: "周瑜",
+    stars: 5,
     faction: "吴",
     emblem: "瑜",
     roleTag: "反间压制",
@@ -174,6 +180,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "huanggai",
     name: "黄盖",
+    stars: 5,
     faction: "吴",
     emblem: "盖",
     roleTag: "连环苦肉",
@@ -197,6 +204,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "liubei",
     name: "刘备",
+    stars: 5,
     faction: "蜀",
     emblem: "刘",
     roleTag: "仁德辅攻",
@@ -220,6 +228,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "guojia",
     name: "郭嘉",
+    stars: 5,
     faction: "魏",
     emblem: "嘉",
     roleTag: "遗计护队",
@@ -242,6 +251,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "xiahoudun",
     name: "夏侯惇",
+    stars: 5,
     faction: "魏",
     emblem: "惇",
     roleTag: "统率刚烈",
@@ -262,6 +272,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "caocao",
     name: "曹操",
+    stars: 5,
     faction: "魏",
     emblem: "曹",
     roleTag: "奸雄反制",
@@ -285,6 +296,7 @@ export const HEROES = Object.freeze([
   Object.freeze({
     id: "sunquan",
     name: "孙权",
+    stars: 5,
     faction: "吴",
     emblem: "孙",
     roleTag: "制衡统智",
@@ -300,6 +312,28 @@ export const HEROES = Object.freeze([
       chance: 0.8,
       bonusRatio: 0.15,
       description: "开战 80% 触发，全局提高自身基础统率与智力各 15%（不叠加，占位）"
+    })
+  }),
+  Object.freeze({
+    id: "yellowchief", name: "黄巾统领", faction: "黄", stars: 3,
+    emblem: "领", roleTag: "单体强攻", color: "#c18023",
+    stats: Object.freeze({ might: 78, intellect: 44, command: 68, troops: 920 }),
+    skill: Object.freeze({
+      id: "po_zhen", name: "破阵", type: SKILL_TYPES.ATTACK,
+      kind: "single_strike", timing: "replace_attack", stat: "might",
+      chance: 0.35, multiplier: 1.55,
+      description: "攻击时有 35% 概率改为破阵，对单个目标造成武力×155%伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "luzhi", name: "卢植", faction: "汉", stars: 4,
+    emblem: "卢", roleTag: "儒将压制", color: "#a04048",
+    stats: Object.freeze({ might: 58, intellect: 91, command: 93, troops: 980 }),
+    skill: Object.freeze({
+      id: "jing_lue", name: "经略", type: SKILL_TYPES.CONTROL,
+      kind: "fan_jian", timing: "before", stat: "intellect",
+      chance: 0.4, damageMultiplier: 0.65, dealPenaltyRatio: 0.5,
+      description: "攻击前有 40% 概率造成智力×65%伤害，并降低目标下次伤害，降低量为智力×50%。"
     })
   })
 ]);

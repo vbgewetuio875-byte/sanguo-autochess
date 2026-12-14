@@ -1,20 +1,7 @@
-// 12 武将 Q 版透明立绘映射、预加载、异常降级与蜀/魏/吴华丽国别 SVG 边框组件
+import { HEROES, HERO_MAP } from "../core/heroes.js";
+import { PATROL } from "../core/prologue.js";
 
-export const PORTRAIT_HERO_IDS = Object.freeze([
-  "guanyu",
-  "zhangfei",
-  "zhaoyun",
-  "zhugeliang",
-  "guojia",
-  "zhouyu",
-  "xiahoudun",
-  "dianwei",
-  "huanggai",
-  "caocao",
-  "liubei",
-  "sunquan"
-]);
-
+export const PORTRAIT_HERO_IDS = Object.freeze(HEROES.map(h => h.id));
 export const PORTRAIT_MAP = Object.freeze(
   Object.assign(
     Object.create(null),
@@ -23,6 +10,10 @@ export const PORTRAIT_MAP = Object.freeze(
 );
 
 export const FACTION_THEMES = Object.freeze({
+  汉: Object.freeze({
+    key: "han", label: "汉", primary: "#962c45", metal: "#f6cb71", metalDark: "#72382b",
+    glow: "rgba(211, 68, 82, .5)", bgTop: "#371223", bgBottom: "#190e14"
+  }),
   黄: Object.freeze({
     key: "yellow", label: "黄", primary: "#bf851d", metal: "#ffdc83",
     metalDark: "#895a14", glow: "rgba(247, 182, 40, .5)", bgTop: "#49310a", bgBottom: "#221809"
@@ -120,6 +111,7 @@ export function renderPortraitMarkup({
   basePath = "./",
   slotToken = ""
 }) {
+  const stars = (HERO_MAP[heroId] || PATROL[heroId])?.stars;
   const url = getPortraitUrl(heroId, basePath);
   const mirrorCls = mirror ? "is-mirrored" : "";
   const safeName = escapeHtml(name || heroId || "武将");
@@ -129,7 +121,7 @@ export function renderPortraitMarkup({
 
   if (!url) {
     return `
-      <span class="portrait-box ${className} is-fallback" data-portrait-hero="${escapeHtml(heroId || "")}" data-portrait-token="${safeToken}" data-fallback-emblem="${safeEmblem}" data-fallback-color="${safeColor}">
+      <span data-quality="${stars || 0}" class="portrait-box ${className} is-fallback" data-portrait-hero="${escapeHtml(heroId || "")}" data-portrait-token="${safeToken}" data-fallback-emblem="${safeEmblem}" data-fallback-color="${safeColor}">
         <span class="portrait-fallback-emblem" style="background:${safeColor}" aria-label="${safeName}">${safeEmblem}</span>
       </span>
     `;
@@ -137,7 +129,7 @@ export function renderPortraitMarkup({
 
   // [P2-01] 正常显示时不向画框 DOM 注入任何隐藏文字节点；仅在加载失败时按需动态创建降级文字纹章
   return `
-    <span class="portrait-box ${className}" data-portrait-hero="${escapeHtml(heroId)}" data-portrait-token="${safeToken}" data-fallback-emblem="${safeEmblem}" data-fallback-color="${safeColor}">
+    <span data-quality="${stars || 0}" class="portrait-box ${className}" data-portrait-hero="${escapeHtml(heroId)}" data-portrait-token="${safeToken}" data-fallback-emblem="${safeEmblem}" data-fallback-color="${safeColor}">
       <img
         class="hero-portrait-img ${mirrorCls}"
         src="${escapeHtml(url)}"
@@ -205,107 +197,34 @@ export function bindPortraitFallbacks(rootEl) {
   };
 }
 
-/**
- * 渲染蜀/魏/吴三款原创华丽国别内联 SVG 雕花边框叠加层（零外部图片依赖）：
- * - 蜀：翡翠玉金龙角纹 + 祥云雕花
- * - 魏：深靛银金玄铁盾纹 + 重甲铆钉回纹
- * - 吴：朱砂赤金凤羽饰件 + 江涛火焰卷纹
- */
+// 品质决定金属与星数，阵营只决定角标和底色。
+const palettes = {
+  2: ["#803e24", "#f5b57d", "#ad5c32", "#ffd1a0", "#9c482c"],
+  3: ["#68829f", "#ffffff", "#99b3cf", "#effaff", "#809ab9"],
+  4: ["#c1700c", "#fff7ab", "#ffb41e", "#fff8b5", "#df8b09"],
+  5: ["#ff77ae", "#ffdb74", "#70ffd0", "#55daff", "#ad8aff", "#ff8ece"]
+};
 let svgGradSeq = 0;
 
-export function renderFactionFrameSvg(faction) {
-  svgGradSeq += 1;
-  const uid = svgGradSeq;
-  const theme = getFactionTheme(faction);
-  if (theme.key === "shu") {
-    const g1 = `shuGoldGrad-${uid}`;
-    const g2 = `shuJadeGrad-${uid}`;
-    return `
-      <svg class="ornate-frame-svg frame-shu" viewBox="0 0 160 160" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="${g1}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#FFF2B2"/>
-            <stop offset="45%" stop-color="#EAC66B"/>
-            <stop offset="100%" stop-color="#9A7218"/>
-          </linearGradient>
-          <linearGradient id="${g2}" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#34D399"/>
-            <stop offset="100%" stop-color="#14533B"/>
-          </linearGradient>
-        </defs>
-        <rect x="3" y="3" width="154" height="154" rx="12" fill="none" stroke="#081410" stroke-width="5"/>
-        <rect x="4" y="4" width="152" height="152" rx="11" fill="none" stroke="url(#${g1})" stroke-width="3.2"/>
-        <rect x="9" y="9" width="142" height="142" rx="8" fill="none" stroke="url(#${g2})" stroke-width="2"/>
-        <path d="M58 4 C66 1, 74 7, 80 3 C86 7, 94 1, 102 4" fill="none" stroke="#FFF2B2" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M58 156 C66 159, 74 153, 80 157 C86 153, 94 159, 102 156" fill="none" stroke="#EAC66B" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M4 28 L4 10 Q4 4 10 4 L28 4 L22 10 L10 10 L10 22 Z" fill="url(#${g1})" stroke="#4A3408" stroke-width="0.9"/>
-        <path d="M132 4 L150 4 Q156 4 156 10 L156 28 L150 22 L150 10 L138 10 Z" fill="url(#${g1})" stroke="#4A3408" stroke-width="0.9"/>
-        <path d="M4 132 L4 150 Q4 156 10 156 L28 156 L22 150 L10 150 L10 138 Z" fill="url(#${g1})" stroke="#4A3408" stroke-width="0.9"/>
-        <path d="M156 132 L156 150 Q156 156 150 156 L132 156 L138 150 L150 150 L150 138 Z" fill="url(#${g1})" stroke="#4A3408" stroke-width="0.9"/>
-        <circle cx="148" cy="12" r="3" fill="#34D399" stroke="#FFF2B2" stroke-width="1"/>
-        <circle cx="12" cy="148" r="3" fill="#34D399" stroke="#FFF2B2" stroke-width="1"/>
-        <circle cx="148" cy="148" r="3" fill="#34D399" stroke="#FFF2B2" stroke-width="1"/>
-      </svg>
-    `;
-  }
-  if (theme.key === "wei") {
-    const g1 = `weiSilverGrad-${uid}`;
-    const g2 = `weiBlueGrad-${uid}`;
-    return `
-      <svg class="ornate-frame-svg frame-wei" viewBox="0 0 160 160" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="${g1}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#F8FAFC"/>
-            <stop offset="50%" stop-color="#C9C5B4"/>
-            <stop offset="100%" stop-color="#526078"/>
-          </linearGradient>
-          <linearGradient id="${g2}" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#60A5FA"/>
-            <stop offset="100%" stop-color="#1E3A8A"/>
-          </linearGradient>
-        </defs>
-        <rect x="3" y="3" width="154" height="154" rx="10" fill="none" stroke="#070D1A" stroke-width="5"/>
-        <rect x="4" y="4" width="152" height="152" rx="9" fill="none" stroke="url(#${g1})" stroke-width="3.4"/>
-        <rect x="9" y="9" width="142" height="142" rx="6" fill="none" stroke="url(#${g2})" stroke-width="2"/>
-        <path d="M56 4 L62 8 L98 8 L104 4" fill="none" stroke="#E2E8F0" stroke-width="2"/>
-        <path d="M56 156 L62 152 L98 152 L104 156" fill="none" stroke="#C9C5B4" stroke-width="2"/>
-        <polygon points="3,26 3,3 26,3 26,10 10,10 10,26" fill="url(#${g1})" stroke="#1E293B" stroke-width="1"/>
-        <polygon points="134,3 157,3 157,26 150,26 150,10 134,10" fill="url(#${g1})" stroke="#1E293B" stroke-width="1"/>
-        <polygon points="3,134 10,134 10,150 26,150 26,157 3,157" fill="url(#${g1})" stroke="#1E293B" stroke-width="1"/>
-        <polygon points="150,134 157,134 157,157 134,157 134,150 150,150" fill="url(#${g1})" stroke="#1E293B" stroke-width="1"/>
-        <rect x="145" y="9" width="5" height="5" transform="rotate(45 147.5 11.5)" fill="#93C5FD" stroke="#F8FAFC" stroke-width="0.9"/>
-        <rect x="9" y="145" width="5" height="5" transform="rotate(45 11.5 147.5)" fill="#93C5FD" stroke="#F8FAFC" stroke-width="0.9"/>
-        <rect x="145" y="145" width="5" height="5" transform="rotate(45 147.5 147.5)" fill="#93C5FD" stroke="#F8FAFC" stroke-width="0.9"/>
-      </svg>
-    `;
-  }
-  const g1 = `wuGoldGrad-${uid}`;
-  const g2 = `wuFlameGrad-${uid}`;
-  return `
-    <svg class="ornate-frame-svg frame-wu" viewBox="0 0 160 160" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="${g1}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#FFE8A3"/>
-          <stop offset="50%" stop-color="#F0B658"/>
-          <stop offset="100%" stop-color="#9A3412"/>
-        </linearGradient>
-        <linearGradient id="${g2}" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#F87171"/>
-          <stop offset="100%" stop-color="#991B1B"/>
-        </linearGradient>
-      </defs>
-      <rect x="3" y="3" width="154" height="154" rx="12" fill="none" stroke="#1A0708" stroke-width="5"/>
-      <rect x="4" y="4" width="152" height="152" rx="11" fill="none" stroke="url(#${g1})" stroke-width="3.2"/>
-      <rect x="9" y="9" width="142" height="142" rx="8" fill="none" stroke="url(#${g2})" stroke-width="2"/>
-      <path d="M54 5 Q67 0 80 5 Q93 0 106 5" fill="none" stroke="#FFE8A3" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M54 155 Q67 160 80 155 Q93 160 106 155" fill="none" stroke="#F0B658" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M4 30 C4 12, 8 4, 30 4 L20 11 C12 11, 11 13, 11 20 Z" fill="url(#${g1})" stroke="#5C1909" stroke-width="0.9"/>
-      <path d="M130 4 C152 4, 156 12, 156 30 L149 20 C149 13, 148 11, 140 11 Z" fill="url(#${g1})" stroke="#5C1909" stroke-width="0.9"/>
-      <path d="M4 130 C4 148, 8 156, 30 156 L20 149 C12 149, 11 147, 11 140 Z" fill="url(#${g1})" stroke="#5C1909" stroke-width="0.9"/>
-      <path d="M156 130 C156 148, 152 156, 130 156 L140 149 C148 149, 149 147, 149 140 Z" fill="url(#${g1})" stroke="#5C1909" stroke-width="0.9"/>
-      <circle cx="148" cy="12" r="3" fill="#EF4444" stroke="#FFE8A3" stroke-width="1"/>
-      <circle cx="12" cy="148" r="3" fill="#EF4444" stroke="#FFE8A3" stroke-width="1"/>
-      <circle cx="148" cy="148" r="3" fill="#EF4444" stroke="#FFE8A3" stroke-width="1"/>
-    </svg>
-  `;
+export function renderQualityFrameSvg(stars) {
+  const colors = palettes[stars];
+  const rim = "rim-" + ++svgGradSeq;
+  const glint = "glint-" + svgGradSeq;
+  const width = 18 * stars + 10;
+  return `<svg class="ornate-frame-svg quality-${stars}" data-stars="${stars}" viewBox="0 0 160 160" preserveAspectRatio="none" role="img" aria-label="${stars}星">
+    <defs>
+      <linearGradient id="${rim}" x2="100%" y2="70%">
+        ${colors.map((c,i) => `<stop offset="${100*i/(colors.length-1)}%" stop-color="${c}"/>`).join("")}
+      </linearGradient>
+      <linearGradient id="${glint}" x2="0%" y2="100%">
+        <stop stop-color="#fffbd4"/><stop offset="1" stop-color="${colors[1]}"/>
+      </linearGradient>
+    </defs>
+    <rect x="5" y="5" width="150" height="150" rx="12" fill="none" stroke="#110e1d" stroke-width="9"/>
+    <rect x="5" y="5" width="150" height="150" rx="12" fill="none" stroke="url(#${rim})" stroke-width="6"/>
+    <rect x="10" y="10" width="140" height="140" rx="8" fill="none" stroke="url(#${rim})" stroke-width="1.4"/>
+    ${[0,90,180,270].map(a=>`<path transform="rotate(${a} 80 80)" d="M2 35V13L13 2H35L26 10H16L10 16V26Z" fill="url(#${rim})" stroke="#332339" stroke-width="1"/>`).join("")}
+    <rect x="${80-width/2}" y="137" width="${width}" height="22" rx="9" fill="#151323" stroke="url(#${rim})" stroke-width="2"/>
+    ${Array.from({length:stars},(_,i)=>`<path transform="translate(${80+(i-(stars-1)/2)*18} 148)" fill="url(#${glint})" d="M0 -8L2.4 -2.5L8 -2L3.6 1.8L5 7L0 4L-5 7L-3.6 1.8L-8 -2L-2.4 -2.5Z"/>`).join("")}
+  </svg>`;
 }

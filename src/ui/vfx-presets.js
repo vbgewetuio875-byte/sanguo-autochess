@@ -222,7 +222,13 @@ export const COMMON_VFX_PRESETS = Object.freeze({
   battle_draw: Object.freeze({ id: "battle_draw", renderer: "draw_ring", primary: "#CBD5E1", secondary: "#FBBF24", durationMs: 950, particleCount: 20 })
 });
 
+const variants = {
+  po_zhen: { ...SKILL_VFX_PRESETS.wu_sheng, id: "po_zhen", heroId: "yellowchief", codename: "破阵", primary: "#ffb72d", secondary: "#fff0cc" },
+  jing_lue: { ...SKILL_VFX_PRESETS.fan_jian, id: "jing_lue", heroId: "luzhi", codename: "经略", primary: "#c74974", secondary: "#ffda70" }
+};
+
 export function getSkillVfxPreset(skillId) {
+  if (Object.hasOwn(variants, skillId)) return { ...variants[skillId], timeline: getSkillTimeline(skillId) };
   if (typeof skillId === "string" && Object.prototype.hasOwnProperty.call(SKILL_VFX_PRESETS, skillId)) {
     const preset = SKILL_VFX_PRESETS[skillId];
     const tl = getSkillTimeline(skillId);

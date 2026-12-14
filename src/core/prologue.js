@@ -4,7 +4,7 @@ import { HERO_MAP } from "./heroes.js";
 
 function soldier(id, suffix) {
   return {
-    id, name: "黄巾兵" + suffix, faction: "黄", color: "#db9f32", emblem: "黄",
+    id, stars: 2, name: "黄巾兵" + suffix, faction: "黄", color: "#db9f32", emblem: "黄",
     stats: { might: 54, intellect: 24, command: 32, troops: 270 },
     skill: {
       id: "rush", name: "猛击", type: "attack", kind: "single_strike",
