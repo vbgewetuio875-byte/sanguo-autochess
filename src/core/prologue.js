@@ -1,6 +1,7 @@
+import { trainedHero } from "./training.js";
 import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE, BOSS } from "./stages.js";
 import { runBattle } from "./battle.js";
-import { assignHeroToSlot, createEmptyFormation } from "./rules.js";
+import { assignHeroToSlot, createEmptyFormation, cloneFormation, MAX_STARTERS, MAX_RESERVES } from "./rules.js";
 import { HERO_MAP } from "./heroes.js";
 
 function soldier(id, suffix) {
@@ -89,10 +90,37 @@ const encounters = {
     { ...MAGE, stats: { ...MAGE.stats, intellect: 120, troops: 640 } }] }
 };
 
+// 只修改本场编队副本。已上阵的诸葛亮保留副将，副将位的诸葛亮临时转任主将。
+export function withStrategist(formation) {
+  const copy = cloneFormation(formation);
+  const squads = [...copy.starters, ...copy.reserves].filter(s => s.mainId);
+  const mainId = "zhugeliang";
+  const lead = squads.find(s => s.mainId === mainId) || { mainId, deputyIds: [] };
+  for (const squad of squads) squad.deputyIds = squad.deputyIds.filter(id => id !== mainId);
+  const ordered = [lead, ...squads.filter(s => s !== lead)];
+  const result = createEmptyFormation();
+  ordered.slice(0, MAX_STARTERS).forEach((s,i) => { result.starters[i] = s; });
+  result.reserves = ordered.slice(MAX_STARTERS, MAX_STARTERS + MAX_RESERVES);
+  return result;
+}
+
+function strategist(owned) {
+  const guest = trainedHero("zhugeliang", { level: 35, skill: 5 });
+  if (!owned) return guest;
+  for (const key of Object.keys(guest.stats)) guest.stats[key] = Math.max(guest.stats[key], owned.stats[key]);
+  if (owned.skill.level > guest.skill.level) guest.skill = owned.skill;
+  guest.level = Math.max(guest.level, owned.level || 1);
+  return guest;
+}
+
 export function chapterEncounter(key, heroMap, playerFormation) {
   if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation);
   if (!Object.hasOwn(encounters, key)) throw new Error("未知关卡");
   const { seed, units: enemies } = encounters[key];
+  if (key === BOSS) {
+    playerFormation = withStrategist(playerFormation);
+    heroMap = { ...heroMap, zhugeliang: strategist(heroMap.zhugeliang) };
+  }
   const enemyFormation = createEmptyFormation();
   enemies.forEach((unit, i) => { enemyFormation.starters[i].mainId = unit.id; });
   return runBattle({ heroMap, playerFormation, enemyFormation,

@@ -1,7 +1,7 @@
 import { playerProgress, formationUnlocked } from "../src/core/player.js";
 import { assert, assertEqual, test } from "./runner.js";
 import { normalizeTraining } from "../src/core/training.js";
-import { beginStage, ELITE, VANGUARD, BARRICADE, PROLOGUE, remaining, settleBattle } from "../src/core/stages.js";
+import { beginStage, BOSS, ELITE, VANGUARD, BARRICADE, PROLOGUE, remaining, settleBattle } from "../src/core/stages.js";
 
 test("关卡", "首次胜利奖励元宝，重新读档后重复胜利只发普通奖励", () => {
   const d = beginStage(normalizeTraining(), PROLOGUE, "day1");
@@ -109,4 +109,27 @@ test("精英关", "首胜与重复胜利可掉落，铜银互斥，碎片独立�
   const forbidden = {next:() => { throw Error("普通关和失败不得抽取"); }};
   settleBattle(saved,"enemy",ELITE,forbidden);
   settleBattle(saved,"player",VANGUARD,forbidden);
+});
+
+test("序章首领", "限次五次，首通一百元宝，重复胜利只发日常掉落", () => {
+  const stages = Object.fromEntries(Array.from({length:6}, (_,i)=>["prologue-"+(i+1),{cleared:true}]));
+  let d = normalizeTraining({ owned:["luzhi"], gear:{}, yuanbao:0, stages });
+  const rng = (...values) => ({ next:() => values.shift() });
+  for (let i=1; i<=5; i++) {
+    d = beginStage(d,BOSS,"today");
+    assertEqual(remaining(d,BOSS,"today"),5-i);
+  }
+  assert(beginStage(d,BOSS,"today") === d);
+  assertEqual(remaining(d,BOSS,"tomorrow"),5);
+  assert(settleBattle(d,"enemy",BOSS,rng(0)).next === d);
+  const first = settleBattle(d,"player",BOSS,rng(0.29,0,0.29,0));
+  assertEqual(first.next.yuanbao,100);
+  assert(first.summary.includes("元宝 +100"));
+  assertEqual(first.next.shards.yellowchief,1);
+  assertEqual(first.next.gear.weapon0.level,1);
+  const second = settleBattle(normalizeTraining(first.next),"player",BOSS,rng(0.30,0.5,0.30));
+  assertEqual(second.next.yuanbao,100);
+  assertEqual(second.next.gear.mount1.level,1);
+  assertEqual(second.next.shards.yellowchief,1);
+  assert(!settleBattle(d,"player",BOSS,rng(0.38,0.30)).summary.includes("首领掉落"));
 });

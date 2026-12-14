@@ -49,3 +49,10 @@
   .actor.right { right:-13% }
   .header-links .header-link { display:none }
 }
+.finale .actor { max-height:83%; object-fit:contain; object-position:bottom }
+.finale .speech { max-height:64%; overflow-y:auto }
+.finale .speech p { min-height:3.2em }
+@media (max-height:460px) {
+  .finale .actor { bottom:26%; max-height:64% }
+  .finale .speech p { line-height:1.35; min-height:2.7em }
+}

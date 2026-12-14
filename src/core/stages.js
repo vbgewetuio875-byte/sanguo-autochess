@@ -1,3 +1,4 @@
+import { HEROES, HERO_MAP } from "./heroes.js";
 import { grantPlayerXP, normalizeXP } from "./player.js";
 import { grantRewards, grantBronze, ITEMS, addGear, bagFull } from "./equipment.js";
 
@@ -17,14 +18,18 @@ export function unlocked(data, key) {
 }
 
 export const DAILY_LIMIT = 99;
-export const dailyLimit = key => key === ELITE || key === BOSS ? 10 : DAILY_LIMIT;
+export const dailyLimit = key => key === BOSS ? 5 : key === ELITE ? 10 : DAILY_LIMIT;
 export const DROP_RATES = { bronze: 10, silver: 1, shard: 10 };
 
-function eliteLoot(grant, rng) {
+export const BOSS_RATES = { bronze: 30, silver: 8, shard: 30 };
+const threeStars = HEROES.filter(h => h.stars === 3);
+
+function stageLoot(grant, rng, boss) {
+  const rates = boss ? BOSS_RATES : DROP_RATES;
   const next = { ...grant.next, shards: { ...grant.next.shards } };
   const drops = [];
   const roll = rng.next() * 100;
-  const tier = roll < DROP_RATES.bronze ? 0 : roll < DROP_RATES.bronze + DROP_RATES.silver ? 1 : -1;
+  const tier = roll < rates.bronze ? 0 : roll < rates.bronze + rates.silver ? 1 : -1;
   if (tier >= 0) {
     const pool = ITEMS.filter(item => item.tier === tier);
     const item = pool[Math.floor(rng.next() * pool.length)];
@@ -35,11 +40,12 @@ function eliteLoot(grant, rng) {
       drops.push(label);
     }
   }
-  if (rng.next() * 100 < DROP_RATES.shard) {
-    next.shards.yellowchief += 1;
-    drops.push("黄巾统领碎片 ×1");
+  if (rng.next() * 100 < rates.shard) {
+    const hero = boss ? threeStars[Math.floor(rng.next() * threeStars.length)] : HERO_MAP.yellowchief;
+    next.shards[hero.id] += 1;
+    drops.push(hero.name + "碎片 ×1");
   }
-  return { next, summary: grant.summary + (drops.length ? " · 精英掉落 " + drops.join("、") : "") };
+  return { next, summary: grant.summary + (drops.length ? (boss ? " · 首领掉落 " : " · 精英掉落 ") + drops.join("、") : "") };
 }
 
 export function normalizeStages(data) {
@@ -76,16 +82,17 @@ export function settleBattle(data, winner, key = null, rng = null) {
   if (winner !== "player") return { next: data, summary: "未获胜，本场无奖励" };
   const rewards = grantRewards(data, true);
   const basic = key ? grantPlayerXP(rewards) : rewards;
-  const grant = key === ELITE && rng ? eliteLoot(basic, rng) : basic;
+  const grant = (key === ELITE || key === BOSS) && rng ? stageLoot(basic, rng, key === BOSS) : basic;
   if (!key || data.stages[key]?.cleared) return grant;
   const stages = { ...data.stages, [key]: { ...data.stages[key], cleared: true } };
   const gift = key === SORCERY;
+  const yuanbao = key === BOSS ? 100 : 20;
   return {
-    next: { ...grant.next, stages, gear: gift ? grantBronze(data.gear) : grant.next.gear, yuanbao: data.yuanbao + 20,
+    next: { ...grant.next, stages, gear: gift ? grantBronze(data.gear) : grant.next.gear, yuanbao: data.yuanbao + yuanbao,
       guide: key === PROLOGUE && data.guide === "first" ? "victory"
         : key === PURSUIT && data.owned.includes("luzhi") ? "train"
         : gift && data.owned.includes("luzhi") ? "oath" : data.guide,
       prologueCleared: key === PROLOGUE || data.prologueCleared },
-    summary: "首次通关 · 元宝 +20 · " + grant.summary
+    summary: "首次通关 · 元宝 +" + yuanbao + " · " + grant.summary
   };
 }

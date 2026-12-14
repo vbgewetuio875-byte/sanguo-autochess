@@ -1,4 +1,4 @@
-import { ROUTE, remaining, unlocked, dailyLimit, ELITE, BOSS, DROP_RATES } from "../core/stages.js";
+import { ROUTE, remaining, unlocked, dailyLimit, ELITE, BOSS, BOSS_RATES, DROP_RATES } from "../core/stages.js";
 import { getPortraitUrl } from "./portraits.js";
 
 // 每段对白只在用户继续后推进。存档在各段之间记录进度。
@@ -86,7 +86,7 @@ export function stageMenu({ data, today, ready, enter, close }) {
         <button class="volume" data-volume="1" disabled><small>第一章</small><b>黄巾之乱</b><span>${lock}未开放</span></button>
       </div>`}
       <footer role="status">${guide ? (map ? (guidedIndex === 3 ? "卢植　「随我迎战黄巾统领！」" : guidedIndex === 2 ? "卢植　「准备妥当了，随我去第三关！」" : "卢植　「追兵来了，快进入第二关！」") : "请选择序章「初临三国」") :
-        map ? `<button data-loot>每日次数与精英掉落说明　ⓘ</button>` : "选择章节"}</footer>`;
+        map ? `<button data-loot>每日次数与掉落说明　ⓘ</button>` : "选择章节"}</footer>`;
     if (guide) d.querySelector(map ? `[data-stage="${guidedIndex}"]` : "[data-volume]").classList.add("guide-target");
   }
   function route() {
@@ -119,10 +119,11 @@ export function stageMenu({ data, today, ready, enter, close }) {
     if (b.hasAttribute("data-loot")) {
       const info = document.createElement("dialog");
       info.className = "training guide-stages";
-      info.innerHTML = `<header><h2>每日挑战与精英掉落</h2><button aria-label="关闭">×</button></header>
-        <p>普通关每日各 99 次，精英关和首领关各 10 次。北京时间零点刷新，开战扣次，重播不扣次。</p>
+      info.innerHTML = `<header><h2>每日挑战与掉落</h2><button aria-label="关闭">×</button></header>
+        <p>普通关每日各 99 次，精英关各 10 次，首领关各 5 次。北京时间零点刷新，开战扣次，重播不扣次。</p>
         <p>第四关胜利有 ${DROP_RATES.bronze}% 概率获得铜装、${DROP_RATES.silver}% 概率获得银装，至多一件。同名装备可重复获得，背包最多存放 50 件，满时需先清理。</p>
-        <p>另有 ${DROP_RATES.shard}% 概率获得三星黄巾统领碎片 ×1，可与装备同时掉落。</p>`;
+        <p>另有 ${DROP_RATES.shard}% 概率获得三星黄巾统领碎片 ×1，可与装备同时掉落。</p>
+        <p>第七关首通奖励 100 元宝。每次获胜有 ${BOSS_RATES.bronze}% 概率掉落铜装、${BOSS_RATES.silver}% 概率掉落银装，另有 ${BOSS_RATES.shard}% 概率获得随机三星武将碎片 ×1。</p>`;
       d.append(info);
       info.querySelector("button").onclick = () => info.close();
       info.onclose = () => info.remove();

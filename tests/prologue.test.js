@@ -3,7 +3,7 @@ import { createEmptyFormation } from "../src/core/rules.js";
 import { createPlaybackController } from "../src/ui/playback.js";
 import { showPrologue } from "../src/ui/prologue.js";
 import { test, assertEqual, assert, assertDeepEqual } from "./runner.js";
-import { chapterEncounter, MAGE, firstEncounter } from "../src/core/prologue.js";
+import { chapterEncounter, withStrategist, MAGE, firstEncounter } from "../src/core/prologue.js";
 import { normalizeTraining, trainingMap, trainLuzhi, prepareElite } from "../src/core/training.js";
 import { getPortraitUrl } from "../src/ui/portraits.js";
 
@@ -28,6 +28,10 @@ test("初临三国", "第七关张曼成居中，统领和力士护阵，首领�
     ranks:{luzhi:{level:38,skill:7},yellowchief:{level:20}},
     gear:Object.fromEntries(["weapon","armor","pouch","mount"].map(type=>[type+"0",{level:8,owner:"luzhi"}]))});
   const battle = chapterEncounter(ROUTE[6],trainingMap(data),team);
+  const allies = battle.events[0].units.filter(u=>u.side==="player");
+  assertDeepEqual(allies.map(u=>u.heroId),["zhugeliang","luzhi","yellowchief"]);
+  assertEqual(team.starters[0].mainId,"luzhi");
+  assert(!data.owned.includes("zhugeliang"));
   const enemies = battle.events[0].units.filter(u=>u.side==="enemy");
   assertDeepEqual(enemies.map(u=>[u.slotIndex,u.name]),[[0,"黄巾统领"],[1,"张曼成"],[2,"黄巾力士"]]);
   assertEqual(enemies[1].stars,4);
@@ -104,7 +108,7 @@ test("战斗操作", "设置暂停、取消恢复、确认只判负一次，新�
   }
 });
 
-test("初临三国", "未胜不能跳关，四关独立结算且重新载入仍解锁", () => {
+test("初临三国", "未胜不能跳关，各关独立结算且重新载入仍解锁", () => {
   let data = normalizeTraining();
   for (const [i, key] of ROUTE.entries()) {
     assert(unlocked(data, key));
@@ -117,7 +121,7 @@ test("初临三国", "未胜不能跳关，四关独立结算且重新载入仍�
     assert(!loss.stages[key].cleared);
     if (ROUTE[i+1]) assert(!unlocked(loss, ROUTE[i+1]));
     data = normalizeTraining(settleBattle(started, "player", key).next);
-    assertEqual(data.yuanbao, 20 * (i + 1));
+    assertEqual(data.yuanbao, i === 6 ? 220 : 20 * (i + 1));
   }
 });
 
@@ -222,4 +226,22 @@ test("初临三国", "五六关二星力士独立站位与难度", () => {
     }
     assertEqual(battle.winner,"player");
   }
+});
+
+test("序章首领", "助战兼容原主将、副将、满编后备，原编队不变", () => {
+  const squad = mainId => ({mainId,deputyIds:[]});
+  const team = { starters:["luzhi","guanyu","zhangfei"].map(squad),
+    reserves:["zhouyu","guojia","caocao"].map(squad) };
+  const ids = f => [...f.starters,...f.reserves].map(s=>s.mainId);
+  assertDeepEqual(ids(withStrategist(team)),["zhugeliang","luzhi","guanyu","zhangfei","zhouyu","guojia"]);
+  assertEqual(team.reserves[2].mainId,"caocao");
+  team.starters[0].deputyIds.push("zhugeliang");
+  assertDeepEqual(withStrategist(team).starters[1].deputyIds,[]);
+  assertDeepEqual(team.starters[0].deputyIds,["zhugeliang"]);
+  team.starters[0].deputyIds = [];
+  team.reserves[1] = {mainId:"zhugeliang",deputyIds:["liubei"]};
+  const next = withStrategist(team);
+  assertDeepEqual(next.starters[0],team.reserves[1]);
+  assertEqual(ids(next).filter(id=>id==="zhugeliang").length,1);
+  assertEqual(next.reserves[2].mainId,"caocao");
 });
