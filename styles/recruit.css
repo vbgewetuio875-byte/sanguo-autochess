@@ -1,0 +1,85 @@
+.recruits, .hire-details {
+  padding:0; border:0; color:#fff1ca; font:16px/1.5 "KaiTi","STKaiti",serif;
+  background:#101d2a; margin:auto;
+}
+.recruits {
+  width:100vw; height:100dvh; max-width:none; max-height:none; overflow:hidden;
+  background:linear-gradient(#080e1ab3,transparent 22%),url("../assets/story/recruit.jpg") center/cover #101d2a;
+}
+.recruits button {
+  border:1px solid #cfaa66; background:#102238ec; color:#ffe3a4; border-radius:5px;
+  font:inherit; font-weight:bold; padding:6px 13px; cursor:pointer;
+  box-shadow:inset 0 0 0 3px #09102155,0 3px 10px #0006;
+}
+.recruits button:enabled:hover { filter:brightness(1.18) }
+.recruits button:enabled:active { transform:translateY(1px) }
+.recruits header { display:flex; align-items:center; gap:12px; padding:12px 3vw; position:relative; z-index:1 }
+.recruits h2 { margin:0; letter-spacing:.08em; font-size:clamp(18px,2.3vw,30px); text-shadow:0 2px 5px #000 }
+.recruits [data-close], .hire-details header button { font:26px/1 serif; width:40px; height:40px; padding:0; border-radius:50% }
+.hire-wallet { margin-left:auto; font:14px/2 system-ui; padding:0 16px; border-radius:20px; background:#080f1dcc }
+.recruits b { color:#ffcf72; font-variant-numeric:tabular-nums }
+.hire-scene { position:absolute; inset:12% 0 0; display:flex; justify-content:center; pointer-events:none }
+.hire-scene img { width:47%; height:100%; object-fit:contain; object-position:50% bottom; filter:drop-shadow(1px 3px 12px #0c14227a) }
+.recruits nav { position:absolute; top:16%; left:50%; transform:translateX(-50%); display:flex; gap:6px; white-space:nowrap }
+.recruits nav button { padding:8px clamp(12px,2vw,32px); letter-spacing:.1em }
+.recruits [aria-pressed=true], .recruits [data-ten] {
+  background:linear-gradient(#b2482a,#751e19); color:#fff0bc; border-color:#ffe098;
+  box-shadow:inset 0 0 0 3px #791f19,inset 0 0 0 4px #d48b50,0 2px 12px #341000aa;
+}
+.recruits footer {
+  position:absolute; inset:auto 0 0; text-align:center; padding:6vh 10px max(4vh,env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,#07111fcb 45%,#070f1a);
+}
+.hire-pity { display:inline-block; background:linear-gradient(90deg,transparent,#081526ef 16% 84%,transparent); padding:4px 36px; margin-bottom:10px }
+.hire-actions { display:flex; justify-content:center; gap:clamp(6px,2vw,24px) }
+.hire-actions button { width:min(30vw,188px); min-height:56px; padding:5px; font-size:clamp(15px,2vw,21px) }
+.hire-actions small { display:block; font:14px/1.4 system-ui }
+.hire-actions [data-method=free] { background:linear-gradient(#287078,#123343); color:#ffeca9 }
+.hire-actions [data-method]:not([data-ten],[data-method=free]) { background:linear-gradient(#ffe6aa,#d59843); color:#42240b }
+.hire-actions button:disabled { cursor:default; filter:saturate(.28) brightness(.79); font-variant-numeric:tabular-nums }
+.hire-details {
+  width:min(760px,94vw); max-height:90dvh; overflow:hidden; border:1px solid #ddb66b; border-radius:10px;
+  box-shadow:0 18px 80px #0009; background:linear-gradient(150deg,#20364b,#091523);
+}
+.hire-details[open] { display:flex; flex-direction:column }
+.hire-details::backdrop { background:#030915bb; backdrop-filter:blur(5px) }
+.hire-details header { justify-content:space-between; border-bottom:1px solid #c4a26270; padding:9px 16px }
+.hire-details h2 { font-size:20px }
+.hire-scroll { overflow:auto; padding:14px; overscroll-behavior:contain }
+.hire-details h3 { margin:0 0 8px; color:#ffe1a3; font-size:18px }
+.hire-details p { font:14px/1.6 system-ui; margin:10px 0; color:#ebedf2 }
+.hire-rates { display:flex; gap:6px; text-align:center }
+.hire-rates span { flex:1; padding:6px 0; background:#030c1a77; border-block:1px solid #c3a16266 }
+.hire-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:7px }
+.hire-list article { display:grid; justify-items:center; gap:3px; padding:10px 0; background:#ffffff08; border:1px solid #cbab6544; border-radius:6px; font-size:14px }
+.hire-list img { display:block; width:78px; border-radius:9px }
+.hire-list article:only-child img { width:min(154px,30vh) }
+.hire-list span, .hire-details small { color:#becfe1; font:12px/1.5 system-ui }
+.hire-list small { color:#9aebce }
+@media (orientation:portrait) {
+  .hire-scene { inset:22% -12% 12% }
+  .hire-scene img { width:57%; flex-shrink:0; margin-inline:-3.5%; object-position:center }
+  .recruits nav { top:17% }
+  .recruits footer { padding-top:16vh; background:linear-gradient(transparent,#07111fea 50%,#070f1a) }
+}
+@media(max-width:640px) {
+  .recruits > header { flex-wrap:wrap; gap:7px; padding:8px 10px }
+  .hire-wallet { order:1; margin:auto; font-size:13px }
+  .recruits [data-info] { margin-left:auto }
+  .hire-pity { padding:4px 18px; font-size:14px }
+  .hire-list { grid-template-columns:repeat(auto-fit,minmax(86px,1fr)) }
+  .hire-list img { width:70px }
+}
+@media(max-height:500px) {
+  .recruits > header { padding:5px 10px; flex-wrap:nowrap; font-size:14px }
+  .hire-wallet { order:0; padding:0 8px; font-size:12px; margin:0 0 0 auto }
+  .recruits nav { top:17%; font-size:14px }
+  .recruits nav button { padding:6px 14px }
+  .recruits footer { padding-bottom:8px }
+  .hire-pity { margin-bottom:4px; font-size:14px }
+  .hire-actions button { min-height:46px; padding:2px; font-size:16px }
+  .hire-actions small { font-size:12px }
+}
+@media(max-width:480px) and (max-height:500px) {
+  .recruits > header h2 { display:none }
+}
