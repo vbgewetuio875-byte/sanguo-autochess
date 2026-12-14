@@ -83,3 +83,7 @@ sanguo-autochess/
 ## 主页与方向
 
 src/ui/home.js 通过回调使用当前档资料、养成数据和战斗音效实例。src/ui/viewport.js 读取 sanguo.layout，首次手动指定方向时通过 sessionStorage 一次性恢复当前档，并在同源 iframe 内运行游戏，使媒体查询、弹窗与 Canvas 共用方向。桌面横向窗口切换竖屏后居中显示，触屏设备方向不符时旋转游戏视口。
+
+## 玩家经验与军帐
+
+src/core/player.js 管理累计 playerXP、解锁等级、阵容限制和奖励摘要。src/core/stages.js 在关卡胜利时发放经验。src/main.js 按存档过滤编队并校验上阵和开战，敌方不受玩家等级影响。编队仍采用三首发与有序后备数组，后备上限现为三人。src/ui/formation.js 和 styles/formation.css 渲染军帐，装备操作复用养成模块。

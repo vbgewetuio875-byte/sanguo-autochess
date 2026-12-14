@@ -9,7 +9,7 @@ import {
 } from "./heroes.js";
 
 export const MAX_STARTERS = 3;
-export const MAX_RESERVES = 2;
+export const MAX_RESERVES = 3;
 export const MAX_DEPUTIES = 3;
 export const MAX_ROUNDS = 50;
 export const COMMAND_DEFENSE_PCT = 30;
@@ -125,7 +125,7 @@ export function calculateDamage(attackerStats, defenderStats, multiplier = 1, op
   };
 }
 
-// ===== 3 首发 + 0~2 后备编队结构工具 =====
+// ===== 3 首发 + 0~3 后备编队结构工具 =====
 
 export function createEmptySquad() {
   return { mainId: null, deputyIds: [] };

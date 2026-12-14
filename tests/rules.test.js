@@ -86,7 +86,7 @@ test("四维与公式", "普攻武智取高（相等标武/智仅结算一次）
 test("编队规则", "技能分布严格为 攻击4/控场4/卖血3/被动1，新默认双方 3+2 编队完全合法且副将零属性加成", () => {
   assertEqual(HEROES.length, 14);
   assertEqual(MAX_STARTERS, 3);
-  assertEqual(MAX_RESERVES, 2);
+  assertEqual(MAX_RESERVES, 3);
   assertEqual(MAX_DEPUTIES, 3);
 
   const counts = { attack: 0, control: 0, counter: 0, passive: 0 };
@@ -169,17 +169,18 @@ test("MVP-1.4 编队专项", "[专项#02] 空首发拦截、超限后备拦截�
   const noStarterBattle = validateFormation(onlyReserve, HERO_MAP, { requireAtLeastOneStarter: true });
   assert(!noStarterBattle.ok && noStarterBattle.errors.some((e) => e.includes("至少需要配置 1 名首发主将")), "仅配置后备不得开战");
 
-  // 2) 超限后备（3 名后备 > MAX_RESERVES=2）拦截
+  // 2) 超限后备（4 名后备 > MAX_RESERVES=3）拦截
   const tooManyReserves = {
     starters: [{ mainId: "guanyu", deputyIds: [] }, createEmptySquad(), createEmptySquad()],
     reserves: [
       { mainId: "zhangfei", deputyIds: [] },
       { mainId: "dianwei", deputyIds: [] },
-      { mainId: "zhaoyun", deputyIds: [] }
+      { mainId: "zhaoyun", deputyIds: [] },
+      { mainId: "liubei", deputyIds: [] }
     ]
   };
   const overRes = validateFormation(tooManyReserves, HERO_MAP, { requireAtLeastOneStarter: true });
-  assert(!overRes.ok && overRes.errors.some((e) => e.includes("后备武将最多配置 2 名")), "超过 2 名后备必须拦截");
+  assert(!overRes.ok && overRes.errors.some((e) => e.includes("后备武将最多配置 3 名")), "超过 3 名后备必须拦截");
 
   // 3) 跨区（首发与后备）重复武将拦截
   const crossDup = {

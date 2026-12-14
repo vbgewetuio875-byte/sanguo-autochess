@@ -1,3 +1,4 @@
+import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
 import { ITEMS, TYPES, bonus } from "../core/equipment.js";
@@ -130,7 +131,7 @@ export function createHome(options) {
   const root = document.createElement("main");
   root.id = "capital";
   root.hidden = true;
-  root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><strong></strong><span>✎</span></button>
+  root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span></div></header>
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
     <footer><div class="chapter"><small>序 章　 /　 第 一 关</small><h1>陌路初逢</h1>
@@ -140,6 +141,7 @@ export function createHome(options) {
   const shell = document.querySelector(".app-shell");
   function refresh() {
     root.querySelector("strong").textContent = name;
+    root.querySelector("header small").textContent = playerProgress(data()).label;
     root.querySelector("img").src = image(avatar);
     const [silver, gold] = root.querySelectorAll(".purse b");
     silver.textContent = data().silver;
@@ -156,7 +158,7 @@ export function createHome(options) {
       refresh();
     }),
     story: () => { hide(); options.story(); },
-    formation: hide,
+    formation: () => { hide(); options.formation(); },
     train: options.train,
     recruit: options.recruit,
     atlas: () => collection(data(), false),

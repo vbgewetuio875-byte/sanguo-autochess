@@ -1,536 +1,173 @@
-// 编队界面模块（MVP-1.4：最多 3 首发 + 最多 2 后备有序队列、互斥高亮/禁用、4 技能槽与详情卡）
+import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
+import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
+import { TYPES, equipped } from "../core/equipment.js";
+import { canAssignHeroToSlot, createEmptyFormation } from "../core/rules.js";
 
-import {
-  HERO_MAP,
-  PRESET_ENEMY_FORMATION,
-  SKILL_TYPE_META,
-  SKILL_TYPE_ORDER,
-  getHeroById
-} from "../core/heroes.js";
-import {
-  MAX_DEPUTIES,
-  MAX_RESERVES,
-  MAX_STARTERS,
-  canAssignHeroToSlot,
-  createEmptySquad,
-  getEffectivePowerInfo,
-  getSquadBaseStats,
-  getSquadSkillSlots,
-  getTeamUsedHeroIds,
-  validateFormation
-} from "../core/rules.js";
-import {
-  bindPortraitFallbacks,
-  getFactionTheme,
-  renderQualityFrameSvg,
-  renderPortraitMarkup
-} from "./portraits.js";
-
-function getHeroPlacementLabel(formation, heroId) {
-  const starters = formation?.starters || [];
-  for (let i = 0; i < starters.length; i += 1) {
-    if (starters[i].mainId === heroId) return `首${i + 1}主将`;
-    const depIdx = starters[i].deputyIds.indexOf(heroId);
-    if (depIdx >= 0) return `首${i + 1}副${depIdx + 1}`;
-  }
-  const reserves = formation?.reserves || [];
-  for (let i = 0; i < reserves.length; i += 1) {
-    if (reserves[i].mainId === heroId) return `备${i + 1}主将`;
-    const depIdx = reserves[i].deputyIds.indexOf(heroId);
-    if (depIdx >= 0) return `备${i + 1}副${depIdx + 1}`;
-  }
-  return "";
+function chains(level) {
+  const links = Array.from({length: 8}, (_, i) =>
+    `<rect x="${i*18-21}" y="44" width="25" height="12" rx="6" fill="none" stroke="${i%2 ? "#8493a5" : "#d5dde4"}" stroke-width="4"/>`).join("");
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(45 50 50)">${links}</g>
+    <g transform="rotate(-45 50 50)">${links}</g></svg><span>Lv.${level}</span>`;
 }
 
-function escapeHtml(text) {
-  return String(text)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+function modal(title, body) {
+  const d = document.createElement("dialog");
+  d.className = "training court camp-modal";
+  d.innerHTML = `<header><h2>${title}</h2><button aria-label="关闭">×</button></header>${body}`;
+  document.body.append(d);
+  d.querySelector("header button").onclick = () => d.close();
+  d.onclose = () => d.remove();
+  d.showModal();
+  return d;
 }
 
-export function createFormationView(container, callbacks, options = {}) {
-  const { basePath = "./", playerMap = HERO_MAP } = options;
-  bindPortraitFallbacks(container);
-  let state = {
-    formation: { starters: [], reserves: [] },
-    selectedHeroId: Object.keys(playerMap)[0],
-    activeFilter: "all",
-    seed: 20261212,
-    saveStatus: "unsaved",
-    saveDetail: "",
-    notice: "",
-    noticeType: "info"
-  };
+export function createFormationView(root, actions, options = {}) {
+  const { playerMap = HERO_MAP, basePath = "./", getData = () => ({playerXP:0}) } = options;
+  const state = { formation: createEmptyFormation(), notice:"" };
+  let index = 0;
+  const portrait = id => basePath + "assets/portraits/" + id + ".png";
+  const thumb = id => `<img src="${portrait(id)}" alt="${playerMap[id].name}" draggable="false">`;
+  const section = () => index < 3 ? "starters" : "reserves";
+  const squad = () => state.formation[section()][index % 3];
+  const hero = () => playerMap[squad()?.mainId];
+  const message = text => { root.querySelector("[role=status]").textContent = text; };
 
-  function setState(partial) {
-    state = { ...state, ...partial };
-    render();
-  }
-
-  function renderRoster() {
-    const usedIds = getTeamUsedHeroIds(state.formation);
-    const filtered =
-      state.activeFilter === "all"
-        ? Object.values(playerMap)
-        : Object.values(playerMap).filter((h) => h.skill.type === state.activeFilter);
-
-    const filterBtns = [
-      { id: "all", label: "全部" },
-      ...SKILL_TYPE_ORDER.map((t) => ({ id: t, label: SKILL_TYPE_META[t].name }))
-    ]
-      .map(
-        (f) =>
-          `<button type="button" class="filter-chip ${state.activeFilter === f.id ? "is-active" : ""}" data-action="filter" data-filter="${f.id}">${f.label}</button>`
-      )
-      .join("");
-
-    const cards = filtered
-      .map((hero) => {
-        const isSelected = state.selectedHeroId === hero.id;
-        const placement = getHeroPlacementLabel(state.formation, hero.id);
-        const typeMeta = SKILL_TYPE_META[hero.skill.type];
-        const powerInfo = getEffectivePowerInfo(hero.stats);
-        return `
-          <button
-            type="button"
-            class="hero-card ${isSelected ? "is-selected" : ""} ${usedIds.has(hero.id) ? "is-assigned" : ""}"
-            data-action="select-hero"
-            data-hero-id="${hero.id}"
-            aria-pressed="${isSelected ? "true" : "false"}"
-          >
-            ${renderPortraitMarkup({
-              heroId: hero.id,
-              name: hero.name,
-              emblem: hero.emblem,
-              color: hero.color,
-              className: "roster-portrait-thumb",
-              basePath,
-              slotToken: `roster-${hero.id}`
-            })}
-            <span class="hero-card-info">
-              <span class="hero-card-top">
-                <strong>${escapeHtml(hero.name)} Lv.${hero.level || 1}</strong>
-                <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span>
-                <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.short)}</span>
-              </span>
-              <span class="hero-card-skill">${escapeHtml(hero.skill.name)} · ${escapeHtml(powerInfo.powerLabel)}${powerInfo.power}</span>
-              <span class="hero-card-stats">
-                <span class="${powerInfo.powerType === "might" || powerInfo.powerType === "hybrid" ? "stat-hi" : ""}">武${hero.stats.might}</span>
-                <span class="${powerInfo.powerType === "intellect" || powerInfo.powerType === "hybrid" ? "stat-hi" : ""}">智${hero.stats.intellect}</span>
-                <span>统${hero.stats.command}</span>
-                <span>兵${hero.stats.troops}</span>
-              </span>
-              ${placement ? `<span class="placement-badge">${escapeHtml(placement)}</span>` : ""}
-            </span>
-          </button>
-        `;
-      })
-      .join("");
-
-    return `
-      <section class="panel panel-roster" aria-label="武将池">
-        <div class="panel-header">
-          <h2>武将池</h2><button class="train-open" data-action="train">武将养成</button>
-          <span class="hint-text">点选武将后点击席位放入</span>
-        </div>
-        <div class="filter-bar">${filterBtns}</div>
-        <div class="roster-grid">${cards}</div>
-      </section>
-    `;
-  }
-
-  function renderSlotButton(section, squadIndex, role, slotIndex, squad) {
-    const occupiedHeroId =
-      role === "main" ? squad.mainId : squad.deputyIds[slotIndex] || null;
-    const selectedHero = getHeroById(state.selectedHeroId, playerMap);
-    const occupiedHero = getHeroById(occupiedHeroId, HERO_MAP);
-
-    const check = selectedHero
-      ? canAssignHeroToSlot(
-          state.formation,
-          section,
-          squadIndex,
-          role,
-          slotIndex,
-          selectedHero.id,
-          HERO_MAP
-        )
-      : { ok: false, reason: "请先在左侧选择一名武将" };
-
-    const isMain = role === "main";
-    const slotLabel = isMain ? "主将" : `副将 ${slotIndex + 1}`;
-    const isBlocked = Boolean(!check.ok);
-    const stateClass = selectedHero
-      ? check.ok
-        ? "is-eligible"
-        : "is-blocked"
-      : isBlocked
-        ? "is-blocked"
-        : "";
-
-    const content = occupiedHero
-      ? `
-        <span class="slot-hero-line">
-          ${renderPortraitMarkup({
-            heroId: occupiedHero.id,
-            name: occupiedHero.name,
-            emblem: occupiedHero.emblem,
-            color: occupiedHero.color,
-            className: isMain ? "slot-main-portrait-thumb" : "slot-deputy-portrait-thumb",
-            basePath,
-            slotToken: `slot-${section}-${squadIndex}-${role}-${slotIndex}-${occupiedHero.id}`
-          })}
-          <strong>${escapeHtml(occupiedHero.name)}</strong>
-          <span class="skill-pill type-${occupiedHero.skill.type}">${escapeHtml(SKILL_TYPE_META[occupiedHero.skill.type].short)}</span>
-        </span>
-        <span class="slot-skill-name">${escapeHtml(occupiedHero.skill.name)}</span>
-      `
-      : `<span class="slot-empty-text">${isBlocked && check.reason ? escapeHtml(check.reason) : "空位（点此放入）"}</span>`;
-
-    const reasonHtml =
-      selectedHero && !check.ok && occupiedHero
-        ? `<span class="slot-reason">${escapeHtml(check.reason)}</span>`
-        : selectedHero && check.ok
-          ? `<span class="slot-ok-tip">${occupiedHero ? `替换为 ${escapeHtml(selectedHero.name)}` : `放入 ${escapeHtml(selectedHero.name)}`}</span>`
-          : "";
-
-    const removeBtn = occupiedHero
-      ? `<button type="button" class="slot-remove-btn" data-action="remove-slot" data-section="${section}" data-squad="${squadIndex}" data-role="${role}" data-slot="${slotIndex}" aria-label="卸下${escapeHtml(occupiedHero.name)}" title="卸下">×</button>`
-      : "";
-
-    return `
-      <div class="slot-wrap ${isMain ? "slot-wrap-main" : "slot-wrap-deputy"}">
-        <button
-          type="button"
-          class="slot-btn ${isMain ? "slot-main" : "slot-deputy"} ${occupiedHero ? "is-filled" : ""} ${stateClass}"
-          data-action="assign-slot"
-          data-section="${section}"
-          data-squad="${squadIndex}"
-          data-role="${role}"
-          data-slot="${slotIndex}"
-          ${isBlocked ? "disabled" : ""}
-        >
-          <span class="slot-role-label">${slotLabel}</span>
-          ${content}
-          ${reasonHtml}
-        </button>
-        ${removeBtn}
-      </div>
-    `;
-  }
-
-  function renderSquadCard(section, squad, squadIndex) {
-    const isStarter = section === "starters";
-    const skillSlots = getSquadSkillSlots(squad, playerMap);
-    const baseStats = getSquadBaseStats(squad, playerMap);
-    const mainHero = getHeroById(squad.mainId, playerMap);
-    const powerInfo = baseStats ? getEffectivePowerInfo(baseStats) : null;
-
-    const deputyHtml = Array.from({ length: MAX_DEPUTIES }, (_, idx) =>
-      renderSlotButton(section, squadIndex, "deputy", idx, squad)
-    ).join("");
-
-    const fourSkillSlots = SKILL_TYPE_ORDER.map((type) => {
-      const meta = SKILL_TYPE_META[type];
-      const entry = skillSlots[type];
-      return `
-        <div class="effective-skill-slot type-${type} ${entry ? "is-active" : "is-empty"}">
-          <div class="effective-skill-head">
-            <span class="skill-pill type-${type}">${meta.short}</span>
-            ${entry ? `<span class="source-tag">${entry.isMain ? "主" : "副"}·${escapeHtml(entry.hero.name)}</span>` : `<span class="source-tag">空</span>`}
-          </div>
-          <div class="effective-skill-body">
-            ${entry ? `<strong>${escapeHtml(entry.skill.name)} Lv.${entry.skill.level || 1}</strong>` : "—"}
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    const title = isStarter
-      ? `首发第 ${squadIndex + 1} 席`
-      : `后备第 ${squadIndex + 1} 位（顺位 ${squadIndex === 0 ? "①" : "②"}）`;
-
-    return `
-      <article class="squad-card ${isStarter ? "squad-starter" : "squad-reserve"}" data-section="${section}" data-squad-index="${squadIndex}">
-        <div class="squad-card-head">
-          <h3>${title}</h3>
-          <span class="squad-stats-inline">
-            ${
-              baseStats
-                ? `主将 ${escapeHtml(mainHero.name)}：武 ${baseStats.might}${powerInfo.powerType === "might" ? "★" : ""} / 智 ${baseStats.intellect}${powerInfo.powerType === "intellect" ? "★" : ""} / 统 ${baseStats.command} / 兵 ${baseStats.troops}`
-                : isStarter
-                  ? "空席（允许留空，保留对位索引）"
-                  : "待命后备（阵亡按顺位补上）"
-            }
-          </span>
-        </div>
-        <div class="squad-slots-row">
-          ${renderSlotButton(section, squadIndex, "main", 0, squad)}
-          <div class="deputy-grid">${deputyHtml}</div>
-        </div>
-        <div class="effective-skills-grid" aria-label="生效四大技能槽">
-          ${fourSkillSlots}
-        </div>
-      </article>
-    `;
-  }
-
-  function renderCenter() {
-    const check = validateFormation(state.formation, HERO_MAP, {
-      requireAtLeastOneStarter: true
+  function choose(slot = -1) {
+    const role = slot < 0 ? "main" : "deputy";
+    const pos = Math.max(0, slot);
+    const current = slot < 0 ? squad()?.mainId : squad()?.deputyIds[slot];
+    if (index > 3 + state.formation.reserves.length) return message("请按顺序配置后备武将");
+    if (slot >= 0 && !hero()) return message("请先上阵主将");
+    if (slot >= 0 && slot > squad().deputyIds.length) return message("请按顺序配置副将");
+    const rows = Object.values(playerMap).map(h => {
+      const check = canAssignHeroToSlot(state.formation, section(), index % 3, role, pos, h.id, playerMap);
+      return { h, check };
+    }).sort((a,b) => Number(b.check.ok) - Number(a.check.ok));
+    const d = modal(slot < 0 ? "选择主将" : "选择副将", `
+      ${current ? '<button data-remove>卸下' + playerMap[current].name + (slot < 0 ? "及副将" : "") + '</button>' : ""}
+      <div class="camp-pool">${rows.map(({h, check}) =>
+        `<button data-id="${h.id}" ${check.ok ? "" : "disabled"}>${thumb(h.id)}
+          <b>${h.name} · ${h.stars}星</b><small>${SKILL_TYPE_META[h.skill.type].short} · ${h.skill.name}</small>
+          ${check.ok ? "" : `<span>${check.reason}</span>`}</button>`).join("")}</div>`);
+    d.querySelector("[data-remove]")?.addEventListener("click", () => {
+      d.close();
+      actions.onRemove(section(), index % 3, role, pos);
     });
-    const starters = state.formation.starters || Array.from({ length: MAX_STARTERS }, createEmptySquad);
-    const reserves = state.formation.reserves || [];
-    const activeStarterCount = starters.filter((s) => Boolean(s.mainId)).length;
-
-    const startersHtml = starters
-      .map((sq, idx) => renderSquadCard("starters", sq, idx))
-      .join("");
-
-    const reservesHtml = Array.from({ length: MAX_RESERVES }, (_, idx) => {
-      const sq = reserves[idx] || createEmptySquad();
-      return renderSquadCard("reserves", sq, idx);
-    }).join("");
-
-    const saveStatusMeta = {
-      saved: { cls: "save-saved", text: "💾 已自动保存（v2）" },
-      unavailable: { cls: "save-warn", text: "⚠️ 当前仅在本次会话生效" },
-      failed: { cls: "save-failed", text: "⚠️ 保存失败，刷新后可能丢失" },
-      unsaved: { cls: "save-unsaved", text: "○ 当前编队尚未保存" }
-    }[state.saveStatus] || { cls: "save-unsaved", text: "○ 当前编队尚未保存" };
-
-    return `
-      <section class="panel panel-formation" aria-label="我方编队">
-        <div class="panel-header">
-          <h2>我方 3v3 编队（首发 ${activeStarterCount}/${MAX_STARTERS} · 后备 ${reserves.length}/${MAX_RESERVES}）</h2>
-          <div class="formation-toolbar">
-            <label class="seed-field">
-              <span>随机种子</span>
-              <input id="seed-input" type="number" value="${state.seed}" min="1" max="2147483647" step="1" />
-            </label>
-            <button type="button" class="btn-secondary" data-action="reset-default">恢复默认</button>
-            <button type="button" class="btn-secondary" data-action="clear-formation">清空</button>
-          </div>
-        </div>
-
-        ${
-          state.notice
-            ? `<div class="notice-banner notice-${state.noticeType}" role="status" aria-live="polite">${escapeHtml(state.notice)}</div>`
-            : ""
-        }
-
-        <div class="formation-section-block">
-          <div class="section-subhead">
-            <h3>首发战阵（最多 3 席，至少 1 名首发即可开战）</h3>
-          </div>
-          <div class="squad-list">${startersHtml}</div>
-        </div>
-
-        <div class="formation-section-block">
-          <div class="section-subhead">
-            <h3>后备队列（最多 2 位，场上阵亡后按 ① → ② 顺序补位）</h3>
-            ${
-              reserves.length >= 2
-                ? `<button type="button" class="btn-secondary btn-compact" data-action="swap-reserves">交换后备顺序 ⇅</button>`
-                : ""
-            }
-          </div>
-          <div class="squad-list">${reservesHtml}</div>
-        </div>
-
-        <div class="formation-footer">
-          <div class="footer-status-stack">
-            <div class="validation-summary ${check.ok ? "is-valid" : "is-invalid"}">
-              ${
-                check.ok
-                  ? `✅ 编队合法（首发 ${activeStarterCount} 人 + 后备 ${reserves.length} 人），可进入 2D 自动战斗`
-                  : `⚠️ ${escapeHtml(check.errors[0])}`
-              }
-            </div>
-            <div id="save-status-indicator" class="save-status-line ${saveStatusMeta.cls}" title="${escapeHtml(state.saveDetail || saveStatusMeta.text)}">
-              ${saveStatusMeta.text}
-            </div>
-          </div>
-          <button
-            type="button"
-            id="start-battle-btn"
-            class="btn-primary"
-            data-action="start-battle"
-            ${check.ok ? "" : "disabled"}
-          >
-            开始 3v3 自动战斗
-          </button>
-        </div>
-      </section>
-    `;
-  }
-
-  function renderDetail() {
-    const hero = getHeroById(state.selectedHeroId, playerMap) || Object.values(playerMap)[0];
-    const typeMeta = SKILL_TYPE_META[hero.skill.type];
-    const placement = getHeroPlacementLabel(state.formation, hero.id);
-    const powerInfo = getEffectivePowerInfo(hero.stats);
-
-    const formatPreviewItem = (label, sq) => {
-      if (!sq?.mainId) return `<li><strong>${label}：</strong>空席</li>`;
-      const main = getHeroById(sq.mainId, HERO_MAP);
-      const deps = (sq.deputyIds || [])
-        .map((id) => getHeroById(id, HERO_MAP))
-        .filter(Boolean)
-        .map((d) => `${d.name}(${SKILL_TYPE_META[d.skill.type].short})`)
-        .join("、");
-      return `<li><strong>${label}：</strong>${escapeHtml(main.name)}(${SKILL_TYPE_META[main.skill.type].short})${deps ? ` + ${escapeHtml(deps)}` : ""}</li>`;
+    for (const b of d.querySelectorAll("[data-id]")) b.onclick = () => {
+      d.close();
+      actions.onAssign(section(), index % 3, role, pos, b.dataset.id);
     };
-
-    const enemyStartersPreview = PRESET_ENEMY_FORMATION.starters
-      .map((sq, idx) => formatPreviewItem(`敌首${idx + 1}`, sq))
-      .join("");
-    const enemyReservesPreview = PRESET_ENEMY_FORMATION.reserves
-      .map((sq, idx) => formatPreviewItem(`敌备${idx + 1}`, sq))
-      .join("");
-
-    return `
-      <aside class="panel panel-detail" aria-label="武将详情与规则">
-        <div class="panel-header">
-          <h2>当前选中武将</h2>
-          ${placement ? `<span class="placement-badge">${escapeHtml(placement)}</span>` : `<span class="hint-text">未上阵</span>`}
-        </div>
-
-        <div class="detail-hero-box">
-          <div class="detail-hero-title">
-            <div class="detail-portrait-frame faction-${getFactionTheme(hero.faction).key}">
-              ${renderPortraitMarkup({
-                heroId: hero.id,
-                name: hero.name,
-                emblem: hero.emblem,
-                color: hero.color,
-                className: "detail-portrait-box",
-                basePath,
-                slotToken: `detail-${hero.id}`
-              })}
-              ${renderQualityFrameSvg(hero.stars)}
-              <span class="faction-corner-badge faction-${getFactionTheme(hero.faction).key}">${escapeHtml(hero.faction)}</span>
-            </div>
-            <div>
-              <h3>${escapeHtml(hero.name)} <span class="faction-tag faction-${hero.faction}">${escapeHtml(hero.faction)}</span></h3>
-              <div class="detail-badges-row">
-                <span class="skill-pill type-${hero.skill.type}">${escapeHtml(typeMeta.name)}</span>
-                <span class="power-mode-badge">普攻${escapeHtml(powerInfo.powerLabel)}（${powerInfo.power}）</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="stat-pills">
-            <div class="${powerInfo.powerType === "might" || powerInfo.powerType === "hybrid" ? "is-primary-power" : ""}">
-              <span>武力</span>
-              <strong>${hero.stats.might}</strong>
-            </div>
-            <div class="${powerInfo.powerType === "intellect" || powerInfo.powerType === "hybrid" ? "is-primary-power" : ""}">
-              <span>智力</span>
-              <strong>${hero.stats.intellect}</strong>
-            </div>
-            <div>
-              <span>统率(防)</span>
-              <strong>${hero.stats.command}</strong>
-            </div>
-            <div>
-              <span>兵力(血)</span>
-              <strong>${hero.stats.troops}</strong>
-            </div>
-          </div>
-
-          <div class="detail-skill-box">
-            <div class="detail-skill-name">${escapeHtml(hero.skill.name)} Lv.${hero.skill.level || 1}${hero.roleTag ? ` · ${escapeHtml(hero.roleTag)}` : ""}</div>
-            <p>${escapeHtml(hero.skill.description)}</p>
-            <p class="rule-micro-note">类型机制：${escapeHtml(typeMeta.summary)}</p>
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <h3>3v3 与后备替补规则</h3>
-          <ul class="rule-list">
-            <li>战场最多<strong>左 3 右 3</strong>，左上角/右上角展示双方后备队列。</li>
-            <li>场上武将阵亡后，后备按顺位<strong>① → ② 自动满兵补入原席位</strong>，下回合起参与行动。</li>
-            <li>任一方场上武将全部阵亡且己方后备耗尽时，该方战败；同队武将不可重复且四类技能互斥。</li>
-          </ul>
-        </div>
-
-        <div class="detail-section">
-          <h3>敌方预设 3+2 阵容（占位）</h3>
-          <ul class="enemy-preview-list">${enemyStartersPreview}${enemyReservesPreview}</ul>
-        </div>
-      </aside>
-    `;
   }
 
   function render() {
-    container.innerHTML = `
-      <div class="formation-layout">
-        ${renderRoster()}
-        ${renderCenter()}
-        ${renderDetail()}
-      </div>
-    `;
+    const data = getData();
+    const {level,label} = playerProgress(data);
+    const main = hero();
+    const all = [...state.formation.starters, ...state.formation.reserves];
+    const seats = MAIN_LEVELS.map((min,i) => {
+      const id = all[i]?.mainId;
+      const title = (i < 3 ? "首发" : "后备") + (i % 3 + 1);
+      return `<button data-seat="${i}" aria-label="${title}" aria-pressed="${i === index}" class="tile">
+        ${level < min ? chains(min) : (id ? thumb(id) : "＋") + "<span>" + title + "</span>"}</button>`;
+    }).join("");
+    const skills = DEPUTY_LEVELS.map((min,i) => {
+      const id = squad()?.deputyIds[i];
+      const content = id ? thumb(id) + "<span>" + playerMap[id].skill.name + "</span>" : "＋<span>副将" + (i+1) + "</span>";
+      return `<button class="tile" data-deputy="${i}" aria-label="副将${i+1}">${!main ? "" : level < min ? chains(min) : content}</button>`;
+    }).join("");
+    const gear = Object.entries(TYPES).map(([type,t]) => {
+      const item = main && data.gear && equipped(data, main.id, type);
+      return `<button class="tile" data-gear-type="${type}" aria-label="${t.name}">
+        ${!main ? "" : item ? `<b>${item.name}</b><span>${t.name} +${data.gear[item.id].level}</span>` : "＋<span>" + t.name + "</span>"}</button>`;
+    }).join("");
+    root.innerHTML = `<div class="camp">
+      <header><button data-cmd="home">主页</button><nav>${seats}</nav><button data-cmd="more">更多</button></header>
+      <section class="camp-body">
+        <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? "<b>" + main.skill.name + "</b><span>本命技</span>" : ""}</button>${skills}</aside>
+        <button class="commander" aria-label="${main ? "更换主将" : "上阵主将"}">
+          ${main ? `<img draggable="false" alt="${main.name}" class="${main.id === "luzhi" ? "full" : "bust"}"
+            src="${main.id === "luzhi" ? basePath + "assets/story/luzhi-full.png" : portrait(main.id)}">
+            <strong>${main.name} · Lv.${main.level ?? 1}</strong><small>长按更换主将</small>`
+          : "<strong>未上阵武将</strong><small>点击选择主将</small>"}
+        </button>
+        <aside>${gear}</aside>
+      </section>
+      <footer><button data-cmd="level">${label}</button><div role="status"></div><button data-cmd="battle">自由战斗</button></footer>
+      <div class="camp-tools" hidden>
+        <button data-cmd="train">武将养成</button><button data-cmd="story">剧情模式</button><button data-cmd="recruit">武将招募</button>
+        <button data-cmd="swap">后备顺序</button><button data-cmd="reset">默认编队</button>
+        <button data-action="clear-formation" data-cmd="clear">清空编队</button>
+        <label>战斗种子 <input type="number" min="1" max="2147483647" value="${state.seed}"></label>
+      </div></div>`;
+    message(state.notice || "前三席首发 · 后三席依次补位");
+    const center = root.querySelector(".commander");
+    let timer;
+    const stop = () => clearTimeout(timer);
+    center.oncontextmenu = e => e.preventDefault();
+    center.onpointerdown = e => {
+      if (!main || e.button !== 0) return;
+      stop();
+      timer = setTimeout(() => { if (center.isConnected) choose(); }, 500);
+    };
+    center.onpointerup = center.onpointerleave = center.onpointercancel = stop;
+    center.onclick = e => {
+      if (!main || e.detail === 0) choose();
+      else message("长按立绘更换主将，点击左侧本命技查看详情");
+    };
+    root.querySelector("input").onchange = e => actions.onSeedChange(e.target.value);
   }
 
-  container.addEventListener("click", (event) => {
-    const target = event.target.closest("[data-action]");
-    if (!target || target.disabled) return;
-
-    const action = target.dataset.action;
-    if (action === "train") return callbacks.onTrain(state.selectedHeroId);
-    if (action === "filter") {
-      setState({ activeFilter: target.dataset.filter });
-      return;
+  root.onclick = e => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    const {seat, deputy, gearType, cmd} = button.dataset;
+    const level = playerProgress(getData()).level;
+    const main = hero();
+    if (seat !== undefined) {
+      if (level < MAIN_LEVELS[seat]) return message("玩家达到 " + MAIN_LEVELS[seat] + " 级解锁该主将位");
+      index = Number(seat);
+      state.notice = "";
+      return render();
     }
-    if (action === "select-hero") {
-      setState({ selectedHeroId: target.dataset.heroId, notice: "" });
-      return;
+    if (deputy !== undefined) {
+      if (level < DEPUTY_LEVELS[deputy]) return message("玩家达到 " + DEPUTY_LEVELS[deputy] + " 级解锁该副将位");
+      return choose(Number(deputy));
     }
-    if (action === "assign-slot") {
-      callbacks.onAssign(
-        target.dataset.section,
-        Number(target.dataset.squad),
-        target.dataset.role,
-        Number(target.dataset.slot),
-        state.selectedHeroId
-      );
-      return;
+    if (gearType) return main ? actions.onTrain(main.id, gearType) : message("请先上阵主将");
+    const tools = root.querySelector(".camp-tools");
+    if (cmd === "more") { tools.hidden = !tools.hidden; return; }
+    tools.hidden = true;
+    switch (cmd) {
+      case "skill":
+        if (!main) return message("请先上阵主将");
+        modal(main.name + " · " + main.skill.name, `<p>${main.skill.description}</p>
+          <p>武力 ${main.stats.might}　智力 ${main.stats.intellect}　统率 ${main.stats.command}　兵力 ${main.stats.troops}</p>`);
+        break;
+      case "level":
+        modal("玩家等级 · " + level, "<p>关卡胜利获得 50 经验，每 100 经验升一级，最高 20 级。</p><p>副将位　5 / 10 / 15 级依次解锁</p><p>后备位　8 / 13 / 18 级依次解锁</p>");
+        break;
+      case "home": actions.onHome(); break;
+      case "story": actions.onStory(); break;
+      case "train": actions.onTrain(main?.id || "zhugeliang"); break;
+      case "recruit": actions.onRecruit(); break;
+      case "clear": actions.onClear(); break;
+      case "reset": actions.onResetDefault(); break;
+      case "battle": actions.onStartBattle(); break;
+      case "swap": {
+        const list = state.formation.reserves;
+        if (list.length < 2) return message("请先配置至少两名后备");
+        const d = modal("后备顺序", list.slice(1).map((s,i) =>
+          `<button data-move="${i}">将${playerMap[s.mainId].name}前移一位</button>`).join(""));
+        for (const b of d.querySelectorAll("[data-move]")) b.onclick = () => {
+          const i = Number(b.dataset.move);
+          d.close();
+          actions.onSwapReserves(i, i+1);
+        };
+      }
     }
-    if (action === "remove-slot") {
-      event.stopPropagation();
-      callbacks.onRemove(
-        target.dataset.section,
-        Number(target.dataset.squad),
-        target.dataset.role,
-        Number(target.dataset.slot)
-      );
-      return;
-    }
-    if (action === "swap-reserves") {
-      callbacks.onSwapReserves();
-      return;
-    }
-    if (action === "reset-default") {
-      callbacks.onResetDefault();
-      return;
-    }
-    if (action === "clear-formation") {
-      callbacks.onClear();
-      return;
-    }
-    if (action === "start-battle") {
-      callbacks.onStartBattle();
-    }
-  });
-
-  container.addEventListener("change", (event) => {
-    if (event.target && event.target.id === "seed-input") {
-      callbacks.onSeedChange(event.target.value);
-    }
-  });
-
-  return { setState, render };
+  };
+  return {
+    first() { index = 0; state.notice = ""; render(); },
+    setState(patch) { Object.assign(state, patch); render(); }
+  };
 }

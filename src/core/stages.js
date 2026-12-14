@@ -1,3 +1,4 @@
+import { grantPlayerXP, normalizeXP } from "./player.js";
 import { grantRewards } from "./equipment.js";
 
 export const PROLOGUE = "prologue-1";
@@ -17,7 +18,7 @@ export function normalizeStages(data) {
   if (legacy) stages[PROLOGUE] = { day: "", attempts: 0, ...stages[PROLOGUE], cleared: true };
   const yuanbao = Number.isSafeInteger(data?.yuanbao) && data.yuanbao >= 0
     ? data.yuanbao : legacy && data?.yuanbao === undefined ? 20 : 0;
-  return { stages, yuanbao };
+  return { stages, yuanbao, playerXP: normalizeXP(data?.playerXP) };
 }
 
 export function remaining(data, key, day) {
@@ -34,7 +35,8 @@ export function beginStage(data, key, day) {
 
 export function settleBattle(data, winner, key = null) {
   if (winner !== "player") return { next: data, summary: "未获胜，本场无奖励" };
-  const grant = grantRewards(data, true);
+  const rewards = grantRewards(data, true);
+  const grant = key ? grantPlayerXP(rewards) : rewards;
   if (!key || data.stages[key]?.cleared) return grant;
   const stages = { ...data.stages, [key]: { ...data.stages[key], cleared: true } };
   return {

@@ -3,8 +3,8 @@ import { renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
 import { STATS, LIMIT, trainedHero, trainingMap, quote } from "../core/training.js";
 
-export function openTraining(id, getData, change) {
-  let slot = null;
+export function openTraining(id, getData, change, initialSlot = null) {
+  let slot = initialSlot;
   const panel = document.createElement("dialog");
   panel.className = "training";
   panel.setAttribute("aria-label", "武将养成");

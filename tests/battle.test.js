@@ -561,6 +561,24 @@ test("MVP-1.3-R1 补强", "[P2-02] RNG 0%/100%边界、制衡抢先手与非法�
   }
 });
 
+test("玩家等级", "第4至第6主将按队列依次替补同一席", () => {
+  const ids = ["first", "fourth", "fifth", "sixth"];
+  const map = makeCustomHeroMap(Object.fromEntries([...ids,"enemy"].map(id => [id, {
+    name:id, skill:NOOP_PASSIVE, stats:{might:id === "enemy" ? 800 : 1, intellect:1, command:10, troops:100}
+  }])));
+  const squad = mainId => ({mainId, deputyIds:[]});
+  const result = runBattle({
+    playerFormation: mkForm([squad("first")], ids.slice(1).map(squad)),
+    enemyFormation: mkForm([squad("enemy")]), heroMap:map, seed:1
+  });
+  const swaps = result.events.filter(e => e.type === "reserve_enter");
+  assertEqual(swaps.length, 3);
+  swaps.forEach((e,i) => {
+    assertEqual(e.unit.id, "player-reserve-" + i);
+    assertEqual(e.slotIndex, 0);
+  });
+});
+
 test("MVP-1.3-R1 补强", "[P2-03] 龙胆减免消耗、反间降伤、仁德队友增伤、遗计孤军阵亡、刚烈反杀中断与封顶 applied", () => {
   const comboMap = makeCustomHeroMap({
     zy: { name: "龙胆主", stats: { might: 100, intellect: 50, command: 120, troops: 1000 }, skill: { ...HERO_MAP.zhaoyun.skill, chance: 1 } },

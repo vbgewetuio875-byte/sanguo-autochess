@@ -1,3 +1,4 @@
+import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
 import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
@@ -63,16 +64,18 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
   const playerMap = trainingMap(training);
   function availableFormation(source) {
     const result = cloneFormation(source);
+    const limits = playerProgress(training);
+    result.reserves = result.reserves.slice(0, limits.reserves);
     for (const squad of [...result.starters, ...result.reserves]) {
       if (!playerMap[squad.mainId]) squad.mainId = null;
-      squad.deputyIds = squad.mainId ? squad.deputyIds.filter(id => playerMap[id]) : [];
+      squad.deputyIds = squad.mainId ? squad.deputyIds.filter(id => playerMap[id]).slice(0, limits.deputies) : [];
     }
     result.reserves = result.reserves.filter(squad => squad.mainId);
     return result;
   }
   const settled = new WeakSet();
   const loaded = loadFormation({ storage, heroMap: HERO_MAP });
-  let currentFormation = availableFormation(loaded.formation);
+  let currentFormation = loaded.restored ? availableFormation(loaded.formation) : createEmptyFormation();
   let currentSeed = sanitizeSeed(loaded.seed, DEFAULT_SEED);
   let currentSaveStatus = loaded.saveStatus;
   let currentSaveDetail = "";
@@ -89,13 +92,13 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       currentSaveDetail = "v2 写入失败，仅本次会话生效";
     }
   } else if (loaded.restored) {
-    initialNotice = "已从本地存档自动恢复上次 3v3 编队。";
+    initialNotice = "已按当前玩家等级恢复编队。";
     initialNoticeType = "success";
   } else if (loaded.fallbackReason === "storage_unavailable") {
     initialNotice = "浏览器本地存储不可用，当前编队仅在本次会话生效。";
     initialNoticeType = "warn";
   } else if (loaded.fallbackReason && loaded.fallbackReason !== "empty") {
-    initialNotice = "检测到旧版存档冲突或损坏，已安全切换为全新 3v3+2 后备默认编队。";
+    initialNotice = "编队存档损坏，已切换为空编队。";
     initialNoticeType = "warn";
   }
 
@@ -122,6 +125,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
     recruitButton.hidden = isBattle;
     formationRoot.hidden = isBattle;
     battleRoot.hidden = !isBattle;
+    document.querySelector(".app-shell").classList.toggle("in-camp", !isBattle);
     if (isBattle) {
       home.hide();
       vfx.init();
@@ -146,6 +150,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       const saved = saveTraining(training, storage);
       updateWallet();
       const notice = "战斗结算 · " + grant.summary + (saved ? "" : "（仅本次会话）");
+      formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
       if (story && result.winner === "player") {
         entry.textContent = "序章 · 已通关";
         showVictory(notice, () => {
@@ -154,7 +159,6 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
         });
         return;
       }
-      formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
       const line = document.createElement("div");
       line.textContent = notice;
       battleLogEl.append(line);
@@ -202,7 +206,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
     return res;
   }
 
-  function trainHero(selectedId) {
+  function trainHero(selectedId, slot = null) {
     openTraining(selectedId, () => training, (id, type, itemId) => {
       const next = type === "equip" ? equip(training, id, itemId)
         : type === "enhance" ? enhance(training, itemId) : upgrade(training, id, type);
@@ -218,11 +222,14 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       const notice = action + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
       formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
       return notice;
-    });
+    }, slot);
   }
 
   const formationView = createFormationView(formationRoot, {
     onTrain: trainHero,
+    onHome: () => home.show(),
+    onStory: () => entry.click(),
+    onRecruit: () => recruitButton.click(),
     onAssign(section, squadIndex, role, slotIndex, heroId) {
       sfx.unlock();
       const res = assignHeroToSlot(
@@ -236,6 +243,10 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       );
       if (!res.ok) {
         formationView.setState({ notice: res.reason, noticeType: "error" });
+        return;
+      }
+      if (!playerMap[heroId] || !formationUnlocked(res.formation, training)) {
+        formationView.setState({ notice: "武将或阵容位尚未解锁" });
         return;
       }
       currentFormation = res.formation;
@@ -263,7 +274,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       const saveRes = persistCurrentFormation();
       const extraMsg =
         section === "reserves" && role === "main" && res.shifted
-          ? "已移除后备第 1 位，后续后备自动前移。"
+          ? "已移除后备，后续后备自动前移。"
           : section === "starters" && role === "main" && res.clearedDeputies
             ? "已卸下主将并同步清空该席副将。"
             : role === "deputy" && res.shifted
@@ -278,8 +289,8 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       });
     },
 
-    onSwapReserves() {
-      const res = swapReserveOrder(currentFormation, 0, 1);
+    onSwapReserves(a, b) {
+      const res = swapReserveOrder(currentFormation, a, b);
       if (!res.ok) {
         formationView.setState({ notice: res.reason, noticeType: "error" });
         return;
@@ -291,7 +302,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
         saveStatus: currentSaveStatus,
         saveDetail: currentSaveDetail,
         notice: saveRes.ok
-          ? "已交换后备出战顺序（① ↔ ②）。"
+          ? "已交换后备出战顺序。"
           : `已交换后备顺序（${saveRes.error}）`,
         noticeType: saveRes.ok ? "success" : "warn"
       });
@@ -318,8 +329,8 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
         saveStatus: currentSaveStatus,
         saveDetail: currentSaveDetail,
         notice: saveRes.ok
-          ? "已恢复默认合法 3+2 阵容并重置种子。"
-          : `已恢复默认 3+2 阵容（${saveRes.error}）`,
+          ? "已恢复当前等级默认阵容并重置种子。"
+          : `已恢复当前等级默认阵容（${saveRes.error}）`,
         noticeType: saveRes.ok ? "info" : "warn"
       });
     },
@@ -339,7 +350,11 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
 
     onStartBattle() {
       sfx.unlock();
-      const check = validateFormation(currentFormation, HERO_MAP, {
+      if (!formationUnlocked(currentFormation, training)) {
+        formationView.setState({ notice: "阵容中含未解锁席位" });
+        return;
+      }
+      const check = validateFormation(currentFormation, playerMap, {
         requireAtLeastOneStarter: true
       });
       if (!check.ok) {
@@ -362,7 +377,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       showMode("battle");
       playback.loadBattle(result, true);
     }
-  }, { playerMap });
+  }, { playerMap, getData: () => training });
 
   formationView.setState({
     formation: currentFormation,
@@ -407,6 +422,7 @@ function bootstrapApp(name, storage, avatar, fresh, profileId) {
       return name;
     },
     soundChanged: () => playback.syncAudioUi(),
+    formation: () => formationView.first(),
     story: () => entry.click(),
     train: () => trainHero("zhugeliang"),
     recruit: () => recruitButton.click()
