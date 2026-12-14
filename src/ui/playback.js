@@ -3,11 +3,13 @@
 function formatEventLog(ev) {
   switch (ev.type) {
     case "battle_start": {
+      const players = ev.units.filter(u => u.side === "player").length;
+      const enemies = ev.units.filter(u => u.side === "enemy").length;
       const pRes = ev.reserves?.player?.length || 0;
       const eRes = ev.reserves?.enemy?.length || 0;
       return {
         cls: "log-system",
-        text: `【开战】3v3 自动战斗开始（随机种子 #${ev.seed}，我方后备 ${pRes} 人 / 敌方后备 ${eRes} 人）`
+        text: `【开战】${players}v${enemies} 自动战斗开始（随机种子 #${ev.seed}，我方后备 ${pRes} 人 / 敌方后备 ${eRes} 人）`
       };
     }
     case "reserve_enter": {

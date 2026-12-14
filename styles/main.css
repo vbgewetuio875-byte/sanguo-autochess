@@ -865,7 +865,10 @@ input {
 }
 
 .battle-stage-wrap {
-  background: radial-gradient(circle at center, #1b2c4e 0%, #101b33 75%);
+  background:
+    linear-gradient(90deg, #08102085, #14152221 50%, #08102085),
+    linear-gradient(transparent 20%, #08102066),
+    #101b33 url("../assets/story/road.jpg") center / cover no-repeat;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px 12px;
@@ -887,6 +890,14 @@ input {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.battle-reserves-header:not(:has(.reserve-pill)) {
+  display: none;
+}
+
+.reserve-corner:not(:has(.reserve-pill)) {
+  visibility: hidden;
 }
 
 .reserve-corner {
@@ -926,10 +937,6 @@ input {
   flex-wrap: wrap;
 }
 
-.reserve-empty-tag {
-  font-size: 12px;
-  color: var(--muted);
-}
 
 .reserve-pill {
   display: inline-flex;
@@ -1017,17 +1024,6 @@ input {
   flex-direction: column;
 }
 
-.empty-seat-card {
-  min-height: 92px;
-  border: 1px dashed rgba(148, 163, 184, 0.35);
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.42);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  font-size: 12px;
-}
 
 .sub-tag {
   font-size: 10px;
@@ -1072,7 +1068,14 @@ input {
   font-size: 18px;
 }
 
+.unit-outside-top, .unit-outside-bottom, .arena-action-caption {
+  text-shadow: 0 1px 3px #000, 0 0 5px #000;
+}
+
 .arena-action-caption {
+  background: #0a142bc9;
+  border-radius: 8px;
+  padding: 4px;
   font-size: 12px;
   color: #cbd5e1;
   min-height: 32px;
@@ -1617,10 +1620,6 @@ input {
   }
   .hp-text {
     font-size: 10px;
-  }
-  .empty-seat-card {
-    min-height: 54px;
-    font-size: 11px;
   }
   .versus-emblem {
     width: 30px;

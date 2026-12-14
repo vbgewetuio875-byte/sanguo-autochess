@@ -342,7 +342,7 @@ export function createBattlefieldView(stageEl, options = {}) {
   function renderReserveItems(side) {
     const list = reservesState[side] || [];
     if (list.length === 0) {
-      return `<span class="reserve-empty-tag">无后备</span>`;
+      return "";
     }
     return list
       .map((item, idx) => {
@@ -440,21 +440,14 @@ export function createBattlefieldView(stageEl, options = {}) {
     `;
   }
 
-  function renderEmptySeat(side, slotIndex) {
-    return `
-      <div class="empty-seat-card side-${side}">
-        <span>${side === "player" ? "我方" : "敌方"}第 ${slotIndex + 1} 席 · 空席</span>
-      </div>
-    `;
-  }
-
   function renderSeatColumn(side) {
     return Array.from({ length: MAX_STARTERS }, (_, slotIndex) => {
       const seatKey = `${side}-${slotIndex}`;
       const unit = seatUnits.get(seatKey);
+      if (!unit) return "";
       return `
         <div class="arena-seat-slot" data-seat="${seatKey}">
-          ${unit ? renderUnitCard(unit) : renderEmptySeat(side, slotIndex)}
+          ${renderUnitCard(unit)}
         </div>
       `;
     }).join("");
