@@ -857,6 +857,21 @@ test("MVP-1.5-R2 整改", "[R2-01] 后台期间调用 play() 保持暂停且零�
   rig.cleanup();
 });
 
+test("军帐", "三星及以上主将逐人加载对应全身立绘，头像保持原图，缺图回退", async () => {
+  const root = document.createElement("div");
+  const view = createFormationView(root, {}, { basePath: "../" });
+  for (const hero of HEROES.filter(h => h.stars >= 3)) {
+    view.setState({ formation: { starters: [{ mainId: hero.id, deputyIds: [] }], reserves: [] } });
+    const art = root.querySelector(".commander img");
+    await art.decode();
+    assert(art.src.endsWith("/" + hero.id + "-full.png"), hero.name + "全身图缺失");
+    assert(art.naturalHeight > art.naturalWidth, hero.name + "应使用竖幅全身图");
+    assert(root.querySelector("[data-seat] img").src.endsWith("/portraits/" + hero.id + ".png"));
+    art.dispatchEvent(new Event("error"));
+    assert(art.src.endsWith("/portraits/" + hero.id + ".png"));
+  }
+});
+
 test("MVP-1.5-R2 整改", "[R2-02] 详情浮层打开期间调用 play() 保持暂停，关闭浮层后才恢复", () => {
   if (typeof document === "undefined") return;
   const rig = createR2PlaybackRig();

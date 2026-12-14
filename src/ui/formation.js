@@ -91,8 +91,8 @@ export function createFormationView(root, actions, options = {}) {
       <section class="camp-body">
         <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? "<b>" + main.skill.name + "</b><span>本命技</span>" : ""}</button>${skills}</aside>
         <button class="commander" aria-label="${main ? "更换主将" : "上阵主将"}">
-          ${main ? `<img draggable="false" alt="${main.name}" class="${main.id === "luzhi" ? "full" : "bust"}"
-            src="${main.id === "luzhi" ? basePath + "assets/story/luzhi-full.png" : portrait(main.id)}">`
+          ${main ? `<img draggable="false" alt="${main.name}" class="${main.stars >= 3 ? "full" : "bust"}"
+            src="${main.stars >= 3 ? basePath + "assets/story/" + main.id + "-full.png" : portrait(main.id)}">`
           : "<strong>未上阵武将</strong><small>点击选择主将</small>"}
         </button>
         <aside>${gear}</aside>
@@ -107,6 +107,15 @@ export function createFormationView(root, actions, options = {}) {
       </div></div>`;
     if (state.notice && ["warn", "error"].includes(state.noticeType)) message(state.notice);
     const center = root.querySelector(".commander");
+    const art = center.querySelector("img.full");
+    if (art) {
+      const fallback = () => {
+        art.className = "bust";
+        art.src = portrait(main.id);
+      };
+      if (art.complete && !art.naturalWidth) fallback();
+      else art.addEventListener("error", fallback, { once: true });
+    }
     let timer;
     const stop = () => clearTimeout(timer);
     center.oncontextmenu = e => e.preventDefault();
