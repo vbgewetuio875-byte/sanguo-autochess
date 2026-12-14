@@ -26,9 +26,9 @@ test("装备", "旧档保留等级和零余额，修复越界等级、重复穿�
 });
 
 test("装备", "四品质四类型逐级提升，满级停止扣费", () => {
-  assertEqual(ITEMS.length, 16);
+  assertEqual(ITEMS.length, 33);
   for (const item of ITEMS) {
-    let data = normalizeTraining({ silver: 100000, materials: { [item.type]: 500 } });
+    let data = normalizeTraining({ gear: { [item.id]: {} }, silver: 100000, materials: { [item.type]: 500 } });
     for (let level = 1; level < 30; level++) {
       assert(bonus(item, level + 1) > bonus(item, level));
       const next = enhance(data, item.id);
@@ -135,4 +135,37 @@ test("分解", "四档品质的基础收益递增，每级强化消耗按六成�
       d = enhance(d,item.id);
     }
   }
+});
+
+test("彩装", "四类共21款，各自支持重复、强化、穿戴、存档和图鉴", () => {
+  const rainbow = ITEMS.filter(item => item.tier === 3);
+  assertDeepEqual(Object.keys(TYPES).map(key => rainbow.filter(i => i.type === key).map(i => i.name).join("、")),
+    ["青龙偃月刀、丈八蛇矛、雌雄双股剑、朱雀羽扇、方天画戟、倚天剑","青龙铠、白虎胄、仁王盾、玄武盾、八卦阵","的卢、绝影、赤兔、爪黄飞电、照夜玉狮","闪电、决斗、桃园结义、顺手牵羊、暗度陈仓"]);
+  let gear = {};
+  for (const item of rainbow) gear = addGear(addGear(gear,item.id),item.id);
+  const d = normalizeTraining({gear,owned:["luzhi"]});
+  assertEqual(inventory(d).length,42);
+  assertEqual(ownedItems(d).length,21);
+  for (const item of rainbow) {
+    const copy = item.id + "-2";
+    const saved = normalizeTraining(JSON.parse(JSON.stringify(equip(enhance(d,copy),"luzhi",copy))));
+    assertEqual(saved.gear[copy].owner,"luzhi");
+    assertEqual(saved.gear[copy].level,2);
+    assertEqual(saved.gear[item.id].level,1);
+    assertEqual(trainingMap(saved).luzhi.stats[item.stat], HERO_MAP.luzhi.stats[item.stat] + bonus(item,2));
+    assertEqual(ownedItems(salvage(saved,item.id)).length,21);
+  }
+});
+
+test("彩装", "旧档保留四件彩装及重复件，不额外解锁其他款式", () => {
+  const legacy = normalizeTraining({owned:["luzhi"]});
+  assertEqual(inventory(legacy).length,16);
+  assertDeepEqual(ownedItems(legacy).filter(i => i.tier === 3).map(i => i.name),
+    ["青龙偃月刀","青龙铠","赤兔","闪电"]);
+  const data = normalizeTraining({gear:{"mount3-2":{level:23,owner:"luzhi"}},discovered:["armor3"]});
+  assertEqual(inventory(data)[0].name,"赤兔");
+  assertEqual(data.gear["mount3-2"].level,23);
+  assertEqual(data.gear["mount3-2"].owner,"luzhi");
+  assertEqual(ownedItems(data).length,2);
+  assertEqual(ownedItems(normalizeTraining()).length,0);
 });
