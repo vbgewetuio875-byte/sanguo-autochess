@@ -1,18 +1,18 @@
 import { normalizeTraining } from "../core/training.js";
 
-const key = "sanguo.training.v1";
+export const TRAINING_KEY = "sanguo.training.v1";
 
-export function loadTraining() {
+export function loadTraining(storage) {
   try {
-    return normalizeTraining(JSON.parse(localStorage.getItem(key)));
+    return normalizeTraining(JSON.parse((storage ?? localStorage).getItem(TRAINING_KEY)));
   } catch {
     return normalizeTraining();
   }
 }
 
-export function saveTraining(data) {
+export function saveTraining(data, storage) {
   try {
-    localStorage.setItem(key, JSON.stringify(data));
+    (storage ?? localStorage).setItem(TRAINING_KEY, JSON.stringify(data));
     return true;
   } catch {
     return false;

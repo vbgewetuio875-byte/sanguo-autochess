@@ -15,7 +15,7 @@ const lines = [
   ["诸葛亮", "好。由我领军，趁他们还没散开，用火计一并逼退。劳你替我布阵。", "sage"]
 ];
 
-export function showPrologue(hero, start, cleared, attemptsLeft) {
+export function showPrologue(hero, start, cleared, attemptsLeft, playerName = "林川") {
   const d = document.createElement("dialog");
   d.className = "story";
   d.setAttribute("aria-label", "序章第一关 · 陌路初逢");
@@ -64,6 +64,10 @@ export function showPrologue(hero, start, cleared, attemptsLeft) {
           <button data-next ${briefing && step === 2 && !left ? "disabled" : ""}>${button}</button>
         </footer>
       </section>`;
+    if (!briefing) {
+      d.querySelector(".actor.left").alt = playerName;
+      if (name === "林川") d.querySelector(".speech b").textContent = playerName;
+    }
     d.querySelector("[data-next]").focus({ preventScroll: true });
   }
   d.onclick = e => {

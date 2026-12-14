@@ -75,3 +75,7 @@ sanguo-autochess/
 - **`src/ui/presentation.js`**：纯只读事件关联分析器 `analyzeBattleEvents()` 与会话级命中去重，确保同一次命中仅播放一次主重击、嵌套反击不被吞并、且绝不篡改核心事件流。
 - **`src/ui/sfx.js` & `src/ui/sfx-presets.js`**：按统一时间轴拍点在 `AudioContext.currentTime` 上精确调度多拍打击音效（Kick/瞬态/金属泛音/软饱和/声像），真实声部独立计数（桌面 ≤ 12 / 移动 ≤ 8），暂停/静音/重播/返回立即零泄漏取消。
 - **`src/ui/battlefield.js` & `src/ui/playback.js`**：仅平移 `.hero-portrait-frame` 视觉层（画框内部严格保持 4 节点零污染），阵亡前缓存坐标快照保护遗计/反击锚点，保留 R1/R2 统一 `pauseReasons` Set 与单一 `startPlayingLoop()`，并在音量浮层中提供 44px 动效模式运行期切换。
+
+## 本地多存档
+
+启动时由 src/ui/profiles.js 选择进度，src/storage/profiles.js 将三个位置分别保存在 sanguo.profile.v1.1 至 sanguo.profile.v1.3。每格记录唯一 ID、姓名和独立的编队、养成数据。音效偏好仍由当前浏览器共享。旧单档首次复制到第一格，确认删除迁入档时才移除旧键。写入前核对 ID，避免旧页面覆盖已重建的档位。

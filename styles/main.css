@@ -2687,3 +2687,21 @@ input {
 .recruits .hire-list article:only-child { grid-column:1/-1 }
 @media(max-width:940px){ .header-links .header-link { display:none } }
 @media(max-width:660px){ .app-header { flex-wrap:wrap } .header-links { flex-wrap:wrap } }
+
+/* 本地存档 */
+.profiles::backdrop { background:linear-gradient(#09142699,#071224ef),url("../assets/story/road.jpg") center/cover,#101c33 }
+.training.profiles { width:min(560px,96vw); border-color:#b08a50; box-shadow:0 18px 64px #0008 }
+.profiles .slots { display:grid; gap:8px; margin:14px 0 }
+.profiles .slots > div, .profiles form > div { display:flex; align-items:center; gap:10px }
+.profiles .slots > div { background:#1a2b46; padding:8px; border-radius:10px }
+.profiles b, .app-header h1 { overflow-wrap:anywhere }
+.profiles .slots b { flex:1 }
+.profiles .slots button { flex-shrink:0 }
+.profiles .begin { background:#ffd283; color:#322111 }
+.profiles .erase { background:#452330; color:#ffb6ab; border-color:#99535a }
+.profiles form { display:grid; gap:12px }
+.profiles form > div { justify-content:flex-end }
+.profiles input { display:block; width:100%; margin-top:6px; padding:12px; background:#091629; color:white; border:1px solid #7285a0; border-radius:8px; font-size:16px }
+.profiles [role=alert] { color:#ffb6ab }
+.profiles [role=alert]:empty { display:none }
+@media(max-width:480px){ .profiles .slots > div { gap:5px } .profiles .slots button { padding:6px } }

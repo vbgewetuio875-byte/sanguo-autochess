@@ -1,3 +1,4 @@
+import { selectProfile } from "./ui/profiles.js";
 import { recruit } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
 import { PROLOGUE, beginStage, remaining, settleBattle } from "./core/stages.js";
@@ -33,7 +34,10 @@ import { createVfxEngine } from "./ui/vfx.js";
 import { createSfxEngine } from "./ui/sfx.js";
 import { createPresentationCoordinator } from "./ui/presentation.js";
 
-function bootstrapApp() {
+function bootstrapApp(name, storage) {
+  const profilesButton = document.getElementById("profiles-entry");
+  profilesButton.onclick = () => location.reload();
+  document.querySelector(".app-header h1").textContent = "三国主副将 · " + name;
   const formationRoot = document.getElementById("formation-view");
   const battleRoot = document.getElementById("battle-view");
   const battleControlsEl = document.getElementById("battle-controls");
@@ -43,7 +47,7 @@ function bootstrapApp() {
   // 后台预加载 12 张透明 Q 版立绘，绝不阻塞游戏启动
   preloadPortraits();
 
-  let training = loadTraining();
+  let training = loadTraining(storage);
   const recruitButton = document.getElementById("recruit-entry");
   const wallet = document.getElementById("wallet");
   const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" });
@@ -63,7 +67,7 @@ function bootstrapApp() {
     return result;
   }
   const settled = new WeakSet();
-  const loaded = loadFormation({ heroMap: HERO_MAP });
+  const loaded = loadFormation({ storage, heroMap: HERO_MAP });
   let currentFormation = availableFormation(loaded.formation);
   let currentSeed = sanitizeSeed(loaded.seed, DEFAULT_SEED);
   let currentSaveStatus = loaded.saveStatus;
@@ -109,6 +113,7 @@ function bootstrapApp() {
     const isBattle = mode === "battle";
     if (!isBattle) heading.textContent = originalTitle;
     entry.hidden = isBattle;
+    profilesButton.hidden = isBattle;
     wallet.hidden = isBattle;
     recruitButton.hidden = isBattle;
     formationRoot.hidden = isBattle;
@@ -133,7 +138,7 @@ function bootstrapApp() {
       const story = result === storyResult;
       const grant = settleBattle(training, result.winner, story ? PROLOGUE : null);
       training = grant.next;
-      const saved = saveTraining(training);
+      const saved = saveTraining(training, storage);
       updateWallet();
       const notice = "战斗结算 · " + grant.summary + (saved ? "" : "（仅本次会话）");
       if (story && result.winner === "player") {
@@ -183,6 +188,7 @@ function bootstrapApp() {
 
   function persistCurrentFormation() {
     const res = saveFormation(currentFormation, {
+      storage,
       seed: currentSeed,
       heroMap: HERO_MAP
     });
@@ -199,7 +205,7 @@ function bootstrapApp() {
       training = next;
       updateWallet();
       Object.assign(playerMap, trainingMap(training));
-      const saved = saveTraining(training);
+      const saved = saveTraining(training, storage);
       const action = type === "equip"
         ? (training.gear[itemId].owner ? playerMap[id].name + "装备了" : "已卸下") + GEAR[itemId].name
         : type === "enhance" ? GEAR[itemId].name + "升至 " + training.gear[itemId].level + " 级"
@@ -370,7 +376,7 @@ function bootstrapApp() {
     training = result.state;
     Object.assign(playerMap, trainingMap(training));
     updateWallet();
-    const saved = saveTraining(training);
+    const saved = saveTraining(training, storage);
     const id = result.draws.find(draw => !draw.duplicate)?.id;
     if (id) formationView.setState({ selectedHeroId: id, activeFilter: "all",
       notice: playerMap[id].name + "已加入武将池", noticeType: "success" });
@@ -382,13 +388,13 @@ function bootstrapApp() {
     if (next === training) return;
     storyResult = firstEncounter(playerMap, lineup);
     training = next;
-    saveTraining(training);
+    saveTraining(training, storage);
     heading.textContent = "序章 · 陌路初逢　1 对 2";
     showMode("battle");
     playback.loadBattle(storyResult, true);
-  }, training.prologueCleared, () => remaining(training, PROLOGUE, today()));
+  }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name);
   if (training.prologueCleared) entry.textContent = "序章 · 已通关";
   else if (!loaded.restored) entry.click();
 }
 
-bootstrapApp();
+selectProfile(bootstrapApp);
