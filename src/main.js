@@ -1,14 +1,14 @@
 import { claimDay } from "./core/checkin.js";
 import { showFinale } from "./ui/finale.js";
-import { dialogue, guideButton, stageMenu, titles } from "./ui/guide.js";
+import { dialogue, guideButton, stageMenu, stageTitle } from "./ui/guide.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
 import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, ROUTE, ELITE, BOSS, beginStage, remaining, settleBattle } from "./core/stages.js";
-import { equip, enhance, gearItem, bagFull, salvage, BRONZE, TYPES } from "./core/equipment.js";
+import { PROLOGUE, isHard, ELITE, BOSS, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { equip, enhance, gearItem, bagFull, synthesize, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
 import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
@@ -153,7 +153,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     const story = result === storyResult;
     const replay = settled.has(result);
     if (!replay) {
-      const loot = story && (storyKey === ELITE || storyKey === BOSS) && winner === "player"
+      const loot = story && (storyKey === ELITE || storyKey === BOSS || isHard(storyKey)) && winner === "player"
         ? createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) : null;
       const grant = settleBattle(training, winner, story ? storyKey : null, loot);
       training = grant.next;
@@ -182,7 +182,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return guideTraining(settled.get(result));
     }
     const report = () => showResult({
-      stageTitle: story && storyKey !== PROLOGUE ? titles[ROUTE.indexOf(storyKey)] : "",
+      stageTitle: story && storyKey !== PROLOGUE ? stageTitle(storyKey) : "",
       story, winner, log: battleLogEl,
       notice: replay ? "重播结束 · 不重复结算" : settled.get(result),
       back, replay: () => playback.replay(),
@@ -462,6 +462,13 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       updateWallet();
       return message;
     },
+    craft(kind) {
+      const result = synthesize(training,kind,createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1));
+      if (!result) return bagFull(training) ? "装备已满，请先清理背包" : "碎片不足";
+      if (!saveTraining(result.next,storage)) return "存档失败，碎片已保留";
+      training = result.next;
+      return "合成成功 · " + result.item.quality + "装 · " + result.item.name;
+    },
     salvage(id) {
       const next = salvage(training, id);
       if (next === training || !saveTraining(next, storage)) return false;
@@ -629,7 +636,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     storyKey = key;
     training = next;
     progress(null);
-    heading.textContent = "初临三国 · " + titles[ROUTE.indexOf(key)];
+    heading.textContent = "初临三国 · " + stageTitle(key);
     showMode("battle");
     playback.loadBattle(storyResult, true);
   }

@@ -32,9 +32,6 @@
 #capital aside { display:flex; flex-direction:column; gap:clamp(6px,1.5dvh,18px); align-self:flex-end; margin:12px 0 }
 #capital aside button { flex-direction:column; font-size:clamp(13px,1.08vw,18px); gap:3px; width:4.8em; height:4.8em; border-radius:50% }
 #capital footer { align-items:flex-end }
-.chapter { text-shadow:0 3px 9px #100800,0 0 24px #1a0c01 }
-.chapter small { color:#ffe2ac; font-weight:bold; font-size:clamp(13px,1.1vw,18px) }
-.chapter h1 { font-size:clamp(36px,min(5.3vw,8dvh),88px); line-height:1.2; letter-spacing:.12em; margin:.12em 0 .32em }
 #capital [data-go=story] { font-size:clamp(19px,1.9vw,32px); letter-spacing:.18em; background:linear-gradient(#b5442a,#731d18); gap:.65em; border-radius:6px; min-height:48px; padding:.52em 1.55em; box-shadow:0 5px 20px #090a11ab,inset 0 0 0 3px #8b2a1b,inset 0 0 0 4px #efb275ab }
 #capital [data-go=story] svg { width:1.3em; height:1.3em }
 #capital nav button { flex-direction:column; font-size:clamp(15px,1.38vw,24px); gap:.55em; width:6.8em; height:6em; border-radius:14px 3px }
@@ -51,7 +48,6 @@
   #capital aside button { width:clamp(44px,13dvh,52px); height:clamp(44px,13dvh,52px); font-size:12px; gap:1px }
   #capital nav button { height:70px; width:92px; font-size:14px; gap:4px }
   #capital nav svg { width:26px; height:26px }
-  #capital .chapter h1 { font-size:32px; margin:2px 0 6px }
   #capital [data-go=story] { padding:8px 20px }
 }
 @media(max-width:520px) {
@@ -100,3 +96,8 @@ body:has(#game-viewport) { overflow:hidden; background:#081522 }
 .court [data-salvage] { width:100%; margin-top:auto }
 .court main > [role=status] { color:#ffdc94; margin:8px 0 12px; font-size:14px }
 .court main > [role=status]:empty { display:none }
+
+.shelves .recipe { background:linear-gradient(135deg,#513618,#181923); border-color:#d4a65c; color:#ffe19c }
+.shelves .recipe.rainbow { background:linear-gradient(135deg,#482655,#15363d); border-color:#b49de8; color:#ffdcff }
+.court button[data-craft] { width:100%; border-radius:6px; background:#f1c378; color:#331e14; font-size:14px }
+.court button[data-craft]:disabled { background:#ffffff13; color:#d8d2c9 }

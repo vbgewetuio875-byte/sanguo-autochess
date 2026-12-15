@@ -1,5 +1,5 @@
 import { trainedHero } from "./training.js";
-import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE, BOSS } from "./stages.js";
+import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE, BOSS, HARD_ELITE, HARD_BOSS } from "./stages.js";
 import { runBattle } from "./battle.js";
 import { assignHeroToSlot, createEmptyFormation, cloneFormation, MAX_STARTERS, MAX_RESERVES } from "./rules.js";
 import { HERO_MAP } from "./heroes.js";
@@ -77,7 +77,21 @@ function strongman(might, troops, id = STRONGMAN.id) {
   return { ...STRONGMAN, id, stats: { ...STRONGMAN.stats, might, troops } };
 }
 
+function veteran(unit, might, intellect, command, troops) {
+  return { ...unit, stats:{ might, intellect, command, troops } };
+}
+
 const encounters = {
+  [HARD_ELITE]: { seed:3034, units:[
+    veteran(PATROL.yellow_a,175,65,124,1760),
+    veteran(HERO_MAP.yellowchief,215,106,182,2730),
+    veteran(MAGE,70,194,133,1520)
+  ] },
+  [HARD_BOSS]: { seed:3037, units:[
+    veteran(HERO_MAP.yellowchief,228,108,187,2640),
+    veteran(HERO_MAP.zhangmancheng,259,164,241,3690),
+    veteran(STRONGMAN,234,72,160,2470)
+  ] },
   [BOSS]: { seed: 2032, units: [
     { ...HERO_MAP.yellowchief, stats: { ...HERO_MAP.yellowchief.stats, might: 138, troops: 1350 } },
     { ...HERO_MAP.zhangmancheng, stats: { might: 152, intellect: 86, command: 145, troops: 1980 } },

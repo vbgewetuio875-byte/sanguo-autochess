@@ -4,7 +4,7 @@ import { icon } from "./icons.js";
 import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
-import { ITEMS, TYPES, bonus, inventory, gearItem, CAPACITY, bagFull, salvageQuote } from "../core/equipment.js";
+import { ITEMS, TYPES, RECIPES, bonus, inventory, gearItem, CAPACITY, bagFull, salvageQuote } from "../core/equipment.js";
 import { STATS } from "../core/training.js";
 
 const icons = {
@@ -51,9 +51,9 @@ function collection(options, bag, cleanup = false) {
   function draw(index, message = "") {
     const data = options.data();
     if (bag) tabs[1].textContent = "装备 " + Object.keys(data.gear).length + "/" + CAPACITY;
-    status.textContent = bag && index ? message || (bagFull(data)
+    status.textContent = message || (bag && index ? (bagFull(data)
       ? "装备背包已满，无法闯关。请先分解闲置装备。"
-      : "已穿戴装备也占用容量，卸下后才可分解。") : "";
+      : "已穿戴装备也占用容量，卸下后才可分解。") : "");
     tabs.forEach((b, i) => b.setAttribute("aria-pressed", i === index));
     if (index) {
       shelves.innerHTML = (bag ? inventory(data) : ownedItems(data)).map(item => {
@@ -67,7 +67,11 @@ function collection(options, bag, cleanup = false) {
       const rows = [["经验卷", data.scrolls], ["兵书", data.books],
         ...Object.entries(TYPES).map(([key,t]) => [t.material, data.materials[key]]),
         ...HEROES.filter(h => data.shards[h.id]).map(h => [h.name + "碎片", data.shards[h.id]])];
-      shelves.innerHTML = rows.map(([label,n]) => `<article><b>${label}</b><small>× ${n}</small></article>`).join("");
+      shelves.innerHTML = Object.entries(RECIPES).map(([kind,recipe]) => {
+        const amount = data.fragments[kind];
+        return `<article class="recipe ${kind}"><b>${recipe.name}碎片</b><small>${amount} / ${recipe.cost}</small>
+          <button data-craft="${kind}" ${amount < recipe.cost ? "disabled" : ""}>合成随机${recipe.name}</button></article>`;
+      }).join("") + rows.map(([label,n]) => `<article><b>${label}</b><small>× ${n}</small></article>`).join("");
     } else {
       shelves.innerHTML = ownedHeroes(data).map(h => `<article>
         <img alt="${h.name}" src="${image(h.id)}"><b>${h.name} · ${h.faction}</b>
@@ -77,6 +81,22 @@ function collection(options, bag, cleanup = false) {
   }
   tabs.forEach((b,i) => b.onclick = () => draw(i));
   shelves.onclick = e => {
+    const craft = e.target.closest("[data-craft]");
+    if (craft && !craft.disabled) {
+      const kind = craft.dataset.craft;
+      const recipe = RECIPES[kind];
+      if (bagFull(options.data())) return draw(0,"装备已满，请先清理背包");
+      const confirm = modal("合成" + recipe.name);
+      confirm.querySelector("main").innerHTML = `<p>消耗 ${recipe.cost} 个${recipe.name}碎片，随机获得一件${recipe.name}。可能获得已有装备。</p>
+        <nav><button data-cancel>取消</button><button data-confirm>确认合成</button></nav>`;
+      confirm.querySelector("[data-cancel]").onclick = () => confirm.close();
+      confirm.querySelector("[data-confirm]").onclick = event => {
+        event.currentTarget.disabled = true;
+        confirm.close();
+        draw(0,options.craft(kind));
+      };
+      return;
+    }
     const id = e.target.closest("[data-salvage]")?.dataset.salvage;
     if (!id) return;
     const data = options.data();
@@ -170,8 +190,7 @@ export function createHome(options) {
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span></div></header>
     ${action("activity","活动")}
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
-    <footer><div class="chapter"><small>序 章　 /　 第 一 关</small><h1>陌路初逢</h1>
-    ${action("story","剧情模式")}</div>
+    <footer>${action("story","剧情模式")}
     <nav>${action("formation","武将编队")}${action("train","武将养成")}${action("recruit","武将招募")}</nav></footer>`;
   document.body.append(root);
   const shell = document.querySelector(".app-shell");

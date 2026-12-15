@@ -55,7 +55,29 @@ export function grantBronze(gear) {
   return next;
 }
 
+export const RECIPES = {
+  gold: { name:"金装", cost:15, tier:2 },
+  rainbow: { name:"彩装", cost:20, tier:3 }
+};
+
+export function synthesize(data, kind, rng) {
+  if (!Object.hasOwn(RECIPES,kind) || bagFull(data)) return null;
+  const {cost,tier} = RECIPES[kind];
+  if (!(data.fragments[kind] >= cost)) return null;
+  const pool = ITEMS.filter(item => item.tier === tier);
+  const item = pool[Math.floor(rng.next() * pool.length)];
+  const next = { ...data, gear:addGear(data.gear,item.id),
+    fragments:{ ...data.fragments, [kind]:data.fragments[kind]-cost },
+    discovered:[...new Set([...data.discovered,item.id])] };
+  return { next, item };
+}
+
 export function normalizeEquipment(data) {
+  const fragments = {};
+  for (const key of Object.keys(RECIPES)) {
+    const n = data?.fragments?.[key];
+    fragments[key] = Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  }
   const gear = {}, materials = {}, occupied = new Set();
   for (const type of Object.keys(TYPES)) {
     const n = data?.materials?.[type];
@@ -72,7 +94,7 @@ export function normalizeEquipment(data) {
     if (valid) occupied.add(owner + type);
     gear[id] = { level, owner: valid ? owner : null };
   }
-  return { gear, materials, discovered: [...discovered] };
+  return { gear, materials, fragments, discovered: [...discovered] };
 }
 
 export function bonus(item, level) {
