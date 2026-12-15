@@ -1,3 +1,4 @@
+import { normalizeCheckin } from "./checkin.js";
 import { normalizeRoster } from "./recruit.js";
 import { normalizeStages, PROLOGUE, SORCERY, ELITE } from "./stages.js";
 import { normalizeEquipment, inventory, bonus, BRONZE, grantBronze, equip, equipped, enhance } from "./equipment.js";
@@ -52,7 +53,7 @@ export function normalizeTraining(data) {
     equipment.discovered = [...new Set([...equipment.discovered, ...inventory(equipment).map(item => item.template)])];
   }
   const catchUp = missedGift && !progress.stages[ELITE]?.cleared && roster.owned.includes("luzhi");
-  return { guide: catchUp ? "oath" : ["oath", "wear", "forge", "study", "fourth", "first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
+  return { checkin: normalizeCheckin(data?.checkin), guide: catchUp ? "oath" : ["oath", "wear", "forge", "study", "fourth", "first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
     ...roster, ...progress, ...equipment, silver: count(data?.silver, 5000),
     prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }

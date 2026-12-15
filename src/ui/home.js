@@ -1,3 +1,5 @@
+import { checkinState } from "../core/checkin.js";
+import { openCheckin } from "./checkin.js";
 import { icon } from "./icons.js";
 import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
@@ -6,6 +8,7 @@ import { ITEMS, TYPES, bonus, inventory, gearItem, CAPACITY, bagFull, salvageQuo
 import { STATS } from "../core/training.js";
 
 const icons = {
+  activity: "M3 9H21V13H3ZM5 13V21H19V13M12 9V21M12 9C1 9 4 -3 12 9C20 -3 23 9 12 9Z",
   atlas: "M3 5Q8 3 12 7Q16 3 21 5V19Q16 17 12 21Q8 17 3 19Z M12 7V21M6 9L9 10M15 10L18 9",
   bag: "M8 8L6 3L10 4L12 2L14 4L18 3L16 8Q27 21 15 21H9Q-3 21 8 8ZM7 8H17M12 11L15 15L12 18L9 15Z",
   settings: "M10 2H14L15 5L18 6L21 6L23 10L20 12L22 16L19 19L16 18L14 22H10L8 18L5 19L2 16L4 12L1 10L3 6H6L9 5ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12",
@@ -165,6 +168,7 @@ export function createHome(options) {
   root.hidden = true;
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span></div></header>
+    ${action("activity","活动")}
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
     <footer><div class="chapter"><small>序 章　 /　 第 一 关</small><h1>陌路初逢</h1>
     ${action("story","剧情模式")}</div>
@@ -178,7 +182,17 @@ export function createHome(options) {
     const [silver, gold] = root.querySelectorAll(".purse b");
     silver.textContent = data().silver;
     gold.textContent = data().yuanbao;
+    refreshActivity();
   }
+  const activity = root.querySelector("[data-go=activity]");
+  function refreshActivity() {
+    const {unlocked,ready} = checkinState(data(),options.today());
+    activity.hidden = !unlocked;
+    activity.classList.toggle("available",ready);
+    activity.setAttribute("aria-label",ready ? "活动 · 签到可领取" : "活动");
+  }
+  window.addEventListener("focus",refreshActivity);
+  setInterval(() => { if (!root.hidden) refreshActivity(); },10000);
   function hide() {
     root.hidden = true;
     shell.hidden = false;
@@ -193,6 +207,7 @@ export function createHome(options) {
     formation: () => { hide(); options.formation(); },
     train: options.train,
     recruit: options.recruit,
+    activity: () => openCheckin(options,refresh),
     atlas: () => collection(options, false),
     bag: () => collection(options, true),
     settings: () => settings(options)

@@ -1,3 +1,4 @@
+import { claimDay } from "./core/checkin.js";
 import { showFinale } from "./ui/finale.js";
 import { dialogue, guideButton, stageMenu, titles } from "./ui/guide.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
@@ -449,6 +450,18 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
   home = createHome({
     name, avatar, profileId, data: () => training, sfx,
+    today,
+    claim() {
+      const { next, message } = claimDay(training, today());
+      if (next === training) return message;
+      const latest = loadTraining(storage);
+      if (latest.checkin.count !== training.checkin.count) return "签到记录已变更，请重新进入存档";
+      if (!saveTraining(next, storage)) return "存档失败，奖励未领取，请重试";
+      training = next;
+      Object.assign(playerMap, trainingMap(training));
+      updateWallet();
+      return message;
+    },
     salvage(id) {
       const next = salvage(training, id);
       if (next === training || !saveTraining(next, storage)) return false;
