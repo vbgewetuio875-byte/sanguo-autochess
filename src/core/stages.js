@@ -1,3 +1,4 @@
+import { loadStamina, spendStamina, finishStamina } from "./stamina.js";
 import { HEROES, HERO_MAP } from "./heroes.js";
 import { grantPlayerXP, normalizeXP } from "./player.js";
 import { grantRewards, grantBronze, ITEMS, addGear, bagFull } from "./equipment.js";
@@ -15,6 +16,7 @@ export const HARD_ELITE = "hard-4";
 export const HARD_BOSS = "hard-7";
 export const HARD_ROUTE = [HARD_ELITE, HARD_BOSS];
 export const isHard = key => HARD_ROUTE.includes(key);
+export const staminaCost = key => isHard(key) ? 10 : 5;
 export const HARD_RATES = { bronze:30, silver:8, goldFragment:2, chief:60, zhang:10 };
 
 export function unlocked(data, key) {
@@ -77,7 +79,7 @@ export function normalizeStages(data) {
   if (legacy) stages[PROLOGUE] = { day: "", attempts: 0, ...stages[PROLOGUE], cleared: true };
   const yuanbao = Number.isSafeInteger(data?.yuanbao) && data.yuanbao >= 0
     ? data.yuanbao : legacy && data?.yuanbao === undefined ? 20 : 0;
-  return { stages, yuanbao, playerXP: normalizeXP(data?.playerXP) };
+  return { stages, yuanbao, stamina:loadStamina(data?.stamina), playerXP: normalizeXP(data?.playerXP) };
 }
 
 export function remaining(data, key, day) {
@@ -85,16 +87,21 @@ export function remaining(data, key, day) {
   return Math.max(0, dailyLimit(key) - (stage?.day === day ? stage.attempts : 0));
 }
 
-export function beginStage(data, key, day) {
-  if (bagFull(data) || !unlocked(data, key)) return data;
+export function beginStage(data, key, day, now = 0) {
+  if (data.stamina?.pending || bagFull(data) || !unlocked(data, key)) return data;
   const left = remaining(data, key, day);
   if (left <= 0) return data;
+  const stamina = spendStamina(data.stamina,staminaCost(key),now);
+  if (!stamina) return data;
   const record = { day, attempts: dailyLimit(key) - left + 1, cleared: data.stages[key]?.cleared === true };
-  return { ...data, stages: { ...data.stages, [key]: record } };
+  return { ...data, stamina, stages: { ...data.stages, [key]: record } };
 }
 
 export function settleBattle(data, winner, key = null, rng = null) {
-  if (winner !== "player") return { next: data, summary: "未获胜，本场无奖励" };
+  const cost = key && data.stamina?.pending;
+  if (cost) data = { ...data, stamina:finishStamina(data.stamina,winner === "player") };
+  if (winner !== "player") return { next: data,
+    summary: "未获胜，本场无奖励" + (cost ? " · 已返还 " + cost + " 点体力" : "") };
   const rewards = grantRewards(data, true);
   const basic = key ? grantPlayerXP(rewards) : rewards;
   const grant = (key === ELITE || key === BOSS || isHard(key)) && rng ? stageLoot(basic, rng, key) : basic;

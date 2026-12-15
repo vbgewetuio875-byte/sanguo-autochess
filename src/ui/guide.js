@@ -1,4 +1,6 @@
-import { ROUTE, HARD_ROUTE, HARD_ELITE, HARD_BOSS, HARD_RATES, remaining, unlocked, dailyLimit, ELITE, BOSS, BOSS_RATES, DROP_RATES } from "../core/stages.js";
+import { meter, updateMeter } from "./stamina.js";
+import { staminaAt } from "../core/stamina.js";
+import { staminaCost, ROUTE, HARD_ROUTE, HARD_ELITE, HARD_BOSS, HARD_RATES, remaining, unlocked, dailyLimit, ELITE, BOSS, BOSS_RATES, DROP_RATES } from "../core/stages.js";
 import { getPortraitUrl } from "./portraits.js";
 
 // 每段对白只在用户继续后推进。存档在各段之间记录进度。
@@ -88,13 +90,14 @@ export function stageMenu({ data, today, ready, enter, close }) {
     d.setAttribute("aria-label", map ? (hard ? "困难 · 初临三国" : "序章 · 初临三国") : "剧情模式");
     d.innerHTML = `<header><button data-back ${guide ? "hidden" : ""}>${map ? "‹ 章节" : "‹ 首页"}</button>
       <h2>${map ? (hard ? "困难 · 初临三国" : "序章 · 初临三国") : "剧情模式"}</h2>
-      <span>${map ? progress : ""}</span></header>
+      <div class="stage-resources">${meter}${map ? `<small>${progress} · 每次 ${staminaCost(keys[0])} 体力</small>` : ""}</div></header>
       ${map ? (hard ? hardMap() : route()) : `<div class="volumes">
         <button class="volume" data-volume="0"><small>序章</small><b>初临三国</b><span>${progress}</span></button>
         <button class="volume" data-volume="1" disabled><small>第一章</small><b>黄巾之乱</b><span>${lock}未开放</span></button>
       </div>`}
       <footer role="status">${guide ? (map ? (guidedIndex === 3 ? "卢植　「随我迎战黄巾统领！」" : guidedIndex === 2 ? "卢植　「准备妥当了，随我去第三关！」" : "卢植　「追兵来了，快进入第二关！」") : "请选择序章「初临三国」") :
         map ? `<button data-mode ${canHard ? "" : "disabled"}>${hard ? "返回普通" : canHard ? "困难模式" : "通关解锁困难"}</button><button data-loot>次数与掉落说明　ⓘ</button>` : "选择章节"}</footer>`;
+    updateMeter(d,data);
     if (guide) d.querySelector(map ? `[data-stage="${guidedIndex}"]` : "[data-volume]").classList.add("guide-target");
   }
   function hardMap() {
@@ -133,7 +136,15 @@ export function stageMenu({ data, today, ready, enter, close }) {
     else { d.close(); close(); }
   }
   d.oncancel = e => { e.preventDefault(); back(); };
-  d.onclose = () => d.remove();
+  const timer = setInterval(() => {
+    updateMeter(d,data);
+    const hint = d.querySelector("[data-loot]");
+    if (hint?.textContent.startsWith("体力不足") &&
+        staminaAt(data.stamina,Date.now()).value >= staminaCost(hard ? HARD_ELITE : ELITE)) {
+      hint.textContent = "次数与掉落说明　ⓘ";
+    }
+  },1000);
+  d.onclose = () => { clearInterval(timer); d.remove(); };
   d.onclick = e => {
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
@@ -151,6 +162,7 @@ export function stageMenu({ data, today, ready, enter, close }) {
         <p>胜利时铜装 ${HARD_RATES.bronze}%、银装 ${HARD_RATES.silver}%，至多一件。另有 ${HARD_RATES.goldFragment}% 概率获得金装碎片 ×1。</p>
         <p>精英关另有 ${HARD_RATES.chief}% 概率获得黄巾统领碎片 ×1，首领关另有 ${HARD_RATES.zhang}% 概率获得张曼成碎片 ×1。装备和两种碎片可同时掉落。</p>
         <p>在背包的材料页，15 个金装碎片可合成一件随机金装，20 个彩装碎片可合成一件随机彩装。</p>`;
+      info.insertAdjacentHTML("beforeend",`<p>每次消耗 ${staminaCost(hard ? HARD_ELITE : ELITE)} 点体力，每 2 分钟恢复 1 点。失败、平局或退出返还体力，次数不退。</p>`);
       d.append(info);
       info.querySelector("button").onclick = () => info.close();
       info.onclose = () => info.remove();
@@ -166,6 +178,7 @@ export function stageMenu({ data, today, ready, enter, close }) {
     if (!unlocked(data,key)) hint.textContent = "请先通关第" + numerals[i-1] + "关";
     else if ((hard || i) && !ready) hint.textContent = "请先编队上阵主将";
     else if (!remaining(data,key,today())) hint.textContent = "今日次数已用完　ⓘ";
+    else if (staminaAt(data.stamina,Date.now()).value < staminaCost(key)) hint.textContent = "体力不足，需 " + staminaCost(key) + " 点";
     else { d.close(); enter(key); }
   };
   render();

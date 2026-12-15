@@ -1,3 +1,4 @@
+import { meter, updateMeter } from "./stamina.js";
 import { checkinState } from "../core/checkin.js";
 import { openCheckin } from "./checkin.js";
 import { icon } from "./icons.js";
@@ -187,7 +188,7 @@ export function createHome(options) {
   root.id = "capital";
   root.hidden = true;
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
-    <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span></div></header>
+    <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span>${meter}</div></header>
     ${action("activity","活动")}
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
     <footer>${action("story","剧情模式")}
@@ -201,6 +202,7 @@ export function createHome(options) {
     const [silver, gold] = root.querySelectorAll(".purse b");
     silver.textContent = data().silver;
     gold.textContent = data().yuanbao;
+    updateMeter(root,data());
     refreshActivity();
   }
   const activity = root.querySelector("[data-go=activity]");
@@ -211,6 +213,7 @@ export function createHome(options) {
     activity.setAttribute("aria-label",ready ? "活动 · 签到可领取" : "活动");
   }
   window.addEventListener("focus",refreshActivity);
+  setInterval(() => { if (!root.hidden) updateMeter(root,data()); },1000);
   setInterval(() => { if (!root.hidden) refreshActivity(); },10000);
   function hide() {
     root.hidden = true;

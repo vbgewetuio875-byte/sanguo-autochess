@@ -18,7 +18,7 @@ test("关卡", "首次胜利奖励元宝，重新读档后重复胜利只发普�
 
 test("关卡", "每天每关独立计次，第百次禁止，次日刷新", () => {
   let d = normalizeTraining();
-  for (let i = 0; i < 99; i++) d = beginStage(d, PROLOGUE, "day1");
+  for (let i = 0; i < 99; i++) d = settleBattle(beginStage(d, PROLOGUE, "day1"), "enemy", PROLOGUE).next;
   d = normalizeTraining(d);
   assertEqual(remaining(d, PROLOGUE, "day1"), 0);
   assert(beginStage(d, PROLOGUE, "day1") === d);
@@ -30,7 +30,10 @@ test("关卡", "每天每关独立计次，第百次禁止，次日刷新", () =
 test("关卡", "失败和平局不发放奖励，自由战斗胜利无元宝", () => {
   const d = beginStage(normalizeTraining(), PROLOGUE, "day");
   for (const outcome of ["enemy", "draw"]) {
-    assert(settleBattle(d, outcome, PROLOGUE).next === d);
+    const result = settleBattle(d, outcome, PROLOGUE).next;
+    assertEqual(result.stamina.value,200);
+    assertEqual(result.silver,d.silver);
+    assertEqual(result.stages[PROLOGUE].attempts,1);
     assert(settleBattle(d, outcome).next === d);
   }
   assertEqual(settleBattle(d, "player").next.yuanbao, 0);
@@ -118,10 +121,12 @@ test("序章首领", "限次五次，首通一百元宝，重复胜利只发日�
   for (let i=1; i<=5; i++) {
     d = beginStage(d,BOSS,"today");
     assertEqual(remaining(d,BOSS,"today"),5-i);
+    if (i<5) d = settleBattle(d,"enemy",BOSS).next;
   }
-  assert(beginStage(d,BOSS,"today") === d);
+  const afterLoss = settleBattle(d,"enemy",BOSS).next;
+  assert(beginStage(afterLoss,BOSS,"today") === afterLoss);
   assertEqual(remaining(d,BOSS,"tomorrow"),5);
-  assert(settleBattle(d,"enemy",BOSS,rng(0)).next === d);
+  assertEqual(settleBattle(d,"enemy",BOSS,rng(0)).next.stamina.value,d.stamina.value+5);
   const first = settleBattle(d,"player",BOSS,rng(0.29,0,0.29,0));
   assertEqual(first.next.yuanbao,100);
   assert(first.summary.includes("元宝 +100"));

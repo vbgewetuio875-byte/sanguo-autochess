@@ -436,8 +436,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   } : null);
   const firstStage = () => showPrologue(() => {
     sfx.unlock();
-    const next = beginStage(training, PROLOGUE, today());
-    if (next === training) return;
+    const next = beginStage(training, PROLOGUE, today(), Date.now());
+    if (next === training) return home.show();
     storyKey = PROLOGUE;
     storyResult = firstEncounter(playerMap.zhugeliang ? playerMap : HERO_MAP);
     training = next;
@@ -630,7 +630,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   }
   function startEncounter(key) {
     sfx.unlock();
-    const next = beginStage(training, key, today());
+    const next = beginStage(training, key, today(), Date.now());
     if (next === training) return home.show();
     storyResult = chapterEncounter(key, playerMap, currentFormation);
     storyKey = key;
