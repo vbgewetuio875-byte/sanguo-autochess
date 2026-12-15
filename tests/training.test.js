@@ -56,8 +56,8 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   assert(enemy.skills.control.description.includes("60%"));
 });
 
-test("品质", "十三将五星，新武将可上阵且战斗保留品质与技能", () => {
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 13);
+test("品质", "十四将五星，新武将可上阵且战斗保留品质与技能", () => {
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 14);
   assertEqual(HERO_MAP.yellowchief.stars, 3);
   assertEqual(HERO_MAP.luzhi.stars, 4);
   const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
@@ -188,4 +188,53 @@ test("汉末群英", "地缚符压制两位高武敌人，乘胜追击伤兵，�
   assertEqual(buff.command,106);
   const first = events.find(e => e.actorName === "张宝" && e.type === "damage");
   assertEqual(events.find(e => e.skillId === "cheng_sheng").targetId,first.targetId);
+});
+
+test("崩坏","入场加成、三连击后仅扣一次，下一回合按已损兵力增伤",()=>{
+  const team = squadOf("dongzhuo");
+  team.starters[0].deputyIds=["zhangfei"];
+  const {events}=runBattle({playerFormation:team,enemyFormation:squadOf("luzhi"),
+    heroMap:{...HERO_MAP,zhangfei:forceSkill("zhangfei")},maxRounds:2,seed:5});
+  const buffs=events.filter(e=>e.skillId==="beng_huai");
+  assertEqual(buffs.length,1);
+  assertEqual(buffs[0].command,117);
+  assertEqual(buffs[0].maxHp,1534);
+  assertEqual(buffs[0].hp,1534);
+  const costs=events.filter(e=>e.type==="self_cost" && e.skillName==="崩坏");
+  assertEqual(costs.length,2);
+  assertEqual(costs[0].amount,61);
+  const attacks=events.filter(e=>e.type==="damage" && e.actorName==="董卓");
+  assertEqual(attacks.length,6);
+  assert(events.indexOf(costs[0])>events.indexOf(attacks[2]));
+  assert(attacks[3].rawDamage>attacks[0].rawDamage);
+  const trained=trainedHero("dongzhuo",{level:1,skill:10});
+  assert(trained.skill.description.includes("27%") && trained.skill.description.includes("4%"));
+});
+
+test("崩坏","副将提供被动，反击不额外扣兵，最后一兵不自损",()=>{
+  const team=squadOf("xiahoudun");
+  team.starters[0].deputyIds=["dongzhuo"];
+  const {events}=runBattle({playerFormation:team,enemyFormation:squadOf("luzhi"),
+    heroMap:{...HERO_MAP,xiahoudun:forceSkill("xiahoudun")},maxRounds:1});
+  assertEqual(events.filter(e=>e.type==="self_cost").length,1);
+  assert(events.some(e=>e.source==="counter"));
+  const glass={...HERO_MAP.dongzhuo,stats:{...HERO_MAP.dongzhuo.stats,troops:1}};
+  const thin=runBattle({playerFormation:squadOf("dongzhuo"),enemyFormation:squadOf("luzhi"),
+    heroMap:{...HERO_MAP,dongzhuo:glass},maxRounds:1});
+  assert(thin.events.some(e=>e.actorName==="董卓" && e.type==="damage"));
+  assert(!thin.events.some(e=>e.type==="self_cost"));
+});
+
+test("汉廷西凉","六名四星武将技能均能在真实对局触发",()=>{
+  for(const id of ["hejin","liuhong","hetaihou","zhangrang","liru","niufu"]){
+    const {events}=runBattle({playerFormation:squadOf(id,"guojia"),enemyFormation:squadOf("luzhi","zhangfei","sunquan"),
+      heroMap:{...HERO_MAP,[id]:forceSkill(id)},maxRounds:3,seed:7});
+    const name=HERO_MAP[id].skill.name;
+    const effect=events.find(e=>e.skillName===name && ["status_apply","damage","heal"].includes(e.type));
+    assert(effect,name);
+    if(id==="hetaihou") assert(events.some(e=>e.type==="heal" && e.amount>0));
+    if(id==="zhangrang") assertEqual(effect.field,"nextDealPenalty");
+    if(id==="liuhong") assertEqual(effect.field,"nextDealBonus");
+    if(id==="liru") assertEqual(effect.powerType,"intellect");
+  }
 });

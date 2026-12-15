@@ -85,8 +85,8 @@ test("招募", "十连中途五星后继续累计", () => {
 
 test("招募", "双池四星同概率，张曼成首次获得、重复分解及保底", () => {
   const d = normalizeTraining({owned:["luzhi"], gear:{}, yuanbao:100});
-  assertEqual(HEROES.filter(h => h.stars === 4).length, 6);
-  const pick = () => { const rolls = [0.9,0.25]; return { next: () => rolls.shift() }; };
+  assertEqual(HEROES.filter(h => h.stars === 4).length, 12);
+  const pick = () => { const rolls = [0.9,0.125]; return { next: () => rolls.shift() }; };
   for (const method of ["silver","yuanbao"]) {
     const result = recruit(d,method,1,0,pick());
     assertEqual(result.draws[0].id,"zhangmancheng");
@@ -96,7 +96,7 @@ test("招募", "双池四星同概率，张曼成首次获得、重复分解及�
     const repeat = recruit(saved,"silver",1,0,pick());
     assertEqual(repeat.state.shards.zhangmancheng,10);
   }
-  assertEqual(recruit({...d,pity4:9},"yuanbao",1,0,fixed(0.25)).draws[0].id,"zhangmancheng");
+  assertEqual(recruit({...d,pity4:9},"yuanbao",1,0,fixed(0.125)).draws[0].id,"zhangmancheng");
 });
 
 test("招募", "四位新四星双池可得，张角可由元宝五星保底抽出", () => {
@@ -110,5 +110,17 @@ test("招募", "四位新四星双池可得，张角可由元宝五星保底抽�
       assert(!r.draws[0].duplicate);
     }
   }
-  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(0.999)).draws[0].id,"zhangjiao");
+  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(12.5/14)).draws[0].id,"zhangjiao");
+});
+
+test("招募","汉廷西凉六名四星双池可得，董卓可由五星保底获得",()=>{
+  const d=normalizeTraining({owned:[],gear:{},yuanbao:100});
+  for(const id of ["hejin","liuhong","hetaihou","zhangrang","liru","niufu"]){
+    const pool=HEROES.filter(h=>h.stars===4);
+    for(const method of ["silver","yuanbao"]){
+      const rolls=[0.9,(pool.findIndex(h=>h.id===id)+0.5)/pool.length];
+      assertEqual(recruit(d,method,1,0,{next:()=>rolls.shift()}).draws[0].id,id);
+    }
+  }
+  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(0.999)).draws[0].id,"dongzhuo");
 });

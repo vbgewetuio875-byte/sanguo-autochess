@@ -119,7 +119,7 @@ export function analyzeBattleEvents(events) {
             hitIndex: next.hitIndex || plan.damageIndexes.length,
             afterNested
           });
-          if (skillId === "wu_sheng" || ["po_zhen","hu_fen","cheng_sheng"].includes(skillId) || skillId === "qiang_xi" || ["gang_lie","lei_ji"].includes(skillId)) {
+          if (skillId === "wu_sheng" || ["po_zhen","hu_fen","cheng_sheng","hu_zhao","man_chong"].includes(skillId) || skillId === "qiang_xi" || ["gang_lie","lei_ji","zhen_du"].includes(skillId)) {
             break;
           }
           if (skillId === "pao_xiao" && plan.damageIndexes.length >= (ev.totalHits || 3)) {
@@ -142,7 +142,7 @@ export function analyzeBattleEvents(events) {
     plansByTrigger.set(i, plan);
 
     // 合并事件步进等待预算
-    if ((skillId === "wu_sheng" || ["po_zhen","hu_fen","cheng_sheng"].includes(skillId)) && plan.damageIndexes.length === 1) {
+    if ((skillId === "wu_sheng" || ["po_zhen","hu_fen","cheng_sheng","hu_zhao","man_chong"].includes(skillId)) && plan.damageIndexes.length === 1) {
       const dIdx = plan.damageIndexes[0];
       if (plan.attackActionIndex !== null) {
         stepWaitRatios.set(i, { skillId, ratio: phases.dashEnd ?? 0.24 });
@@ -196,7 +196,7 @@ export function analyzeBattleEvents(events) {
       for (const bIdx of plan.benefitEventIndexes) {
         stepWaitRatios.set(bIdx, { skillId, ratio: 0.20 });
       }
-    } else if (["gang_lie","lei_ji"].includes(skillId) && plan.damageIndexes.length === 1) {
+    } else if (["gang_lie","lei_ji","zhen_du"].includes(skillId) && plan.damageIndexes.length === 1) {
       stepWaitRatios.set(i, { skillId, ratio: 0.48 });
       stepWaitRatios.set(plan.damageIndexes[0], { skillId, ratio: 0.52 });
     } else if (skillId === "ku_rou") {
@@ -207,7 +207,7 @@ export function analyzeBattleEvents(events) {
       stepWaitRatios.set(i, { skillId, ratio: 0.40 });
       if (plan.healIndex !== null) stepWaitRatios.set(plan.healIndex, { skillId, ratio: 0.25 });
       for (const bIdx of plan.benefitEventIndexes) stepWaitRatios.set(bIdx, { skillId, ratio: 0.35 });
-    } else if (skillId === "di_fu" || skillId === "huang_tian_ling" || skillId === "yi_ji" || skillId === "jing_lue") {
+    } else if (["mai_guan","nong_quan","di_fu"].includes(skillId) || skillId === "huang_tian_ling" || skillId === "yi_ji" || skillId === "jing_lue") {
       stepWaitRatios.set(i, { skillId, ratio: 0.48 });
       const perAlly = plan.benefitEventIndexes.length > 0 ? 0.52 / plan.benefitEventIndexes.length : 0.25;
       for (const bIdx of plan.benefitEventIndexes) stepWaitRatios.set(bIdx, { skillId, ratio: perAlly });
@@ -416,8 +416,8 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
   function resolveImpactIntensity(ev, ownerInfo) {
     if (!ev || ev.type !== "damage") return "light";
     if (ev.source === "normal") return "light";
-    if (["po_zhen","hu_fen","cheng_sheng"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "wu_sheng" || ownerInfo?.skillId === "qiang_xi") return "ultimate";
-    if (["gang_lie","lei_ji"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "huo_ji") return "heavy";
+    if (["po_zhen","hu_fen","cheng_sheng","hu_zhao","man_chong"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "wu_sheng" || ownerInfo?.skillId === "qiang_xi") return "ultimate";
+    if (["gang_lie","lei_ji","zhen_du"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "huo_ji") return "heavy";
     if (ownerInfo?.skillId === "pao_xiao") {
       return (ev.hitIndex || ownerInfo.hitOrder) >= 3 ? "heavy" : "medium";
     }

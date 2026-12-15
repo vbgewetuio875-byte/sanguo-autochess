@@ -395,7 +395,77 @@ export const HEROES = Object.freeze([
       kind: "zhen_jun", stat: "command_might", bonusRatio: 0.12,
       description: "入场时自身武力与统率各提高 12%，持续整场战斗。"
     })
-  })
+  }),
+  Object.freeze({
+    id: "hejin", name: "何进", faction: "群", stars: 4,
+    emblem: "虎", roleTag: "大将军", color: "#c44119",
+    stats: Object.freeze({ might: 91, intellect: 62, command: 87, troops: 1100 }),
+    skill: Object.freeze({
+      id: "hu_zhao", name: "虎诏", type: SKILL_TYPES.ATTACK,
+      kind: "single_strike", stat: "might", chance: 0.30, multiplier: 1.55,
+      description: "攻击时有 30% 概率改攻统率最高的敌人，造成武力×155%的伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "liuhong", name: "刘宏", faction: "群", stars: 4,
+    emblem: "卖", roleTag: "汉灵帝", color: "#d99932",
+    stats: Object.freeze({ might: 52, intellect: 86, command: 88, troops: 1000 }),
+    skill: Object.freeze({
+      id: "mai_guan", name: "卖官", type: SKILL_TYPES.CONTROL,
+      kind: "mai_guan", stat: "command", timing: "before", chance: 0.30, dealBonusRatio: 0.42,
+      description: "攻击前有 30% 概率使己方智力最高者（含自身）下次伤害增加施法者统率×42%。"
+    })
+  }),
+  Object.freeze({
+    id: "hetaihou", name: "何太后", faction: "群", stars: 4,
+    emblem: "凤", roleTag: "临朝称制", color: "#be354b",
+    stats: Object.freeze({ might: 56, intellect: 91, command: 85, troops: 1030 }),
+    skill: Object.freeze({
+      id: "feng_yi", name: "凤仪", type: SKILL_TYPES.CONTROL,
+      kind: "feng_yi", stat: "intellect", timing: "before", chance: 0.32, healRatio: 0.44,
+      description: "攻击前有 32% 概率为己方兵力比例最低者（含自身）恢复施法者智力×44%的兵力。"
+    })
+  }),
+  Object.freeze({
+    id: "zhangrang", name: "张让", faction: "群", stars: 4,
+    emblem: "弄", roleTag: "中常侍", color: "#9458db",
+    stats: Object.freeze({ might: 50, intellect: 93, command: 78, troops: 980 }),
+    skill: Object.freeze({
+      id: "nong_quan", name: "弄权", type: SKILL_TYPES.COUNTER,
+      kind: "nong_quan", stat: "intellect", chance: 0.32, dealPenaltyRatio: 0.44,
+      description: "受伤后有 32% 概率使攻击者下次伤害降低自身智力×44%。"
+    })
+  }),
+  Object.freeze({
+    id: "liru", name: "李儒", faction: "群", stars: 4,
+    emblem: "鸩", roleTag: "西凉谋主", color: "#41bc65",
+    stats: Object.freeze({ might: 47, intellect: 96, command: 84, troops: 960 }),
+    skill: Object.freeze({
+      id: "zhen_du", name: "鸩毒", type: SKILL_TYPES.ATTACK,
+      kind: "single_strike", stat: "intellect", chance: 0.30, multiplier: 1.60,
+      description: "攻击时有 30% 概率改攻智力最高的敌人，造成智力×160%的伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "niufu", name: "牛辅", faction: "群", stars: 4,
+    emblem: "蛮", roleTag: "西凉悍将", color: "#159992",
+    stats: Object.freeze({ might: 93, intellect: 49, command: 80, troops: 1130 }),
+    skill: Object.freeze({
+      id: "man_chong", name: "蛮冲", type: SKILL_TYPES.ATTACK,
+      kind: "single_strike", stat: "might", chance: 0.32, multiplier: 1.55,
+      description: "攻击时有 32% 概率突袭兵力最多的敌人，造成武力×155%的伤害。"
+    })
+  }),
+  Object.freeze({
+    id: "dongzhuo", name: "董卓", faction: "群", stars: 5,
+    emblem: "崩", roleTag: "西凉霸主", color: "#db243a",
+    stats: Object.freeze({ might: 97, intellect: 74, command: 99, troops: 1300 }),
+    skill: Object.freeze({
+      id: "beng_huai", name: "崩坏", type: SKILL_TYPES.PASSIVE,
+      kind: "beng_huai", stat: "command_troops", bonusRatio: 0.18, selfCostRatio: 0.04, rage: 0.8,
+      description: "入场时统率和兵力提高 18%。每次行动后损失兵力上限的 4%，至少留 1 兵。每损失 1% 兵力，伤害提高 0.8%。"
+    })
+  }),
 ]);
 
 export const HERO_MAP = Object.freeze(

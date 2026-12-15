@@ -6,6 +6,7 @@ const gold = "#ffda81";
 const pearl = "#fff9da";
 
 const styles = {
+  beng_huai: ["崩坏", "#f12640", gold],
   lei_ji: ["雷击", "#ae4aff", "#eeeeff"],
   wu_sheng: ["武圣", "#0bc990", gold],
   pao_xiao: ["咆哮", "#ff9431", "#ff4521"],
@@ -275,6 +276,14 @@ function signature(c, id, t, p, color, tint, extra) {
           c.stroke();
         }
         glint(c,62,62,9,pearl);
+      }
+      break;
+    case "beng_huai":
+      halo(c,r,-p*2,color,gold,9);
+      bloom(c,r*1.2,12,p*2,color,tint,34);
+      for(let i=0;i<9;i++){
+        c.rotate(TAU/9);
+        silk(c,0,-r*0.45,18,-r*1.35,12,10,i%2 ? tint : color);
       }
       break;
     case "zhi_heng":

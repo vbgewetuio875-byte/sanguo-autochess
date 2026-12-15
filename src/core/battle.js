@@ -335,6 +335,10 @@ export function runBattle({
     const usedDealPenalty = attacker.nextDealPenalty;
     const usedTakenReduction = target.nextTakenReduction;
 
+    const passive = attacker.skills[SKILL_TYPES.PASSIVE]?.skill;
+    if (passive?.kind === "beng_huai") {
+      multiplier *= 1 + passive.rage * (1 - attacker.hp / attacker.maxHp);
+    }
     const calc = calculateDamage(attacker, target, multiplier, {
       statKey,
       dealBonus: usedDealBonus,
@@ -475,6 +479,15 @@ export function runBattle({
         break;
       }
 
+      takeAction(actor, target);
+      const passive = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
+      if (actor.alive && passive?.kind === "beng_huai") {
+        applySelfCost(actor, passive.selfCostRatio, passive.name, events, round);
+      }
+      if (winner) break;
+    }
+
+    function takeAction(actor, target) {
       // 1. 攻击前控场技
       executePreAttackControl({
         actor,
@@ -487,8 +500,7 @@ export function runBattle({
       });
 
       if (!actor.alive || winner) {
-        if (winner) break;
-        continue;
+        return;
       }
 
       // 反间击杀原目标后（即使敌方新替补补入该席位），重新选择当前合法存活目标
@@ -496,7 +508,7 @@ export function runBattle({
         target = selectTarget(actor, activeUnits);
         if (!target) {
           winner = getWinner(activeUnits, reserveQueues);
-          break;
+          return;
         }
       }
 
@@ -525,8 +537,7 @@ export function runBattle({
             skillType: skill.type, sourceHeroName: hero.name, dodged: true });
           applyDamage({ attacker: target, target: struck, multiplier: skill.damageMultiplier,
             statKey: "command", source: "counter", skillName: skill.name, round });
-          if (winner) break;
-          continue;
+          return;
         }
         applyDamage({
           attacker: actor,
@@ -537,8 +548,7 @@ export function runBattle({
           skillName: "普攻",
           round
         });
-        if (winner) break;
-        continue;
+        return;
       }
 
       const { skill, hero } = attackEntry;
@@ -579,7 +589,10 @@ export function runBattle({
           round
         });
       } else if (skill.kind === "pao_xiao" || skill.kind === "single_strike") {
-        if (skill.id === "cheng_sheng") {
+        const focus = { hu_zhao:"command", zhen_du:"intellect", man_chong:"hp" }[skill.id];
+        if (focus) {
+          target = getLivingEnemiesSorted(actor, activeUnits).sort((a,b) => b[focus]-a[focus])[0];
+        } else if (skill.id === "cheng_sheng") {
           target = getLivingEnemiesSorted(actor, activeUnits)
             .sort((a,b) => a.hp * b.maxHp - b.hp * a.maxHp || a.slotIndex - b.slotIndex)[0];
         }
@@ -694,8 +707,6 @@ export function runBattle({
           round
         });
       }
-
-      if (winner) break;
     }
 
     events.push({ type: "round_end", round });

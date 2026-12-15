@@ -83,8 +83,8 @@ test("四维与公式", "普攻武智取高（相等标武/智仅结算一次）
   assertEqual(roundScaled(85, 2.3), 196, "85 × 2.30 精确舍入必须为 196（避免浮点 195.4999→195）");
 });
 
-test("编队规则", "技能分布严格为 攻击7/控场7/卖血4/被动2，新默认双方 3+2 编队完全合法且副将零属性加成", () => {
-  assertEqual(HEROES.length, 20);
+test("编队规则", "技能分布严格为 攻击10/控场9/卖血5/被动3，新默认双方 3+2 编队完全合法且副将零属性加成", () => {
+  assertEqual(HEROES.length, 27);
   assertEqual(MAX_STARTERS, 3);
   assertEqual(MAX_RESERVES, 3);
   assertEqual(MAX_DEPUTIES, 3);
@@ -94,7 +94,7 @@ test("编队规则", "技能分布严格为 攻击7/控场7/卖血4/被动2，�
     assert(isValidFourStats(h.stats), `${h.name} 四维必须合法`);
     counts[h.skill.type] += 1;
   }
-  assertDeepEqual(counts, { attack: 7, control: 7, counter: 4, passive: 2 }, "20 武将类型分布必须为 7/7/4/2");
+  assertDeepEqual(counts, { attack: 10, control: 9, counter: 5, passive: 3 }, "27 武将类型分布必须为 10/9/5/3");
 
   assert(
     validateFormation(DEFAULT_PLAYER_FORMATION, HERO_MAP, { requireAtLeastOneStarter: true }).ok,

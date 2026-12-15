@@ -223,6 +223,13 @@ export const COMMON_VFX_PRESETS = Object.freeze({
 });
 
 const variants = {
+  hu_zhao: { ...SKILL_VFX_PRESETS.wu_sheng, id:"hu_zhao", heroId:"hejin", codename:"虎诏", primary:"#c44119", secondary:"#ffe095" },
+  mai_guan: { ...SKILL_VFX_PRESETS.yi_ji, id:"mai_guan", heroId:"liuhong", codename:"卖官", primary:"#d99932", secondary:"#ffe095" },
+  feng_yi: { ...SKILL_VFX_PRESETS.ren_de, id:"feng_yi", heroId:"hetaihou", codename:"凤仪", primary:"#be354b", secondary:"#ffe095" },
+  nong_quan: { ...SKILL_VFX_PRESETS.jian_xiong, id:"nong_quan", heroId:"zhangrang", codename:"弄权", primary:"#9458db", secondary:"#ffe095" },
+  zhen_du: { ...SKILL_VFX_PRESETS.gang_lie, id:"zhen_du", heroId:"liru", codename:"鸩毒", primary:"#41bc65", secondary:"#ffe095" },
+  man_chong: { ...SKILL_VFX_PRESETS.wu_sheng, id:"man_chong", heroId:"niufu", codename:"蛮冲", primary:"#159992", secondary:"#ffe095" },
+  beng_huai: { ...SKILL_VFX_PRESETS.zhi_heng, id:"beng_huai", heroId:"dongzhuo", codename:"崩坏", primary:"#db243a", secondary:"#ffe095" },
   lei_ji: { ...SKILL_VFX_PRESETS.gang_lie, id: "lei_ji", heroId: "zhangjiao", codename: "雷击", primary: "#b463ff", secondary: "#ece1ff" },
   hu_fen: { ...SKILL_VFX_PRESETS.wu_sheng, id: "hu_fen", heroId: "zhangliang", codename: "虎奋", primary: "#ff8425", secondary: "#ffdc52" },
   di_fu: { ...SKILL_VFX_PRESETS.jian_xiong, id: "di_fu", heroId: "zhangbao", codename: "地缚符", primary: "#28d3a5", secondary: "#ffdc62" },

@@ -272,6 +272,13 @@ export const SKILL_IDS_12 = Object.freeze([
 ]);
 
 const heroTimelines = {
+  hu_zhao: { ...SKILL_TIMELINES.wu_sheng, id: "hu_zhao", heroId: "hejin" },
+  mai_guan: { ...SKILL_TIMELINES.yi_ji, id: "mai_guan", heroId: "liuhong" },
+  feng_yi: { ...SKILL_TIMELINES.ren_de, id: "feng_yi", heroId: "hetaihou" },
+  nong_quan: { ...SKILL_TIMELINES.jian_xiong, id: "nong_quan", heroId: "zhangrang" },
+  zhen_du: { ...SKILL_TIMELINES.gang_lie, id: "zhen_du", heroId: "liru" },
+  man_chong: { ...SKILL_TIMELINES.wu_sheng, id: "man_chong", heroId: "niufu" },
+  beng_huai: { ...SKILL_TIMELINES.zhi_heng, id: "beng_huai", heroId: "dongzhuo" },
   lei_ji: { ...SKILL_TIMELINES.gang_lie, id: "lei_ji", heroId: "zhangjiao" },
   hu_fen: { ...SKILL_TIMELINES.wu_sheng, id: "hu_fen", heroId: "zhangliang" },
   di_fu: { ...SKILL_TIMELINES.jian_xiong, id: "di_fu", heroId: "zhangbao" },

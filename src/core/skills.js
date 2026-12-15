@@ -81,7 +81,12 @@ export function applyPassiveSkill(unit, _rng, events, round = 0) {
   const { skill, hero } = entry;
   unit.passiveApplied = true;
   let detail = "";
-  if (skill.stat === "command_might") {
+  if (skill.kind === "beng_huai") {
+    unit.command = roundScaled(unit.baseStats.command, 1 + skill.bonusRatio);
+    unit.maxHp = roundScaled(unit.baseStats.troops, 1 + skill.bonusRatio);
+    unit.hp = unit.maxHp;
+    detail = `统率提高至 ${unit.command}，兵力提高至 ${unit.maxHp}`;
+  } else if (skill.stat === "command_might") {
     unit.might = roundScaled(unit.baseStats.might, 1 + skill.bonusRatio);
     unit.command = roundScaled(unit.baseStats.command, 1 + skill.bonusRatio);
     detail = `武力 ${unit.baseStats.might} → ${unit.might}，统率 ${unit.baseStats.command} → ${unit.command}`;
@@ -181,6 +186,24 @@ export function executePreAttackControl({
   }
 
   if (!rng.roll(skill.chance)) return false;
+
+  if (skill.kind === "mai_guan" || skill.kind === "feng_yi") {
+    const heal = skill.kind === "feng_yi";
+    const ally = units.filter(u => u.alive && u.side === actor.side)
+      .sort((a,b) => (heal ? a.hp*b.maxHp - b.hp*a.maxHp : b.intellect-a.intellect) || a.slotIndex-b.slotIndex)[0];
+    const info = { round, actorId:actor.id, actorName:actor.name, targetId:ally.id,
+      targetName:ally.name, skillName:skill.name };
+    events.push({ ...info, type:"skill_trigger", skillId:skill.id, skillType:skill.type, sourceHeroName:hero.name });
+    if (heal) {
+      const amount = Math.min(ally.maxHp-ally.hp, roundScaled(actor.intellect,skill.healRatio));
+      ally.hp += amount;
+      events.push({ ...info, type:"heal", source:"control", amount, hp:ally.hp, maxHp:ally.maxHp });
+    } else {
+      addOneShotStatus({ actor, target:ally, field:"nextDealBonus", amount:roundScaled(actor.command,skill.dealBonusRatio),
+        skillName:skill.name, events, round });
+    }
+    return true;
+  }
 
   if (skill.kind === "di_fu") {
     const enemies = units.filter(u => u.alive && u.side !== actor.side)
@@ -454,6 +477,15 @@ export function tryTriggerCounterOnDamaged({
       round,
       isDeathTrigger: false
     });
+  }
+
+  if (skill.kind === "nong_quan" && attacker?.alive) {
+    events.push({ type:"skill_trigger", round, actorId:defender.id, actorName:defender.name,
+      targetId:attacker.id, targetName:attacker.name, skillId:skill.id, skillName:skill.name,
+      skillType:skill.type, sourceHeroName:hero.name });
+    addOneShotStatus({ actor:defender, target:attacker, field:"nextDealPenalty",
+      amount:roundScaled(defender.intellect,skill.dealPenaltyRatio), skillName:skill.name, events, round });
+    return true;
   }
 
   if (skill.kind === "gang_lie") {
