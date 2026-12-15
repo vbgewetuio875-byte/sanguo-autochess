@@ -1,0 +1,26 @@
+img.game-icon {
+  width: 48px;
+  height: 48px;
+  vertical-align: middle;
+  object-fit: cover;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #dfb76d, 0 3px 9px #0006;
+  pointer-events: none;
+}
+.shelves article > img.game-icon { width: 78px; height: 78px; margin: 4px auto }
+.shelves small img.game-icon { width: 30px; height: 30px; margin-right: 5px }
+.gear-card img.game-icon { display: block; margin: 2px auto 8px }
+.training h2 img.game-icon { margin-right: 8px }
+.camp .tile img.game-icon { width: 100%; height: 100%; border-radius: inherit }
+.camp .tile[data-deputy] img.game-icon {
+  inset: 2px 2px auto auto;
+  width: 38%; height: 38%; border-radius: 4px;
+}
+.camp .tile .gear-rank {
+  position: absolute; right: 0; top: 0; color: #ffdf9a;
+  font: bold 11px/1.3 system-ui; background: #090f1bdd;
+  padding: 0 3px; border-radius: 0 0 0 5px;
+}
+.camp .tile[data-gear-type] span { font-size: clamp(9px, calc(var(--size) / 5.3), 14px) }
+
+.modal-skill-head img.game-icon { width: 30px; height: 30px; margin-right: 6px }

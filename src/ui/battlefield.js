@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 // 2D 3v3 自动战斗舞台（MVP-1.5：华丽国别边框、框内仅Q版破框立绘+左上角国籍、框外姓名/兵力/状态/阵亡、详情浮层、动态坐标供 VFX 使用）
 
 import { HERO_MAP, SKILL_TYPE_META, SKILL_TYPE_ORDER } from "../core/heroes.js";
@@ -539,14 +540,15 @@ export function createBattlefieldView(stageEl, options = {}) {
     const skillRows = SKILL_TYPE_ORDER.map((type) => {
       const meta = SKILL_TYPE_META[type];
       const slot = unit.skills[type];
+      const source = slot && heroLookup.find(h => h.name === slot.heroName);
       const skillDesc = slot
-        ? slot.description || heroLookup.find((h) => h.name === slot.heroName)?.skill?.description || ""
+        ? slot.description || source?.skill?.description || ""
         : "未配置";
       return `
         <div class="modal-skill-row type-${type}">
           <div class="modal-skill-head">
             <span class="skill-pill type-${type}">${meta.name}</span>
-            <strong>${slot ? `${escapeHtml(slot.name)}（源自 ${escapeHtml(slot.heroName)}）` : "空槽"}</strong>
+            <strong>${source?.stars >= 3 ? icon(source.skill) : ""}${slot ? `${escapeHtml(slot.name)}（源自 ${escapeHtml(slot.heroName)}）` : "空槽"}</strong>
           </div>
           <p>${escapeHtml(skillDesc)}</p>
         </div>

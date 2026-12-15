@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { equipmentView } from "./equipment.js";
 import { renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
@@ -43,7 +44,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
           ${button("level", "升一级", "经验卷")}
         </section>
         <section>
-          <h2>${h.skill.name} <small>技能 ${rank.skill} / ${LIMIT.skill}</small></h2>
+          <h2>${icon(h.skill)}${h.skill.name} <small>技能 ${rank.skill} / ${LIMIT.skill}</small></h2>
           <p>${h.skill.description}</p>
           ${nextSkill ? `<p class="training-next">下一级 · ${nextSkill.description}</p>` : ""}
           ${button("skill", "研习技能", "兵书")}

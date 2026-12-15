@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
 import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
 import { TYPES, equipped } from "../core/equipment.js";
@@ -84,18 +85,18 @@ export function createFormationView(root, actions, options = {}) {
     }).join("");
     const skills = DEPUTY_LEVELS.map((min,i) => {
       const id = squad()?.deputyIds[i];
-      const content = id ? thumb(id) + "<span>" + playerMap[id].skill.name + "</span>" : "＋<span>副将" + (i+1) + "</span>";
+      const content = id ? thumb(id) + icon(playerMap[id].skill) + "<span>" + playerMap[id].skill.name + "</span>" : "＋<span>副将" + (i+1) + "</span>";
       return `<button class="tile" data-deputy="${i}" aria-label="副将${i+1}">${!main ? "" : level < min ? chains(min) : content}</button>`;
     }).join("");
     const gear = Object.entries(TYPES).map(([type,t]) => {
       const item = main && data.gear && equipped(data, main.id, type);
       return `<button class="tile" data-gear-type="${type}" aria-label="${t.name}">
-        ${!main ? "" : item ? `<b>${item.name}</b><span>${t.name} +${data.gear[item.id].level}</span>` : "＋<span>" + t.name + "</span>"}</button>`;
+        ${!main ? "" : item ? `${icon(item)}<b class="gear-rank">+${data.gear[item.id].level}</b><span>${item.name}</span>` : "＋<span>" + t.name + "</span>"}</button>`;
     }).join("");
     root.innerHTML = `<div class="camp">
       <header><button data-cmd="home">主页</button><nav>${seats}</nav><button data-cmd="more">更多</button></header>
       <section class="camp-body">
-        <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? "<b>" + main.skill.name + "</b><span>本命技</span>" : ""}</button>${skills}</aside>
+        <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? icon(main.skill) + "<span>" + main.skill.name + "</span>" : ""}</button>${skills}</aside>
         <button class="commander" aria-label="${main ? "更换主将" : "上阵主将"}">
           ${main ? `<img draggable="false" alt="${main.name}" class="${main.stars >= 3 ? "full" : "bust"}"
             src="${main.stars >= 3 ? basePath + "assets/story/" + main.id + "-full.png" : portrait(main.id)}">`
@@ -160,7 +161,7 @@ export function createFormationView(root, actions, options = {}) {
     switch (cmd) {
       case "skill":
         if (!main) return message("请先上阵主将");
-        modal(main.name + " · " + main.skill.name, `<p>${main.skill.description}</p>
+        modal(main.name + " · " + main.skill.name, `<p>${icon(main.skill)} ${main.skill.description}</p>
           <p>武力 ${main.stats.might}　智力 ${main.stats.intellect}　统率 ${main.stats.command}　兵力 ${main.stats.troops}</p>`);
         break;
       case "level":

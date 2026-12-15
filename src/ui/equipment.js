@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { inventory, TYPES, MAX_GEAR, equipped, gearQuote, bonus } from "../core/equipment.js";
 import { HERO_MAP } from "../core/heroes.js";
 import { STATS } from "../core/training.js";
@@ -18,7 +19,7 @@ export function equipmentView(data, hero, selected) {
     const wearing = owner === hero.id;
     const label = wearing ? "卸下" : owner ? "从" + HERO_MAP[owner].name + "转入" : "装备";
     return `<article data-quality="${tier + 2}" class="gear-card ${wearing ? "worn" : ""}">
-      <h3><b>${quality}</b> ${name} · #${item.serial}</h3>
+      <h3>${icon(item)}<b>${quality}</b> ${name} · #${item.serial}</h3>
       <small>Lv.${level} / ${MAX_GEAR} · ${owner ? HERO_MAP[owner].name : "闲置"}</small>
       <strong>${STATS[item.stat]} +${bonus(item, level)}${max ? "" : " → +" + bonus(item, level + 1)}</strong>
       <button data-up="equip" data-item="${id}">${label}</button>

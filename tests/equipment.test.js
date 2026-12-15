@@ -1,3 +1,4 @@
+import { icon } from "../src/ui/icons.js";
 import { beginStage, PROLOGUE } from "../src/core/stages.js";
 import { ownedItems } from "../src/ui/home.js";
 import { test, assert, assertEqual, assertDeepEqual } from "./runner.js";
@@ -168,4 +169,21 @@ test("彩装", "旧档保留四件彩装及重复件，不额外解锁其他款�
   assertEqual(data.gear["mount3-2"].owner,"luzhi");
   assertEqual(ownedItems(data).length,2);
   assertEqual(ownedItems(normalizeTraining()).length,0);
+});
+
+test("图标", "三至五星技能与装备均有独立图标，重复装备复用同款图案", async () => {
+  const entries = [...HEROES.filter(h => h.stars >= 3).map(h => h.skill), ...ITEMS];
+  const paths = new Set();
+  await Promise.all(entries.map(async entry => {
+    const box = document.createElement("div");
+    box.innerHTML = icon(entry);
+    const img = box.querySelector("img");
+    paths.add(img.src);
+    await img.decode();
+    assertEqual(img.naturalWidth,160,entry.name);
+    assertEqual(img.naturalHeight,160,entry.name);
+  }));
+  assertEqual(paths.size,entries.length);
+  const [a,b] = inventory({gear:{weapon3_fan:{}, "weapon3_fan-2":{}}});
+  assertEqual(icon(a),icon(b));
 });

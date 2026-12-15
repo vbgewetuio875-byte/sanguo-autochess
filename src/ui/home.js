@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
@@ -54,7 +55,7 @@ function collection(options, bag, cleanup = false) {
     if (index) {
       shelves.innerHTML = (bag ? inventory(data) : ownedItems(data)).map(item => {
         const { owner, level } = data.gear[item.id] || {};
-        return `<article><small>${item.quality} · ${TYPES[item.type].name}</small>
+        return `<article>${icon(item)}<small>${item.quality} · ${TYPES[item.type].name}</small>
           <b>${item.name}${bag ? " · #" + item.serial : ""}</b><span>${STATS[item.stat]} +${bonus(item, bag ? level : 1)}</span>
           <span>${bag ? "Lv." + level + " · " + (HERO_MAP[owner]?.name ?? "未穿戴") : "强化材料 · " + TYPES[item.type].material}</span>
           ${bag ? `<button data-salvage="${item.id}" ${owner ? "disabled" : ""}>${owner ? "已穿戴" : "分解"}</button>` : ""}</article>`;
@@ -67,7 +68,7 @@ function collection(options, bag, cleanup = false) {
     } else {
       shelves.innerHTML = ownedHeroes(data).map(h => `<article>
         <img alt="${h.name}" src="${image(h.id)}"><b>${h.name} · ${h.faction}</b>
-        <small>${h.stars}星 · ${h.skill.name}</small><span>${h.skill.description.replace("（占位）", "")}</span></article>`).join("");
+        <small>${icon(h.skill)}${h.stars}星 · ${h.skill.name}</small><span>${h.skill.description.replace("（占位）", "")}</span></article>`).join("");
     }
     if (!shelves.childElementCount) shelves.textContent = "尚未获得";
   }
@@ -82,7 +83,7 @@ function collection(options, bag, cleanup = false) {
     const confirm = modal("确认分解");
     const returns = "银两 +" + reward.silver + " · " + TYPES[reward.type].material + " +" + reward.material;
     confirm.querySelector("main").innerHTML = `
-      <h3>${item.quality} · ${item.name} #${item.serial}　Lv.${data.gear[id].level}</h3>
+      <h3>${icon(item)} ${item.quality} · ${item.name} #${item.serial}　Lv.${data.gear[id].level}</h3>
       <p>${returns}</p>
       <p>含装备基础价值和 60% 的累计强化消耗，逐项向下取整。分解后无法恢复。</p>
       <nav><button data-cancel>取消</button><button data-confirm>确认分解</button></nav>`;
