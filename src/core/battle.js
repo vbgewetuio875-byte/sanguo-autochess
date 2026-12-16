@@ -12,6 +12,8 @@ import {
 } from "./rules.js";
 import { createRng } from "./rng.js";
 import {
+  addOneShotStatus,
+  triggers,
   applyPassiveSkill,
   applySelfCost,
   executePreAttackControl,
@@ -20,6 +22,10 @@ import {
   tryRollAttackSkill,
   tryTriggerCounterOnDamaged
 } from "./skills.js";
+
+function tyrant(unit, passive) {
+  return passive.tier === 5 && unit.hp * 2 <= unit.maxHp;
+}
 
 function computeSeatOrder(side, slotIndex) {
   // 同统率固定席位顺序：我1(0) → 敌1(1) → 我2(2) → 敌2(3) → 我3(4) → 敌3(5)
@@ -337,6 +343,7 @@ export function runBattle({
 
     const passive = attacker.skills[SKILL_TYPES.PASSIVE]?.skill;
     if (passive?.kind === "beng_huai") {
+      if (tyrant(attacker, passive)) multiplier *= 1.2;
       multiplier *= 1 + passive.rage * (1 - attacker.hp / attacker.maxHp);
     }
     const calc = calculateDamage(attacker, target, multiplier, {
@@ -471,6 +478,13 @@ export function runBattle({
       });
 
     for (const actor of turnOrder) {
+      const skill = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
+      if (skill?.kind === "zhi_heng" && skill.tier === 5) {
+        addOneShotStatus({ actor, target:actor, field:"nextTakenReduction",
+          amount:actor.intellect * 0.35, skillName:skill.name, events, round });
+      }
+    }
+    for (const actor of turnOrder) {
       if (!actor.alive || winner) continue;
 
       let target = selectTarget(actor, activeUnits);
@@ -481,7 +495,7 @@ export function runBattle({
 
       takeAction(actor, target);
       const passive = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
-      if (actor.alive && passive?.kind === "beng_huai") {
+      if (actor.alive && passive?.kind === "beng_huai" && !tyrant(actor, passive)) {
         applySelfCost(actor, passive.selfCostRatio, passive.name, events, round);
       }
       if (winner) break;
@@ -513,7 +527,7 @@ export function runBattle({
       }
 
       // 2. 攻击技替代普攻判定
-      const attackEntry = tryRollAttackSkill(actor, rng);
+      const attackEntry = tryRollAttackSkill(actor, rng, round);
 
       if (!attackEntry) {
         events.push({
@@ -528,7 +542,7 @@ export function runBattle({
         });
         // 雷击仅拦截普攻，闪避不消耗双方的下一次伤害状态。
         const counter = target.skills[SKILL_TYPES.COUNTER];
-        if (counter?.skill.kind === "lei_ji" && rng.roll(counter.skill.chance)) {
+        if (counter?.skill.kind === "lei_ji" && triggers(counter.skill, rng, round)) {
           const { skill, hero } = counter;
           const enemies = getLivingEnemiesSorted(target, activeUnits);
           const struck = enemies.length === 1 ? enemies[0] : enemies[Math.floor(rng.next() * enemies.length)];
@@ -537,6 +551,9 @@ export function runBattle({
             skillType: skill.type, sourceHeroName: hero.name, dodged: true });
           applyDamage({ attacker: target, target: struck, multiplier: skill.damageMultiplier,
             statKey: "command", source: "counter", skillName: skill.name, round });
+          const second = enemies.find(u => u !== struck);
+          if (skill.tier === 5 && second) applyDamage({ attacker:target, target:second, multiplier:0.8,
+            statKey:"command", source:"counter", skillName:skill.name, round });
           return;
         }
         applyDamage({
@@ -554,6 +571,7 @@ export function runBattle({
       const { skill, hero } = attackEntry;
 
       if (skill.kind === "wu_sheng") {
+        const second = skill.tier === 5 && getLivingEnemiesSorted(actor, activeUnits).find(u => u !== target);
         const bonusActive = actor.might > target.might;
         const mult = bonusActive ? skill.bonusMultiplier : skill.baseMultiplier;
         events.push({
@@ -588,6 +606,8 @@ export function runBattle({
           skillName: skill.name,
           round
         });
+        if (second && !target.alive && actor.alive) applyDamage({ attacker:actor, target:second,
+          multiplier:1.2, statKey:"might", source:"attack", skillName:skill.name, round });
       } else if (skill.kind === "pao_xiao" || skill.kind === "single_strike") {
         const focus = { hu_zhao:"command", zhen_du:"intellect", man_chong:"hp" }[skill.id];
         if (focus) {
@@ -672,6 +692,8 @@ export function runBattle({
             skillName: skill.name,
             round
           });
+          if (skill.tier === 5 && actor.alive) addOneShotStatus({ actor, target:enemyTarget,
+            field:"nextDealPenalty", amount:actor.intellect * 0.4, skillName:skill.name, events, round });
         }
       } else if (skill.kind === "qiang_xi") {
         events.push({
@@ -686,7 +708,9 @@ export function runBattle({
           skillType: SKILL_TYPES.ATTACK,
           sourceHeroName: hero.name
         });
-        applySelfCost(actor, skill.selfCostRatio, skill.name, events, round, 1);
+        const paid = applySelfCost(actor, skill.selfCostRatio, skill.name, events, round, 1);
+        if (skill.tier === 5) addOneShotStatus({ actor, target:actor, field:"nextTakenReduction",
+          amount:paid * 2, skillName:skill.name, events, round });
         events.push({
           type: "attack_action",
           round,

@@ -38,6 +38,33 @@ const curves = {
   sunquan:    [[2, 3, 5, 42], { bonusRatio: 1 }]
 };
 
+export const AWAKEN_COSTS = { 3:[40,60,80], 4:[20,30,50,60], 5:[10,20,30,40,50] };
+export const ULTIMATE = {
+  guanyu: "追斩 · 武圣击败目标后，对另一名原在场敌人追加武力×120%的伤害。",
+  zhangfei: "震军 · 咆哮追加第 4 段攻击。",
+  zhugeliang: "余烬 · 火计使每个存活目标下次输出降低智力×40%。",
+  dianwei: "背水 · 强袭后获得已付兵力两倍的下次受击减免。",
+  zhaoyun: "护主 · 龙胆同时保护另一名兵力比例最低的队友，减免量相同。",
+  zhouyu: "离心 · 反间的降伤也施加给其余在场敌人。",
+  huanggai: "破釜 · 苦肉首次连发必定成功，仍需支付兵力。",
+  liubei: "济世 · 仁德同时为所有在场队友恢复自身治疗标准的一半。",
+  guojia: "授策 · 遗计同时使受保护队友下次伤害增加智力×45%。",
+  xiahoudun: "震慑 · 刚烈使存活的攻击者下次伤害降低统率×50%。",
+  caocao: "归心 · 奸雄同时为自身提供统率×50%的下次受击减免。",
+  sunquan: "御衡 · 每回合开始获得智力×35%的下次受击减免，可累积。",
+  zhangjiao: "连雷 · 雷击额外对另一名原在场敌人造成统率×80%的伤害。",
+  dongzhuo: "暴政 · 兵力不高于一半时停止崩坏自损，并额外提高 20% 伤害。"
+};
+
+export function awakening(data, id) {
+  const costs = AWAKEN_COSTS[HERO_MAP[id]?.stars] || [];
+  const tier = data.ranks[id]?.tier || 0;
+  const cost = costs[tier];
+  const shards = data.shards[id] || 0;
+  return { tier, cap: costs.length, cost, shards,
+    available: !!cost && data.owned.includes(id) && shards >= cost };
+}
+
 export function normalizeTraining(data) {
   // 无存档时显式创建空库存。旧版存档缺少集合字段时仍按历史规则迁移。
   if (data == null) data = { owned: [], gear: {}, guide: "first" };
@@ -46,6 +73,7 @@ export function normalizeTraining(data) {
   for (const { id } of HEROES) {
     const rank = data?.ranks?.[id];
     ranks[id] = {
+      tier: Math.min(AWAKEN_COSTS[HERO_MAP[id].stars]?.length || 0, count(rank?.tier, 0)),
       level: Math.min(LIMIT.level, count(rank?.level, 1) || 1),
       skill: Math.min(LIMIT.skill, count(rank?.skill, 1) || 1)
     };
@@ -65,14 +93,15 @@ export function normalizeTraining(data) {
     prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
 }
 
-export function trainedHero(id, { level, skill: rank }) {
+export function trainedHero(id, { level, skill: rank, tier = 0 }) {
   const base = HERO_MAP[id];
-  const [growth, effects] = curves[id];
+  const [steps, effects] = curves[id];
+  const growth = steps.map(step => step * (10 + tier) / 10);
   const stats = { ...base.stats };
-  Object.keys(STATS).forEach((k, i) => { stats[k] += growth[i] * (level - 1); });
-  const skill = { ...base.skill, level: rank };
+  Object.keys(STATS).forEach((k, i) => { stats[k] += Math.round(growth[i] * (level - 1)) + steps[i] * tier; });
+  const skill = { ...base.skill, level: rank, tier };
   const values = Object.entries(effects).map(([key, step]) => {
-    const pct = Math.round(base.skill[key] * 100) + step * (rank - 1);
+    const pct = Math.round(base.skill[key] * 100) + step * (rank - 1 + 2 * (skill.type === "passive" ? tier : Math.min(2, tier)));
     skill[key] = pct / 100;
     return pct;
   });
@@ -81,7 +110,19 @@ export function trainedHero(id, { level, skill: rank }) {
     skill.type === "passive" ? /\d+%/ : /×\d+%/g,
     match => (match.startsWith("×") ? "×" : "") + values.shift() + "%"
   );
-  return { ...base, level, growth, stats, skill };
+  if (tier >= 3 && skill.type !== "passive") {
+    skill.chance = (Math.round(skill.chance * 100) + 10) / 100;
+    skill.description = skill.description.replace(/\d+%/, Math.round(skill.chance * 100) + "%");
+    if (tier >= 4) skill.description += " 首回合满足条件必发。";
+  }
+  if (tier === 5) {
+    if (id === "zhangfei") {
+      skill.hits = 4;
+      skill.description = skill.description.replace("3 段", "4 段");
+    }
+    skill.description += " " + ULTIMATE[id];
+  }
+  return { ...base, level, tier, growth, stats, skill };
 }
 
 export function trainingMap(data) {
@@ -103,6 +144,12 @@ export function quote(data, id, type) {
 }
 
 export function upgrade(data, id, type) {
+  if (type === "tier") {
+    const { tier, cost, shards, available } = awakening(data, id);
+    if (!available) return data;
+    return { ...data, shards: { ...data.shards, [id]: shards - cost },
+      ranks: { ...data.ranks, [id]: { ...data.ranks[id], tier: tier + 1 } } };
+  }
   if (!data.owned.includes(id) || !Object.hasOwn(data.ranks, id) || !Object.hasOwn(LIMIT, type)) return data;
   const { item, cost, silver, available } = quote(data, id, type);
   if (!available) return data;

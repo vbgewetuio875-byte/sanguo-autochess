@@ -5,6 +5,10 @@ import { STATUS_CAP, computeSafeSelfCost, roundScaled } from "./rules.js";
 
 const COUNTER_ALLOWED_SOURCES = new Set(["normal", "attack", "control"]);
 
+export function triggers(skill, rng, round) {
+  return (round === 1 && skill.tier >= 4) || rng.roll(skill.chance);
+}
+
 export function getStatusSnapshot(unit) {
   return {
     nextDealBonus: unit.nextDealBonus,
@@ -142,7 +146,7 @@ export function executePreAttackControl({
   if (skill.kind === "ku_rou") {
     const firstCost = computeSafeSelfCost(actor.hp, actor.maxHp, skill.selfCostRatio);
     if (firstCost <= 0) return false;
-    if (!rng.roll(skill.chance)) return false;
+    if (!triggers(skill, rng, round)) return false;
 
     let count = 0;
     const maxTriggers = skill.maxTriggers || 3;
@@ -150,7 +154,7 @@ export function executePreAttackControl({
       const nextCost = computeSafeSelfCost(actor.hp, actor.maxHp, skill.selfCostRatio);
       if (nextCost <= 0) break;
 
-      if (count > 0 && !rng.roll(skill.chainChance)) {
+      if (count > 0 && !(skill.tier === 5 && count === 1) && !rng.roll(skill.chainChance)) {
         break;
       }
 
@@ -185,7 +189,7 @@ export function executePreAttackControl({
     return count > 0;
   }
 
-  if (!rng.roll(skill.chance)) return false;
+  if (!triggers(skill, rng, round)) return false;
 
   if (skill.kind === "mai_guan" || skill.kind === "feng_yi") {
     const heal = skill.kind === "feng_yi";
@@ -249,6 +253,12 @@ export function executePreAttackControl({
       events,
       round
     });
+    if (skill.tier === 5) {
+      const ally = units.filter(u => u.alive && u.side === actor.side && u !== actor)
+        .sort((a,b) => a.hp*b.maxHp - b.hp*a.maxHp || a.slotIndex-b.slotIndex)[0];
+      addOneShotStatus({ actor, target:ally, field:"nextTakenReduction",
+        amount:actor.might * skill.takenReductionRatio, skillName:skill.name, events, round });
+    }
     return true;
   }
 
@@ -300,6 +310,7 @@ export function executePreAttackControl({
       sourceHeroName: hero.name
     });
 
+    const others = skill.tier === 5 ? units.filter(u => u.alive && u.side !== actor.side && u !== target) : [];
     // 先造成智力直伤（触发卖血与阵亡判定），再仅对仍存活的原目标施加降伤
     applyDamage({
       attacker: actor,
@@ -311,10 +322,11 @@ export function executePreAttackControl({
       round
     });
 
-    if (actor.alive && target.alive) {
+    for (const victim of [target, ...others]) {
+      if (!actor.alive || !victim.alive) continue;
       addOneShotStatus({
         actor,
-        target,
+        target: victim,
         field: "nextDealPenalty",
         amount: roundScaled(actor.intellect, skill.dealPenaltyRatio),
         skillName: skill.name,
@@ -363,6 +375,15 @@ export function executePreAttackControl({
       .filter((u) => u.side === actor.side && u.id !== actor.id && u.alive)
       .sort((a, b) => a.slotIndex - b.slotIndex);
 
+    if (skill.tier === 5) {
+      for (const ally of otherAllies) {
+        const amount = Math.min(ally.maxHp - ally.hp, Math.round(healTargetAmount / 2));
+        ally.hp += amount;
+        events.push({ type:"heal", round, actorId:actor.id, actorName:actor.name,
+          targetId:ally.id, targetName:ally.name, source:"control", skillName:skill.name,
+          amount, hp:ally.hp, maxHp:ally.maxHp });
+      }
+    }
     if (otherAllies.length > 0) {
       const pickedIndex =
         otherAllies.length === 1
@@ -388,7 +409,7 @@ export function executePreAttackControl({
 /**
  * 攻击技替代普攻判定（典韦·强袭在 1 兵无法自损时禁止发动并回退普攻）。
  */
-export function tryRollAttackSkill(actor, rng) {
+export function tryRollAttackSkill(actor, rng, round) {
   if (!actor.alive) return null;
   const entry = actor.skills[SKILL_TYPES.ATTACK];
   if (!entry) return null;
@@ -398,7 +419,7 @@ export function tryRollAttackSkill(actor, rng) {
     if (cost <= 0) return null;
   }
 
-  if (!rng.roll(entry.skill.chance)) return null;
+  if (!triggers(entry.skill, rng, round)) return null;
   return entry;
 }
 
@@ -431,6 +452,8 @@ export function executeYiJi({ defender, entry, units, events, round, isDeathTrig
 
   const reductionAmount = roundScaled(defender.intellect, skill.takenReductionRatio);
   for (const ally of otherAllies) {
+    if (skill.tier === 5) addOneShotStatus({ actor:defender, target:ally, field:"nextDealBonus",
+      amount:defender.intellect * 0.45, skillName:skill.name, events, round });
     addOneShotStatus({
       actor: defender,
       target: ally,
@@ -464,7 +487,7 @@ export function tryTriggerCounterOnDamaged({
 
   const entry = defender.skills[SKILL_TYPES.COUNTER];
   if (!entry || entry.skill.kind === "lei_ji") return false;
-  if (!rng.roll(entry.skill.chance)) return false;
+  if (!triggers(entry.skill, rng, round)) return false;
 
   const { skill, hero } = entry;
 
@@ -511,10 +534,14 @@ export function tryTriggerCounterOnDamaged({
       skillName: skill.name,
       round
     });
+    if (skill.tier === 5) addOneShotStatus({ actor:defender, target:attacker, field:"nextDealPenalty",
+      amount:defender.command * 0.5, skillName:skill.name, events, round });
     return true;
   }
 
   if (skill.kind === "jian_xiong") {
+    if (skill.tier === 5) addOneShotStatus({ actor:defender, target:defender, field:"nextTakenReduction",
+      amount:defender.command * 0.5, skillName:skill.name, events, round });
     events.push({
       type: "skill_trigger",
       round,

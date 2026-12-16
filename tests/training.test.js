@@ -238,3 +238,83 @@ test("汉廷西凉","六名四星武将技能均能在真实对局触发",()=>{
     if(id==="liru") assertEqual(effect.powerType,"intellect");
   }
 });
+
+test("觉醒","全武将逐阶扣费、成长追溯、概率与被动倍率、封顶保护",()=>{
+  const costs = {3:[40,60,80],4:[20,30,50,60],5:[10,20,30,40,50]};
+  for (const {id, stars} of HEROES) {
+    let data = normalizeTraining({owned:[id], gear:{}, shards:{[id]:500}, ranks:{[id]:{level:60,skill:10}}});
+    assertEqual(data.ranks[id].tier,0);
+    for (const cost of costs[stars]) {
+      const old = trainingMap(data)[id];
+      const next = upgrade(data,id,"tier");
+      assertEqual(data.shards[id]-next.shards[id],cost);
+      const h = trainingMap(next)[id];
+      assertEqual(h.tier,old.tier+1);
+      for (const k of Object.keys(STATS)) assert(h.stats[k]>old.stats[k],id+k);
+      if (h.skill.type==="passive") assert(h.skill.bonusRatio>old.skill.bonusRatio);
+      else {
+        assertEqual(Math.round(h.skill.chance*100),Math.round(HERO_MAP[id].skill.chance*100)+(h.tier>=3?10:0));
+        if(h.tier<=2) for(const k of Object.keys(h.skill).filter(k=>/[Mm]ultiplier$|Ratio$/.test(k)&&k!=="selfCostRatio"))
+          assert(h.skill[k]>old.skill[k],id+k);
+      }
+      data = normalizeTraining(JSON.parse(JSON.stringify(next)));
+    }
+    assertEqual(upgrade(data,id,"tier"),data);
+  }
+});
+
+test("觉醒","碎片和归属不可混用，异常阶位归一",()=>{
+  const data=normalizeTraining({owned:["guanyu"],shards:{guanyu:9,zhangfei:500},ranks:{yellowchief:{tier:5},luzhi:{tier:-1}}});
+  for(const id of ["guanyu","zhangfei","missing"]) assertEqual(upgrade(data,id,"tier"),data);
+  assertEqual(data.ranks.yellowchief.tier,3);
+  assertEqual(data.ranks.luzhi.tier,0);
+});
+
+test("觉醒","四阶副将只在首回合强制触发，三阶按概率判定",()=>{
+  for(const tier of [3,4]){
+    const team=squadOf("sunquan");
+    team.starters[0].deputyIds=["hejin","luzhi","zhangrang"];
+    const map={...HERO_MAP};
+    for(const id of team.starters[0].deputyIds){
+      map[id]=trainedHero(id,{level:1,skill:1,tier});
+      map[id].skill.chance=0;
+    }
+    const {events}=runBattle({playerFormation:team,enemyFormation:squadOf("huangfusong"),heroMap:map,maxRounds:2});
+    const cast=events.filter(e=>e.type==="skill_trigger" && e.actorName==="孙权");
+    assertEqual(cast.length,tier===4?3:0);
+    assert(cast.every(e=>e.round===1));
+  }
+});
+
+for(const {id,name,stars} of HEROES){
+  if(stars!==5) continue;
+  test("五阶",name+" · 专属机制",()=>{
+    const hero=trainedHero(id,{level:1,skill:1,tier:5});
+    const foe={...HERO_MAP.luzhi,stats:{might:90,intellect:50,command:10,troops:3000},
+      skill:{...HERO_MAP.luzhi.skill,chance:0}};
+    if(id==="guanyu") foe.stats.troops=1;
+    if(id==="dongzhuo") Object.assign(foe.stats,{command:200,might:1250});
+    if(id==="huanggai") hero.skill.chainChance=0;
+    const {events}=runBattle({playerFormation:squadOf(id,"huangfusong"),enemyFormation:squadOf("luzhi","sunquan"),
+      heroMap:{...HERO_MAP,[id]:hero},enemyHeroMap:{...HERO_MAP,luzhi:foe},maxRounds:1});
+    const own=events.filter(e=>e.actorName===name && e.skillName===hero.skill.name);
+    const count=(type,field)=>own.filter(e=>e.type===type && (!field || e.field===field)).length;
+    const checks={
+      guanyu:()=>count("damage")===2,
+      zhangfei:()=>count("damage")===4,
+      zhugeliang:()=>count("status_apply","nextDealPenalty")===2,
+      dianwei:()=>count("status_apply","nextTakenReduction")===1,
+      zhaoyun:()=>count("status_apply","nextTakenReduction")===2,
+      zhouyu:()=>count("status_apply","nextDealPenalty")===2,
+      huanggai:()=>count("skill_trigger")===2,
+      liubei:()=>count("heal")===2,
+      guojia:()=>count("status_apply","nextDealBonus")===1,
+      xiahoudun:()=>count("status_apply","nextDealPenalty")===1,
+      caocao:()=>count("status_apply","nextTakenReduction")===1,
+      sunquan:()=>count("status_apply","nextTakenReduction")===1,
+      zhangjiao:()=>count("damage")===2 && own.some(e=>e.dodged),
+      dongzhuo:()=>!events.some(e=>e.type==="self_cost") && events.some(e=>e.actorName===name && e.rawDamage>hero.stats.might*1.6)
+    };
+    assert(checks[id](),JSON.stringify(events.filter(e=>e.type==="damage" || e.type==="status_apply")));
+  });
+}

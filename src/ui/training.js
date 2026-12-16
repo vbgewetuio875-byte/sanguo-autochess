@@ -2,10 +2,11 @@ import { icon } from "./icons.js";
 import { equipmentView } from "./equipment.js";
 import { renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
-import { STATS, LIMIT, trainedHero, trainingMap, quote, trainLuzhi } from "../core/training.js";
+import { awakening, ULTIMATE, AWAKEN_COSTS, STATS, LIMIT, trainedHero, trainingMap, quote, trainLuzhi } from "../core/training.js";
 
 export function openTraining(id, getData, change, initialSlot = null, onGuide = null) {
   let slot = initialSlot;
+  let showingTiers = false;
   const panel = document.createElement("dialog");
   panel.className = "training";
   panel.setAttribute("aria-label", "武将养成");
@@ -16,6 +17,13 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
     const rank = data.ranks[id];
     const preview = onGuide ? trainLuzhi(data) : null;
     const h = trainingMap(data)[id];
+    const { tier, cap, cost, shards, available } = awakening(data, id);
+    const next = trainedHero(id, { ...rank, tier:Math.min(cap, tier + 1) });
+    const current = trainedHero(id, rank);
+    const passive = h.skill.type === "passive";
+    const effects = ["", "技能数值提升", "技能数值再提升",
+      passive ? "被动强化" : "触发率 +10 个百分点",
+      passive ? "被动再强化" : "首回合满足条件必发", ULTIMATE[id]];
     const nextSkill = rank.skill < LIMIT.skill
       ? trainedHero(id, { ...rank, skill: rank.skill + 1 }).skill : null;
     function button(type, label, currency) {
@@ -31,16 +39,32 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
     }
     panel.innerHTML = `
       <header><select aria-label="选择养成武将">${HEROES.filter(x => data.owned.includes(x.id)).map(x =>
-        `<option value="${x.id}" ${id === x.id ? "selected" : ""}>${x.name} · ${x.stars}星</option>`).join("")}</select>
-        <span>银两 <b>${data.silver}</b> ${slot ? "" : `　经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b>`}</span>
-        <button data-gear>${slot ? "返回养成" : "装备"}</button>
+        `<option value="${x.id}" ${id === x.id ? "selected" : ""}>${x.name} · ${x.stars}星${data.ranks[x.id].tier ? " · " + data.ranks[x.id].tier + "阶" : ""}</option>`).join("")}</select>
+        <span>银两 <b>${data.silver}</b> ${slot || showingTiers ? "" : `　经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b>`}</span>
+        <button data-gear>${slot || showingTiers ? "返回养成" : "装备"}</button>
         <button data-close aria-label="关闭养成">×</button></header>
-      ${slot ? equipmentView(data, h, slot) : `<div class="training-grid">
+      ${showingTiers ? `<div class="training-grid awaken">
+        <section>
+          <div class="training-head"><div class="rank-picture"><img src="./assets/portraits/${id}.png" alt="">${renderQualityFrameSvg(h.stars)}</div>
+            <div><h2>${h.name} · ${tier} 阶</h2><b>${"◆".repeat(tier)}</b>${"◇".repeat(cap-tier)}<br>持有碎片 ${shards}</div></div>
+          <p>每阶成长 +10%，追溯已升等级，另赠一级基础成长。</p>
+          <div class="training-stats">${Object.entries(STATS).map(([k,name]) =>
+            `<div>${name} <strong>${h.stats[k]}</strong> <small>${cost ? "+" + (next.stats[k]-current.stats[k]) : "满阶"}</small></div>`).join("")}</div>
+          <h2>${icon(h.skill)}${h.skill.name} · ${cost ? "下一阶" : "已满阶"}</h2>
+          <p>${next.skill.description}</p>
+        </section>
+        <section>
+          <h2>觉醒之路</h2>
+          ${AWAKEN_COSTS[h.stars].map((n,i) => `<div class="tier-row ${i===tier?"upcoming":""}"><b>${i+1}阶</b><span>${effects[i+1]}</span><small>${i<tier?"已达成":n+" 碎片"}</small></div>`).join("")}
+          <button data-up="tier" ${available ? "" : "disabled"}>${cost ? (available ? "确认觉醒" : "碎片不足") + " · " + h.name + "碎片 " + shards + " / " + cost : "已达最高阶"}</button>
+        </section>
+      </div>` : slot ? equipmentView(data, h, slot) : `<div class="training-grid">
         <section>
           <div class="training-head"><div class="rank-picture"><img src="./assets/portraits/${id}.png" alt="${h.name}">${renderQualityFrameSvg(h.stars)}</div>
-            <div><h2>${h.name}</h2>等级 ${rank.level} / ${LIMIT.level}</div></div>
+            <div><h2>${h.name}${tier ? " · " + tier + "阶" : ""}</h2>等级 ${rank.level} / ${LIMIT.level}</div></div>
           <div class="training-stats">${Object.entries(STATS).map(([k, name], i) =>
-            `<div>${name} <strong>${h.stats[k]}</strong> <small>${rank.level < LIMIT.level ? "+" + h.growth[i] : "满级"}</small></div>`).join("")}</div>
+            `<div>${name} <strong>${h.stats[k]}</strong> <small>${rank.level < LIMIT.level ? "+" + (Math.round(h.growth[i]*rank.level)-Math.round(h.growth[i]*(rank.level-1))) : "满级"}</small></div>`).join("")}</div>
+          ${preview ? "" : `<button data-awaken>武将觉醒 · ${tier}/${cap} 阶　${cost ? shards + "/" + cost : "已满阶"}</button>`}
           ${button("level", "升一级", "经验卷")}
         </section>
         <section>
@@ -50,7 +74,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
           ${button("skill", "研习技能", "兵书")}
         </section>
       </div>`}
-      <footer role="status">${message || (slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
+      <footer role="status">${message || (showingTiers ? "仅消耗本武将碎片。主将获得属性与技能提升，副将提供升阶后的技能。" : slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
     if (preview) {
       panel.querySelector("select").disabled = true;
       panel.querySelectorAll("header button").forEach(b => b.hidden = true);
@@ -69,6 +93,12 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
       return;
     }
     if (button.hasAttribute("data-close")) return panel.close();
+    if (button.hasAttribute("data-awaken") || (showingTiers && button.hasAttribute("data-gear"))) {
+      showingTiers = !showingTiers;
+      render();
+      panel.scrollTop = 0;
+      return;
+    }
     if (button.hasAttribute("data-gear") || button.dataset.slot) {
       slot = button.dataset.slot || (slot ? null : "weapon");
       render();

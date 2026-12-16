@@ -241,7 +241,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       updateWallet();
       Object.assign(playerMap, trainingMap(training));
       const saved = saveTraining(training, storage);
-      const action = type === "equip"
+      const action = type === "tier" ? playerMap[id].name + " · 觉醒至 " + training.ranks[id].tier + " 阶"
+        : type === "equip"
         ? (training.gear[itemId].owner ? playerMap[id].name + "装备了" : "已卸下") + gearItem(itemId).name
         : type === "enhance" ? gearItem(itemId).name + "升至 " + training.gear[itemId].level + " 级"
         : playerMap[id].name + (type === "level" ? " · 武将" : " · 技能") + "升至 " + training.ranks[id][type] + " 级";
