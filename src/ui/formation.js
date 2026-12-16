@@ -1,3 +1,4 @@
+import { formationIds, resolveBonds } from "../core/bonds.js";
 import { icon } from "./icons.js";
 import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
 import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
@@ -30,7 +31,10 @@ export function createFormationView(root, actions, options = {}) {
   const thumb = id => `<img src="${portrait(id)}" alt="${playerMap[id].name}" draggable="false">`;
   const section = () => index < 3 ? "starters" : "reserves";
   const squad = () => state.formation[section()][index % 3];
-  const hero = () => playerMap[squad()?.mainId];
+  const hero = () => {
+    const base = playerMap[squad()?.mainId];
+    return base && {...base,...resolveBonds(base,formationIds(state.formation))};
+  };
   let noticeTimer;
   function message(text) {
     const el = root.querySelector("[role=status]");
@@ -106,6 +110,7 @@ export function createFormationView(root, actions, options = {}) {
       </section>
       <div class="camp-toast" role="status"></div>
       <div class="camp-tools" hidden>
+        ${main?.bonds.length ? `<button data-cmd="bonds">缘分 ${main.bonds.filter(b=>b.active).length}/${main.bonds.length}</button>` : ""}
         <button data-cmd="train">武将养成</button><button data-cmd="story">剧情模式</button><button data-cmd="recruit">武将招募</button>
         <button data-cmd="swap">后备顺序</button><button data-cmd="reset">默认编队</button>
         <button data-action="clear-formation" data-cmd="clear">清空编队</button>
@@ -169,6 +174,7 @@ export function createFormationView(root, actions, options = {}) {
         break;
       case "home": actions.onHome(); break;
       case "story": actions.onStory(); break;
+      case "bonds": actions.onTrain(main.id,"bonds"); break;
       case "train": actions.onTrain(main?.id || "zhugeliang"); break;
       case "recruit": actions.onRecruit(); break;
       case "clear": actions.onClear(); break;

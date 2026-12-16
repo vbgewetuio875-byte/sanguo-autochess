@@ -2720,3 +2720,27 @@ input {
   .training .awaken .tier-row { padding:5px; }
   .training .awaken { gap:6px; margin:6px 0; }
 }
+
+.training section [data-bonds] { color:#ffdf96; background:linear-gradient(115deg,#164540,#143445); border:1px solid #b29457 }
+.bond-panel,.bond-empty { padding:12px 0 }
+.bond-grid,.bond-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.bond-totals { grid-template-columns:repeat(4,1fr); margin:8px 0; color:#c4d7e8 }
+.bond-card { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; padding:10px; border:1px solid #495773; background:linear-gradient(125deg,#233752,#16253d); border-radius:10px 3px; color:#c4cfdd; line-height:1.55; font-size:13px }
+.bond-card.lit { background:linear-gradient(125deg,#17504c,#192d3a); border-color:#caaa68 }
+.bond-card :last-child { text-align:right }
+.bond-card:not(.lit) small { color:#aab9ca }
+.bond-card b { font-size:15px }
+.training .bond-card img,.bond-card i { width:46px; height:46px; border:1px solid #b59560; border-radius:8px; object-fit:cover }
+.bond-card i { display:grid; place-items:center; font:24px KaiTi,serif; color:#cab48d }
+.camp-tools:not([hidden]) { max-height:calc(100dvh - 90px); overflow:auto }
+@media(max-width:610px) {
+  .bond-grid { grid-template-columns:1fr }
+  .bond-totals { grid-template-columns:1fr 1fr }
+  .training:has(.bond-panel,.bond-empty) header { flex-wrap:wrap }
+  .training:has(.bond-panel,.bond-empty) header span { display:none }
+  .bond-card { padding:7px }
+}
+@media(max-height:480px) {
+  .bond-card { padding:5px }
+  .bond-panel { padding:5px 0 }
+}

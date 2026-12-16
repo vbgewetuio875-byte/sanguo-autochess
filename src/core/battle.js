@@ -1,3 +1,4 @@
+import { battleRoster } from "./bonds.js";
 // 最多 3v3 回合制自动战斗核心引擎（含后备 FIFO 顺序补位、独立 unitId 与确定性事件流）
 
 import { HERO_MAP, SKILL_TYPES, getHeroById } from "./heroes.js";
@@ -202,6 +203,7 @@ export function runBattle({
     throw new Error(`敌方编队非法：${enemyCheck.errors.join("；")}`);
   }
 
+  heroMap = battleRoster(heroMap, playerFormation);
   const rng = createRng(seed);
   const events = [];
 

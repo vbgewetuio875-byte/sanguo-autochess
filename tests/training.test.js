@@ -1,3 +1,5 @@
+import { BONDS, formationIds, resolveBonds } from "../src/core/bonds.js";
+import { equip } from "../src/core/equipment.js";
 import { executePreAttackControl } from "../src/core/skills.js";
 import { test, assert, assertEqual } from "./runner.js";
 import { HEROES, HERO_MAP, DEFAULT_PLAYER_FORMATION } from "../src/core/heroes.js";
@@ -51,7 +53,7 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   const units = events[0].units;
   const player = units.find(u => u.side === "player");
   const enemy = units.find(u => u.side === "enemy");
-  assertEqual(player.maxHp, enemy.maxHp + 40);
+  assertEqual(player.maxHp, Math.round((enemy.maxHp + 40) * 105 / 100)); // 赵云副将激活五虎联锋
   assert(player.skills.control.description.includes("64%"));
   assert(enemy.skills.control.description.includes("60%"));
 });
@@ -394,4 +396,46 @@ test("天香","首回合逐段免疫咆哮，不引发递归",()=>{
   const events=queensBattle("xiaoqiao","zhangfei",4);
   assertEqual(events.filter(e=>e.prevented).length,3);
   assert(!events.some(e=>e.type==="damage" && e.targetName==="小乔"));
+});
+
+test("缘分","全图鉴星级数量、目标和预留项",()=>{
+  const future = new Set(["严颜","庞统","青釭剑","许褚","曹昂","双铁戟","荀彧","夏侯渊","孙策","孙坚","太平要术","吕布","七星宝刀","曹植","曹丕"]);
+  for(const {id,stars} of HEROES){
+    const bonds = BONDS[id] || [];
+    assertEqual(bonds.length,stars===5?6:stars===4?4:0);
+    assertEqual(new Set(bonds.map(b=>b.name)).size,bonds.length);
+    for(const b of bonds){
+      assert(b.stat in STATS && b.key!==id);
+      assertEqual(!b.key,future.has(b.name),b.name);
+    }
+  }
+});
+
+test("缘分","同阵副将和后备、同名装备、卸下与换人，战斗与面板一致",()=>{
+  const data=normalizeTraining({owned:["guanyu","liubei","zhangfei","caocao"],gear:{
+    weapon3:{level:1}, "weapon3-2":{level:2}
+  }});
+  const worn=equip(data,"guanyu","weapon3-2");
+  const map=trainingMap(worn);
+  const team=squadOf("guanyu","zhangfei");
+  team.starters[0].deputyIds=["liubei"];
+  team.reserves=[{mainId:"caocao",deputyIds:[]}];
+  const view=resolveBonds(map.guanyu,formationIds(team));
+  assertEqual(view.totals.might,13);
+  assertEqual(view.totals.command,10);
+  const before=map.guanyu.stats.might;
+  for(let i=0;i<2;i++){
+    const result=runBattle({playerFormation:team,enemyFormation:squadOf("guanyu"),heroMap:map,enemyHeroMap:HERO_MAP,maxRounds:1});
+    assertEqual(result.initialUnits[0].might,Math.round(before*1.13));
+    assertEqual(result.initialUnits[0].command,view.stats.command);
+    assertEqual(result.initialUnits.at(-1).might,HERO_MAP.guanyu.stats.might);
+  }
+  assertEqual(map.guanyu.stats.might,before);
+  team.starters[0].deputyIds=[];
+  assertEqual(resolveBonds(map.guanyu,formationIds(team)).totals.command,5);
+  for(const owner of ["guanyu","caocao"]){
+    const changed=trainingMap(equip(worn,owner,"weapon3-2"));
+    assertEqual(resolveBonds(changed.guanyu,formationIds(team)).totals.might,5);
+  }
+  assert(!resolveBonds(map.guanyu,new Set(["liubei"])).totals.command);
 });

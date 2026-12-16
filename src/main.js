@@ -33,7 +33,7 @@ import {
 } from "./core/rules.js";
 import { runBattle } from "./core/battle.js";
 import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
-import { createFormationView } from "./ui/formation.js?v=full14";
+import { createFormationView } from "./ui/formation.js?v=bond1";
 import { createBattlefieldView } from "./ui/battlefield.js";
 import { createPlaybackController } from "./ui/playback.js?v=qiao3";
 import { preloadPortraits } from "./ui/portraits.js";
@@ -254,7 +254,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       const notice = action + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
       formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
       return notice;
-    }, slot);
+    }, slot, null, currentFormation);
   }
 
   const formationView = createFormationView(formationRoot, {

@@ -183,6 +183,7 @@ export function withStrategist(formation) {
 
 function strategist(owned) {
   const guest = trainedHero("zhugeliang", { level: 35, skill: 5 });
+  guest.worn = owned?.worn || [];
   if (!owned) return guest;
   for (const key of Object.keys(guest.stats)) guest.stats[key] = Math.max(guest.stats[key], owned.stats[key]);
   if (owned.skill.level > guest.skill.level) guest.skill = owned.skill;

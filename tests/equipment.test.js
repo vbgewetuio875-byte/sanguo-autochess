@@ -63,7 +63,13 @@ test("装备", "四槽加成进入战斗，敌方同名将不受影响", () => {
   const battle = runBattle({ playerFormation: DEFAULT_PLAYER_FORMATION, enemyFormation: DEFAULT_PLAYER_FORMATION,
     heroMap: trainingMap(data), enemyHeroMap: HERO_MAP, seed: 7 });
   const [a,b] = battle.events[0].units.filter(u => u.heroId === "guanyu");
-  for (const stat of ["might","intellect","command","maxHp"]) assertEqual(a[stat] - b[stat], stat === "maxHp" ? 150 : 15);
+  const base = trainingMap(data).guanyu.stats;
+  // 张飞、青龙偃月刀加武力，刘备、曹操加统率，赵云、赤兔加兵力。
+  for (const [stat,pct] of Object.entries({might:13,intellect:0,command:10,maxHp:13})) {
+    const value = base[stat==="maxHp" ? "troops" : stat];
+    assertEqual(value - b[stat],stat==="maxHp" ? 150 : 15);
+    assertEqual(a[stat],Math.round(value*(100+pct)/100));
+  }
 });
 
 test("银两", "三种升级均需银两及材料，战斗可补给", () => {
