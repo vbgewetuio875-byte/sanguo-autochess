@@ -110,7 +110,7 @@ test("招募", "四位新四星双池可得，张角可由元宝五星保底抽�
       assert(!r.draws[0].duplicate);
     }
   }
-  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(12.5/16)).draws[0].id,"zhangjiao");
+  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(12.5/19)).draws[0].id,"zhangjiao");
 });
 
 test("招募","汉廷西凉六名四星双池可得，董卓可由五星保底获得",()=>{
@@ -122,5 +122,5 @@ test("招募","汉廷西凉六名四星双池可得，董卓可由五星保底�
       assertEqual(recruit(d,method,1,0,{next:()=>rolls.shift()}).draws[0].id,id);
     }
   }
-  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(13.5/16)).draws[0].id,"dongzhuo");
+  assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fixed(13.5/19)).draws[0].id,"dongzhuo");
 });

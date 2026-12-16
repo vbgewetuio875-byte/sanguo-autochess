@@ -522,6 +522,27 @@ export const HEROES = Object.freeze([
       timing:"before", chance:0.40, damageMultiplier:1.1,
       description:"行动前有 40% 概率令两名男性敌将互攻，各受智力×110%伤害（按施法者智力）。" })
   }),
+  Object.freeze({
+    id:"zhenji", name:"甄姬", stars:5, faction:"魏", emblem:"洛", roleTag:"洛水惊鸿", color:"#51baff",
+    stats:Object.freeze({ might:51, intellect:99, command:88, troops:1140 }),
+    skill:Object.freeze({ id:"luo_shen", name:"洛神", type:"control", kind:"luo_shen", stat:"intellect",
+      timing:"before", chance:0.4, chainChance:0.4, maxTriggers:3, dealBonusRatio:0.55,
+      description:"行动前有 40% 概率使自身下次伤害增加智力×55%，每次有 40% 概率连发，最多 3 次。" })
+  }),
+  Object.freeze({
+    id:"daqiao", name:"大乔", stars:5, faction:"吴", emblem:"国", roleTag:"江东国色", color:"#fb4136",
+    stats:Object.freeze({ might:55, intellect:97, command:90, troops:1160 }),
+    skill:Object.freeze({ id:"guo_se", name:"国色", type:"control", kind:"guo_se", stat:"intellect",
+      timing:"before", chance:0.35, damageMultiplier:0.8,
+      description:"行动前有 35% 概率对当前敌人造成智力×80%伤害，令其跳过下次行动。" })
+  }),
+  Object.freeze({
+    id:"xiaoqiao", name:"小乔", stars:5, faction:"吴", emblem:"香", roleTag:"江东天香", color:"#ed62aa",
+    stats:Object.freeze({ might:50, intellect:98, command:85, troops:1130 }),
+    skill:Object.freeze({ id:"tian_xiang", name:"天香", type:"counter", kind:"tian_xiang", stat:"intellect",
+      chance:0.35, damageMultiplier:0.95,
+      description:"受到普攻、攻击技或控场技伤害前有 35% 概率免疫该次伤害，并对来源造成智力×95%伤害。" })
+  }),
 ]);
 
 export const HERO_MAP = Object.freeze(

@@ -53,7 +53,7 @@ function formatEventLog(ev) {
         };
       }
       if (ev.skillType === "counter") {
-        const deathTag = ev.isDeathTrigger ? "阵亡必定触发" : "受伤触发";
+        const deathTag = ev.prevented ? "免伤反击" : ev.isDeathTrigger ? "阵亡必定触发" : "受伤触发";
         const noTargetTag = ev.noValidTarget ? "（无存活队友目标）" : "";
         return {
           cls: "log-counter",
@@ -61,6 +61,10 @@ function formatEventLog(ev) {
         };
       }
       return null;
+    case "seal":
+      return {cls:"log-control",text:`[R${ev.round}] ${ev.targetName} ${ev.skipped?"跳过行动":"受到国色影响"}，剩余 ${ev.remaining} 次`};
+    case "fragrance":
+      return {cls:"log-control",text:`[R${ev.round}] ${ev.targetName} ${ev.active?"下次受伤增加35%":"易伤消耗"}`};
     case "confusion":
       return { cls:"log-control", text:`[R${ev.round}] ${ev.targetName}${ev.active ? "陷入混乱" : "混乱结束"}` };
     case "status_apply": {

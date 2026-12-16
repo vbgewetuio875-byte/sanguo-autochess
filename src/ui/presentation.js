@@ -119,7 +119,7 @@ export function analyzeBattleEvents(events) {
             hitIndex: next.hitIndex || plan.damageIndexes.length,
             afterNested
           });
-          if (skillId === "wu_sheng" || ["po_zhen","hu_fen","cheng_sheng","hu_zhao","man_chong"].includes(skillId) || skillId === "qiang_xi" || ["gang_lie","lei_ji","zhen_du"].includes(skillId)) {
+          if (skillId === "wu_sheng" || ["po_zhen","hu_fen","cheng_sheng","hu_zhao","man_chong"].includes(skillId) || skillId === "qiang_xi" || ["gang_lie","tian_xiang","lei_ji","zhen_du"].includes(skillId)) {
             break;
           }
           if (skillId === "pao_xiao" && plan.damageIndexes.length >= (ev.totalHits || 3)) {
@@ -190,13 +190,13 @@ export function analyzeBattleEvents(events) {
       for (let k = 0; k < plan.benefitEventIndexes.length; k += 1) {
         stepWaitRatios.set(plan.benefitEventIndexes[k], { skillId, ratio: 0.24 });
       }
-    } else if (skillId === "fan_jian" && plan.damageIndexes.length === 1) {
+    } else if (["guo_se","fan_jian"].includes(skillId) && plan.damageIndexes.length === 1) {
       stepWaitRatios.set(i, { skillId, ratio: 0.56 });
       stepWaitRatios.set(plan.damageIndexes[0], { skillId, ratio: 0.24 });
       for (const bIdx of plan.benefitEventIndexes) {
         stepWaitRatios.set(bIdx, { skillId, ratio: 0.20 });
       }
-    } else if (["gang_lie","lei_ji","zhen_du"].includes(skillId) && plan.damageIndexes.length === 1) {
+    } else if (["gang_lie","tian_xiang","lei_ji","zhen_du"].includes(skillId) && plan.damageIndexes.length === 1) {
       stepWaitRatios.set(i, { skillId, ratio: 0.48 });
       stepWaitRatios.set(plan.damageIndexes[0], { skillId, ratio: 0.52 });
     } else if (skillId === "ku_rou") {
@@ -417,7 +417,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
     if (!ev || ev.type !== "damage") return "light";
     if (ev.source === "normal") return "light";
     if (["po_zhen","hu_fen","cheng_sheng","hu_zhao","man_chong"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "wu_sheng" || ownerInfo?.skillId === "qiang_xi") return "ultimate";
-    if (["gang_lie","lei_ji","zhen_du"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "huo_ji") return "heavy";
+    if (["gang_lie","tian_xiang","lei_ji","zhen_du"].includes(ownerInfo?.skillId) || ownerInfo?.skillId === "huo_ji") return "heavy";
     if (ownerInfo?.skillId === "pao_xiao") {
       return (ev.hitIndex || ownerInfo.hitOrder) >= 3 ? "heavy" : "medium";
     }

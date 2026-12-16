@@ -9,6 +9,9 @@ export const STATS = { might: "武力", intellect: "智力", command: "统率", 
 
 // 每级武、智、统、兵；各技能效果每级增加的百分点。触发率和自损比例不变。
 const curves = {
+  zhenji: [[2,5,3,36], { dealBonusRatio:4 }],
+  daqiao: [[2,5,3,38], { damageMultiplier:5 }],
+  xiaoqiao: [[2,5,2,37], { damageMultiplier:5 }],
   panfeng: [[2,1,1,24], { multiplier:4 }],
   hanchief: [[2,1,2,25], { bonusRatio:1 }],
   liubian: [[1,3,2,28], { healRatio:2 }],
@@ -48,6 +51,9 @@ const curves = {
 
 export const AWAKEN_COSTS = { 3:[40,60,80], 4:[20,30,50,60], 5:[10,20,30,40,50] };
 export const ULTIMATE = {
+  zhenji: "流光 · 每次发动均惠及全体在场友军，按施法者智力计算。",
+  daqiao: "倾国 · 令目标跳过接下来两次行动，重复命中刷新。",
+  xiaoqiao: "余香 · 反击后令来源下次所受伤害增加 35%。",
   yuanshao: "箭乱 · 每个存活目标独立有 40% 概率混乱，下次行动有 50% 概率改为普攻队友。",
   diaochan: "倾城 · 无性别限制，两人各有 50% 概率混乱，下次行动有 50% 概率改为普攻队友。",
   guanyu: "追斩 · 武圣击败目标后，对另一名原在场敌人追加武力×120%的伤害。",
@@ -130,6 +136,8 @@ export function trainedHero(id, { level, skill: rank, tier = 0 }) {
       skill.hits = 4;
       skill.description = skill.description.replace("3 段", "4 段");
     }
+    if (id === "zhenji") skill.description = skill.description.replace("自身","我方全体");
+    if (id === "daqiao") skill.description = skill.description.replace("，令其跳过下次行动","");
     if (id === "diaochan") skill.description = skill.description.replace("男性敌将","敌将");
     skill.description += " " + ULTIMATE[id];
   }

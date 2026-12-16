@@ -339,6 +339,21 @@ export function runBattle({
   }) => {
     if (!attacker || !target || !target.alive) return 0;
 
+    const guard = target.skills[SKILL_TYPES.COUNTER];
+    if (guard?.skill.kind === "tian_xiang" && ["normal","attack","control"].includes(source)
+        && triggers(guard.skill,rng,round)) {
+      const {skill,hero} = guard;
+      events.push({type:"skill_trigger",round,actorId:target.id,actorName:target.name,
+        targetId:attacker.id,targetName:attacker.name,skillId:skill.id,skillName:skill.name,
+        skillType:skill.type,sourceHeroName:hero.name,prevented:true});
+      applyDamage({attacker:target,target:attacker,multiplier:skill.damageMultiplier,
+        statKey:"intellect",source:"counter",skillName:skill.name,round});
+      if (skill.tier===5 && attacker.alive) {
+        attacker.fragrant = true;
+        events.push({type:"fragrance",round,targetId:attacker.id,targetName:attacker.name,active:true});
+      }
+      return 0;
+    }
     const usedDealBonus = attacker.nextDealBonus;
     const usedDealPenalty = attacker.nextDealPenalty;
     const usedTakenReduction = target.nextTakenReduction;
@@ -387,7 +402,12 @@ export function runBattle({
       });
     }
 
-    const actualDamage = Math.min(target.hp, calc.damage);
+    const damage = target.fragrant ? Math.round(calc.damage * 1.35) : calc.damage;
+    if (target.fragrant) {
+      target.fragrant = false;
+      events.push({type:"fragrance",round,targetId:target.id,targetName:target.name,active:false});
+    }
+    const actualDamage = Math.min(target.hp, damage);
     target.hp = Math.max(0, target.hp - actualDamage);
 
     events.push({
@@ -495,6 +515,11 @@ export function runBattle({
         break;
       }
 
+      if (actor.skipTurns > 0) {
+        actor.skipTurns--;
+        events.push({type:"seal",round,targetId:actor.id,targetName:actor.name,remaining:actor.skipTurns,skipped:true});
+        continue;
+      }
       takeAction(actor, target);
       const passive = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
       if (actor.alive && passive?.kind === "beng_huai" && !tyrant(actor, passive)) {

@@ -57,7 +57,7 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
 });
 
 test("品质", "十四将五星，新武将可上阵且战斗保留品质与技能", () => {
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 16);
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 19);
   assertEqual(HERO_MAP.yellowchief.stars, 3);
   assertEqual(HERO_MAP.luzhi.stars, 4);
   const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
@@ -300,6 +300,9 @@ for(const {id,name,stars} of HEROES){
     const own=events.filter(e=>e.actorName===name && e.skillName===hero.skill.name);
     const count=(type,field)=>own.filter(e=>e.type===type && (!field || e.field===field)).length;
     const checks={
+      zhenji:()=>own.some(e=>e.type==="status_apply" && e.targetId==="player-starter-1"),
+      daqiao:()=>events.some(e=>e.type==="seal" && e.remaining===2),
+      xiaoqiao:()=>own.some(e=>e.prevented) && events.some(e=>e.type==="fragrance" && e.active),
       yuanshao:()=>count("damage")===2,
       diaochan:()=>events.filter(e=>e.source==="duel").length===2,
       guanyu:()=>count("damage")===2,
@@ -351,4 +354,44 @@ test("混乱","五阶乱击与离间可造成友军普攻，四阶均不可",()=
       assertEqual(found,tier===5);
     }
   }
+});
+
+function queensBattle(id, foe, tier, rounds=1, enemyTier=0) {
+  const h=trainedHero(id,{level:1,skill:1,tier});
+  h.skill.chance=0;
+  if(id==="zhenji") h.skill.chainChance=1;
+  const enemy=trainedHero(foe,{level:1,skill:1,tier:enemyTier});
+  enemy.skill.chance=1;
+  enemy.stats.command=10;
+  enemy.stats.troops=9999;
+  return runBattle({playerFormation:squadOf(id),enemyFormation:squadOf(foe),
+    heroMap:{[id]:h},enemyHeroMap:{[foe]:enemy},maxRounds:rounds}).events;
+}
+
+test("洛神","连发最多三次，仅下一击消耗叠加增伤",()=>{
+  const events=queensBattle("zhenji","hanchief",4,2);
+  const hits=events.filter(e=>e.type==="damage" && e.actorName==="甄姬");
+  const buffs=events.filter(e=>e.type==="status_apply" && e.skillName==="洛神");
+  assertEqual(buffs.length,3);
+  assertEqual(hits[0].dealBonus,buffs[2].value);
+  assertEqual(hits[1].dealBonus,0);
+});
+test("国色","四阶跳过一次、五阶跳过两次，之后恢复行动",()=>{
+  for(const tier of [4,5]){
+    const events=queensBattle("daqiao","hanchief",tier,3);
+    assertEqual(events.filter(e=>e.skipped).length,tier-3);
+    assertEqual(events.find(e=>e.type==="attack_action" && e.actorName==="汉军统领").round,tier-2);
+  }
+});
+test("天香","拦截国色且不被封锁，反击后只消耗一次易伤",()=>{
+  const events=queensBattle("daqiao","xiaoqiao",5,2,5);
+  assert(!events.some(e=>e.type==="seal"));
+  assert(events.some(e=>e.prevented));
+  assert(events.some(e=>e.type==="fragrance" && !e.active));
+  assert(events.some(e=>e.actorName==="小乔" && e.type==="attack_action"));
+});
+test("天香","首回合逐段免疫咆哮，不引发递归",()=>{
+  const events=queensBattle("xiaoqiao","zhangfei",4);
+  assertEqual(events.filter(e=>e.prevented).length,3);
+  assert(!events.some(e=>e.type==="damage" && e.targetName==="小乔"));
 });

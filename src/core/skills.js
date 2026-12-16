@@ -209,6 +209,31 @@ export function executePreAttackControl({
 
   if (!triggers(skill, rng, round)) return false;
 
+  if (skill.kind === "luo_shen" || skill.kind === "guo_se") {
+    const cast = (victim, index) => events.push({ type:"skill_trigger", round,
+      actorId:actor.id, actorName:actor.name, targetId:victim.id, targetName:victim.name,
+      skillId:skill.id, skillName:skill.name, skillType:skill.type, sourceHeroName:hero.name,
+      triggerIndex:index, isChain:index>1 });
+    if (skill.kind === "luo_shen") {
+      const allies = skill.tier === 5 ? units.filter(u=>u.alive && u.side===actor.side) : [actor];
+      for (let i=1; i<=skill.maxTriggers; i++) {
+        if (i>1 && !rng.roll(skill.chainChance)) break;
+        cast(actor,i);
+        for (const ally of allies) addOneShotStatus({actor,target:ally,field:"nextDealBonus",
+          amount:actor.intellect*skill.dealBonusRatio,skillName:skill.name,events,round});
+      }
+    } else {
+      cast(target,1);
+      const dealt = applyDamage({attacker:actor,target,multiplier:skill.damageMultiplier,
+        statKey:"intellect",source:"control",skillName:skill.name,round});
+      if (dealt && target.alive) {
+        target.skipTurns = Math.max(target.skipTurns || 0, skill.tier===5 ? 2 : 1);
+        events.push({type:"seal",round,targetId:target.id,targetName:target.name,remaining:target.skipTurns});
+      }
+    }
+    return true;
+  }
+
   if (skill.kind === "mai_guan" || skill.kind === "feng_yi") {
     const heal = skill.kind === "feng_yi";
     const ally = units.filter(u => u.alive && u.side === actor.side)
@@ -504,7 +529,7 @@ export function tryTriggerCounterOnDamaged({
   if (!defender.alive) return false;
 
   const entry = defender.skills[SKILL_TYPES.COUNTER];
-  if (!entry || entry.skill.kind === "lei_ji") return false;
+  if (!entry || ["lei_ji","tian_xiang"].includes(entry.skill.kind)) return false;
   if (!triggers(entry.skill, rng, round)) return false;
 
   const { skill, hero } = entry;

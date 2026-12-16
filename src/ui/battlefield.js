@@ -331,6 +331,8 @@ export function createBattlefieldView(stageEl, options = {}) {
     if (unit.nextDealBonus > 0) {
       chips.push(`<span class="status-chip status-chip-bonus">↑+${unit.nextDealBonus}</span>`);
     }
+    if (unit.skipTurns) chips.push(`<span class="status-chip status-chip-penalty">国色×${unit.skipTurns}</span>`);
+    if (unit.fragrant) chips.push('<span class="status-chip status-chip-penalty">易伤35%</span>');
     if (unit.confused) chips.push('<span class="status-chip status-chip-penalty">混乱</span>');
     if (unit.nextDealPenalty > 0) {
       chips.push(`<span class="status-chip status-chip-penalty">↓-${unit.nextDealPenalty}</span>`);
@@ -821,6 +823,7 @@ export function createBattlefieldView(stageEl, options = {}) {
               ? "·破武"
               : "";
         flashSkillBanner(`${ev.actorName} · 【${ev.skillName}${suffix}】`, ev.skillType, animScale + 260);
+        if (ev.prevented) spawnFloat(ev.actorId, "免伤", "shield");
         if (ev.dodged) spawnFloat(ev.actorId, "闪避", "shield");
         spawnFloat(ev.actorId, `【${ev.skillName}${suffix}】`, ev.skillType);
         setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.skillName}${suffix}】`);
@@ -838,6 +841,18 @@ export function createBattlefieldView(stageEl, options = {}) {
         break;
       }
 
+      case "seal":
+      case "fragrance": {
+        const t = unitById.get(ev.targetId);
+        if (t) {
+          if (ev.type==="seal") t.skipTurns=ev.remaining;
+          else t.fragrant=ev.active;
+          updateUnitDom(ev.targetId);
+          if (ev.type==="seal") spawnFloat(ev.targetId,ev.skipped?"跳过行动":"国色 ×"+ev.remaining,"debuff");
+          else if (ev.active) spawnFloat(ev.targetId,"易伤 +35%","debuff");
+        }
+        break;
+      }
       case "confusion": {
         const t = unitById.get(ev.targetId);
         if (t) {

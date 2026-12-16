@@ -7,6 +7,9 @@ const pearl = "#fff9da";
 
 const styles = {
   luan_ji: ["乱击", "#ffbc31", gold],
+  luo_shen: ["洛神", "#51baff", gold],
+  guo_se: ["国色", "#fb4136", gold],
+  tian_xiang: ["天香", "#ed62aa", gold],
   li_jian: ["离间", "#ff639d", gold],
   beng_huai: ["崩坏", "#f12640", gold],
   lei_ji: ["雷击", "#ae4aff", "#eeeeff"],
@@ -200,6 +203,7 @@ function signature(c, id, t, p, color, tint, extra) {
       c.scale(1,0.3);
       bloom(c,r*1.6,14,p,color,tint,0);
       break;
+    case "luo_shen":
     case "long_dan":
       halo(c,r,2*p,color,pearl,12);
       halo(c,r*0.82,-3*p,tint,gold,6);
@@ -209,6 +213,7 @@ function signature(c, id, t, p, color, tint, extra) {
       }
       break;
     case "li_jian":
+    case "guo_se":
     case "fan_jian":
       for(let i=-5;i<=5;i++) {
         const angle = i*0.29;
@@ -252,6 +257,7 @@ function signature(c, id, t, p, color, tint, extra) {
         }
       }
       break;
+    case "tian_xiang":
     case "gang_lie":
       for(let i=0;i<7;i++) {
         c.rotate(TAU/7);
