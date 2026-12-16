@@ -4,7 +4,7 @@
 #battle-stage {
   height:100%; border:0; border-radius:0; overflow:hidden; padding:1.5dvh 5vw;
   background:radial-gradient(ellipse at 50% 40%,transparent 10%,#06152755 66%,#030c1fcc 100%),
-    linear-gradient(transparent 58%,#11182766),url("../assets/story/road.jpg") center/cover;
+    linear-gradient(transparent 58%,#11182766),var(--scene-art,url("../assets/story/road.jpg")) center/cover;
 }
 #battle-stage .battle-stage-inner { max-width:1440px; margin:auto; height:100%; gap:0 }
 #battle-stage .battle-reserves-header { margin-right:46px; flex-wrap:nowrap; align-items:flex-start }

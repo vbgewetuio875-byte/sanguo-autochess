@@ -99,7 +99,7 @@ export function showChapter1Story(sceneKey, name, done, exit) {
   if (!scene) return done();
   const { lines, subtitle, title, button, ending } = scene;
   const d = document.createElement("dialog");
-  d.className = "story finale";
+  d.className = "story finale guangzong";
   d.setAttribute("aria-label", subtitle + " · " + title);
   d.innerHTML = `<header><div><small>${subtitle}</small><h2>${title}</h2></div>
     ${ending ? "" : '<button data-exit>返回首页</button>'}</header>

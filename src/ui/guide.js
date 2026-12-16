@@ -109,6 +109,7 @@ export function stageMenu({ data, today, ready, enter, close }) {
     const p0Progress = "通关 " + ROUTE.filter(k => data.stages[k]?.cleared).length + " / " + ROUTE.length;
     const p1Progress = "通关 " + CH1_ROUTE.filter(k => data.stages[k]?.cleared).length + " / " + CH1_ROUTE.length;
     d.classList.toggle("road-map", map);
+    d.classList.toggle("guangzong", map && volume === 1);
     d.classList.toggle("hard-map", hard);
     d.setAttribute("aria-label", map ? chLabel : "剧情模式");
     d.innerHTML = `<header><button data-back ${guide ? "hidden" : ""}>${map ? "‹ 章节" : "‹ 首页"}</button>

@@ -6,7 +6,7 @@
 .story::backdrop,.lesson-win::backdrop { background:#050c18eb }
 .story {
   width:min(1180px,98vw); height:min(730px,96dvh); max-width:98vw; max-height:96dvh;
-  background:linear-gradient(#15172099,transparent 32%,#08132055),url("../assets/story/road.jpg") center/cover;
+  background:linear-gradient(#15172099,transparent 32%,#08132055),var(--scene-art,url("../assets/story/road.jpg")) center/cover;
   overflow:hidden; isolation:isolate;
 }
 .story header { position:absolute; inset:0 0 auto; padding:clamp(12px,3vh,32px) 4%; display:flex; justify-content:space-between; align-items:center; text-shadow:0 2px 6px #211407 }

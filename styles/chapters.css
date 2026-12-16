@@ -1,9 +1,10 @@
+.guangzong { --scene-art:url("../assets/story/guangzong.webp") }
 .chronicle {
   margin:auto; padding:0; width:100vw; height:100dvh; max-width:none; max-height:none;
   border:0; overflow:hidden; color:#ffe8ad; font:17px/1.4 KaiTi,STKaiti,serif;
   background:linear-gradient(#070f22bb,#070f2233 40%,#070f22c9),url("../assets/story/recruit.jpg") center/cover;
 }
-.chronicle.road-map { background:linear-gradient(#100d1b9c,transparent 30%,#100d1b44 65%,#100d1bd9),url("../assets/story/road.jpg") center/cover }
+.chronicle.road-map { background:linear-gradient(#100d1b9c,transparent 30%,#100d1b44 65%,#100d1bd9),var(--scene-art,url("../assets/story/road.jpg")) center/cover }
 .chronicle[open] { display:grid; grid-template-rows:auto 1fr auto }
 .chronicle header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:12px 3vw; text-shadow:0 2px 5px #000 }
 .chronicle header span { justify-self:end; font-size:15px }
@@ -120,7 +121,7 @@
 }
 .chronicle [data-mode]:disabled { background:#101926aa; color:#e0c9a2 }
 .chronicle.hard-map {
-  background:linear-gradient(#21091bef,#7a201f70 45%,#0d081af2),url("../assets/story/road.jpg") center/cover;
+  background:linear-gradient(#21091bef,#7a201f70 45%,#0d081af2),var(--scene-art,url("../assets/story/road.jpg")) center/cover;
 }
 .hard-road {display:flex; align-items:center; justify-content:center; gap:min(8vw,96px)}
 .hard-road.ch1-hard { gap:min(4vw,44px); padding-inline:3vw }
@@ -139,6 +140,9 @@
 .challenge strong { color:#fbebd7; font:14px system-ui }
 .challenge:hover { filter:brightness(1.15) }
 @media (orientation:portrait) {
+  .hard-road.ch1-hard { gap:2dvh; min-height:0; overflow-y:auto; justify-content:safe center }
+  .hard-road.ch1-hard .challenge { width:min(86vw,420px); padding:1dvh 6px; gap:2px; line-height:1.2; flex:none }
+  .hard-road.ch1-hard .challenge img { width:min(30vw,14dvh) }
   .hard-road { flex-direction:column; gap:3dvh }
   .chronicle .challenge { width:min(86vw,440px); grid-template-columns:45% 1fr; align-items:center; padding:2dvh 6px }
   .challenge img { grid-area:1/1/5/2; width:min(32vw,21dvh) }

@@ -1,6 +1,6 @@
 import { claimDay } from "./core/checkin.js";
 import { showFinale } from "./ui/finale.js";
-import { hasChapter1Story, showChapter1Story } from "./ui/chapter1-story.js";
+import { hasChapter1Story, showChapter1Story } from "./ui/chapter1-story.js?v=gz1";
 import { dialogue, guideButton, stageMenu, stageTitle, chapterName } from "./ui/guide.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
@@ -8,7 +8,7 @@ import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, BOSS, CH1_BOSS, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { PROLOGUE, BOSS, CH1_BOSS, CH1_ROUTE, CH1_HARD_ROUTE, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, gearItem, bagFull, synthesize, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
@@ -121,7 +121,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   });
   const presentation = createPresentationCoordinator({ battlefieldView, vfx, sfx });
 
-  function showMode(mode) {
+  function showMode(mode, stage = null) {
+    battleRoot.classList.toggle("guangzong", CH1_ROUTE.includes(stage) || CH1_HARD_ROUTE.includes(stage));
     const isBattle = mode === "battle";
     if (!isBattle) heading.textContent = originalTitle;
     entry.hidden = isBattle;
@@ -448,7 +449,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     training = next;
     saveTraining(training, storage);
     heading.textContent = "序章 · 陌路初逢　1 对 2";
-    showMode("battle");
+    showMode("battle", storyKey);
     playback.loadBattle(storyResult, true);
   }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
     () => training.guide === "first" ? location.reload() : home.show(), training.guide === "first");
@@ -643,7 +644,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     training = next;
     progress(null);
     heading.textContent = chapterName(key) + " · " + stageTitle(key);
-    showMode("battle");
+    showMode("battle", storyKey);
     playback.loadBattle(storyResult, true);
   }
   function openStory() {
