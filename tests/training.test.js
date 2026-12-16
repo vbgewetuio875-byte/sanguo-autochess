@@ -57,7 +57,7 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
 });
 
 test("品质", "十四将五星，新武将可上阵且战斗保留品质与技能", () => {
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 14);
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 16);
   assertEqual(HERO_MAP.yellowchief.stars, 3);
   assertEqual(HERO_MAP.luzhi.stars, 4);
   const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
@@ -300,6 +300,8 @@ for(const {id,name,stars} of HEROES){
     const own=events.filter(e=>e.actorName===name && e.skillName===hero.skill.name);
     const count=(type,field)=>own.filter(e=>e.type===type && (!field || e.field===field)).length;
     const checks={
+      yuanshao:()=>count("damage")===2,
+      diaochan:()=>events.filter(e=>e.source==="duel").length===2,
       guanyu:()=>count("damage")===2,
       zhangfei:()=>count("damage")===4,
       zhugeliang:()=>count("status_apply","nextDealPenalty")===2,
@@ -318,3 +320,35 @@ for(const {id,name,stars} of HEROES){
     assert(checks[id](),JSON.stringify(events.filter(e=>e.type==="damage" || e.type==="status_apply")));
   });
 }
+
+test("离间","按形象限制目标，五阶解除限制，互攻取施法者智力",()=>{
+  function duel(tier,...ids){
+    const hero=trainedHero("diaochan",{level:10,skill:1,tier});
+    const {events}=runBattle({playerFormation:squadOf("diaochan"),enemyFormation:squadOf(...ids),
+      heroMap:{...HERO_MAP,diaochan:hero},maxRounds:1});
+    const hits=events.filter(e=>e.source==="duel");
+    for(const e of hits) assertEqual(e.effectivePower,hero.stats.intellect);
+    if(hits.length) assertEqual(hits[0].actorId,hits[1].targetId);
+    return hits.length;
+  }
+  assertEqual(duel(4,"panfeng","hanchief"),2);
+  assertEqual(duel(4,"panfeng","liuxie"),0);
+  assertEqual(duel(5,"dongbai","liuxie"),2);
+  assertEqual(duel(5,"panfeng"),0);
+});
+test("混乱","五阶乱击与离间可造成友军普攻，四阶均不可",()=>{
+  for(const id of ["yuanshao","diaochan"]){
+    for(const tier of [4,5]){
+      let found=false;
+      for(let seed=1;seed<=100 && !found;seed++){
+        const hero=trainedHero(id,{level:20,skill:1,tier});
+        const {events}=runBattle({playerFormation:squadOf(id),enemyFormation:squadOf("panfeng","hanchief"),
+          heroMap:{...HERO_MAP,[id]:hero},maxRounds:1,seed});
+        if(tier===4) assert(!events.some(e=>e.type==="confusion"));
+        found=events.some(e=>e.type==="attack_action" && e.source==="normal" &&
+          e.actorId.startsWith("enemy") && e.targetId.startsWith("enemy") && e.actorId!==e.targetId);
+      }
+      assertEqual(found,tier===5);
+    }
+  }
+});

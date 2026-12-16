@@ -466,6 +466,62 @@ export const HEROES = Object.freeze([
       description: "入场时统率和兵力提高 18%。每次行动后损失兵力上限的 4%，至少留 1 兵。每损失 1% 兵力，伤害提高 0.8%。"
     })
   }),
+  Object.freeze({
+    id:"panfeng", name:"潘凤", stars:3, faction:"群", emblem:"裂", roleTag:"裂斧", color:"#23ad99",
+    stats:Object.freeze({ might:85, intellect:41, command:65, troops:950 }),
+    skill:Object.freeze({ id:"lie_fu", name:"裂斧", type:"attack", kind:"single_strike", stat:"might",
+      chance:0.25, multiplier:1.45,
+      description:"攻击时有 25% 概率对当前敌人造成武力×145%伤害。" })
+  }),
+  Object.freeze({
+    id:"hanchief", name:"汉军统领", stars:3, faction:"群", emblem:"军", roleTag:"军纪", color:"#398dec",
+    stats:Object.freeze({ might:72, intellect:54, command:77, troops:960 }),
+    skill:Object.freeze({ id:"jun_ji", name:"军纪", type:"passive", kind:"jun_ji", stat:"command_might",
+      bonusRatio:0.07,
+      description:"入场时武力和统率提高 7%。" })
+  }),
+  Object.freeze({
+    id:"liubian", name:"刘辩", stars:4, faction:"群", emblem:"安", roleTag:"安民", color:"#3edaaa",
+    stats:Object.freeze({ might:49, intellect:88, command:81, troops:980 }),
+    skill:Object.freeze({ id:"an_min", name:"安民", type:"control", kind:"feng_yi", stat:"intellect",
+      timing:"before", chance:0.30, healRatio:0.44,
+      description:"攻击前有 30% 概率为损兵最多的己方恢复智力×44%兵力。" })
+  }),
+  Object.freeze({
+    id:"liuxie", name:"刘协", stars:4, faction:"群", emblem:"密", roleTag:"密诏", color:"#bd3424",
+    stats:Object.freeze({ might:57, intellect:89, command:91, troops:1010 }),
+    skill:Object.freeze({ id:"mi_zhao", name:"密诏", type:"control", kind:"huang_tian_ling", stat:"command",
+      timing:"before", chance:0.30, dealBonusRatio:0.41,
+      description:"攻击前有 30% 概率使自身和智力最高的友军下次增伤统率×41%。" })
+  }),
+  Object.freeze({
+    id:"dongbai", name:"董白", stars:4, faction:"群", emblem:"毒", roleTag:"毒刺", color:"#ae52f0",
+    stats:Object.freeze({ might:72, intellect:84, command:79, troops:1020 }),
+    skill:Object.freeze({ id:"du_ci", name:"毒刺", type:"counter", kind:"gang_lie", stat:"command",
+      chance:0.32, damageMultiplier:0.44,
+      description:"受伤存活时有 32% 概率对攻击者造成统率×44%反击伤害。" })
+  }),
+  Object.freeze({
+    id:"wangyun", name:"王允", stars:4, faction:"群", emblem:"筹", roleTag:"筹谋", color:"#499adc",
+    stats:Object.freeze({ might:48, intellect:95, command:83, troops:980 }),
+    skill:Object.freeze({ id:"chou_mou", name:"筹谋", type:"control", kind:"di_fu", stat:"intellect",
+      timing:"before", chance:0.32, dealPenaltyRatio:0.41,
+      description:"攻击前有 32% 概率使智力最高的两名敌人下次伤害降低智力×41%。" })
+  }),
+  Object.freeze({
+    id:"yuanshao", name:"袁绍", stars:5, faction:"群", emblem:"乱", roleTag:"乱击", color:"#ffbc31",
+    stats:Object.freeze({ might:81, intellect:94, command:97, troops:1220 }),
+    skill:Object.freeze({ id:"luan_ji", name:"乱击", type:"attack", kind:"huo_ji", stat:"intellect",
+      chance:0.35, multiplier:1.2,
+      description:"攻击时有 35% 概率对敌方全体造成智力×120%伤害。" })
+  }),
+  Object.freeze({
+    id:"diaochan", name:"貂蝉", stars:5, faction:"群", emblem:"离", roleTag:"离间", color:"#ff639d",
+    stats:Object.freeze({ might:54, intellect:99, command:84, troops:1120 }),
+    skill:Object.freeze({ id:"li_jian", name:"离间", type:"control", kind:"li_jian", stat:"intellect",
+      timing:"before", chance:0.40, damageMultiplier:1.1,
+      description:"行动前有 40% 概率令两名男性敌将互攻，各受智力×110%伤害（按施法者智力）。" })
+  }),
 ]);
 
 export const HERO_MAP = Object.freeze(

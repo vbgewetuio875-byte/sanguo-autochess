@@ -173,7 +173,7 @@ export function analyzeBattleEvents(events) {
         const nextP = h + 1 < hitPhases.length ? hitPhases[h + 1] : 1;
         stepWaitRatios.set(dIdx, { skillId, ratio: Math.max(0.14, nextP - hitPhases[h]) });
       }
-    } else if (skillId === "huo_ji" && plan.damageIndexes.length >= 1) {
+    } else if (["luan_ji","huo_ji"].includes(skillId) && plan.damageIndexes.length >= 1) {
       if (plan.attackActionIndex !== null) {
         stepWaitRatios.set(i, { skillId, ratio: 0.28 });
         stepWaitRatios.set(plan.attackActionIndex, { skillId, ratio: 0.32 });

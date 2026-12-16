@@ -331,6 +331,7 @@ export function createBattlefieldView(stageEl, options = {}) {
     if (unit.nextDealBonus > 0) {
       chips.push(`<span class="status-chip status-chip-bonus">↑+${unit.nextDealBonus}</span>`);
     }
+    if (unit.confused) chips.push('<span class="status-chip status-chip-penalty">混乱</span>');
     if (unit.nextDealPenalty > 0) {
       chips.push(`<span class="status-chip status-chip-penalty">↓-${unit.nextDealPenalty}</span>`);
     }
@@ -837,6 +838,15 @@ export function createBattlefieldView(stageEl, options = {}) {
         break;
       }
 
+      case "confusion": {
+        const t = unitById.get(ev.targetId);
+        if (t) {
+          t.confused = ev.active;
+          updateUnitDom(ev.targetId);
+          if (ev.active) spawnFloat(ev.targetId,"混乱","debuff");
+        }
+        break;
+      }
       case "status_apply": {
         const t = unitById.get(ev.targetId);
         if (t && ev.statuses) {

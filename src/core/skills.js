@@ -128,6 +128,7 @@ export function applyPassiveSkill(unit, _rng, events, round = 0) {
  * 攻击前控场技（赵云·龙胆、周瑜·反间、黄盖·苦肉、刘备·仁德、卢植·经略）。
  */
 export function executePreAttackControl({
+  confuse,
   actor,
   target,
   units,
@@ -141,6 +142,23 @@ export function executePreAttackControl({
   if (!entry || entry.skill.timing !== "before") return false;
 
   const { skill, hero } = entry;
+
+  if (skill.kind === "li_jian") {
+    const pool = units.filter(u=>u.alive && u.side!==actor.side && (skill.tier===5 || u.male));
+    if (pool.length<2 || !triggers(skill,rng,round)) return false;
+    const pick = () => pool.splice(Math.floor(rng.next()*pool.length),1)[0];
+    const a = pick(), b = pick();
+    events.push({type:"skill_trigger",round,actorId:actor.id,actorName:actor.name,
+      targetId:a.id,targetName:a.name+"、"+b.name,skillId:skill.id,skillName:skill.name,
+      skillType:skill.type,sourceHeroName:hero.name});
+    // 同时互攻，锁定原单位，第一击致死也结算已发出的另一击。
+    for (const [attacker,victim] of [[a,b],[b,a]]) {
+      applyDamage({attacker,target:victim,intellectOverride:actor.intellect,statKey:"intellect",
+        multiplier:skill.damageMultiplier,source:"duel",skillName:skill.name,round});
+      confuse(actor,victim,skill,0.5);
+    }
+    return true;
+  }
 
   // 黄盖·苦肉：自损至少留 1 兵，cost <= 0 时禁止发动
   if (skill.kind === "ku_rou") {
@@ -194,7 +212,7 @@ export function executePreAttackControl({
   if (skill.kind === "mai_guan" || skill.kind === "feng_yi") {
     const heal = skill.kind === "feng_yi";
     const ally = units.filter(u => u.alive && u.side === actor.side)
-      .sort((a,b) => (heal ? a.hp*b.maxHp - b.hp*a.maxHp : b.intellect-a.intellect) || a.slotIndex-b.slotIndex)[0];
+      .sort((a,b) => (skill.id==="an_min" ? (b.maxHp-b.hp)-(a.maxHp-a.hp) : heal ? a.hp*b.maxHp - b.hp*a.maxHp : b.intellect-a.intellect) || a.slotIndex-b.slotIndex)[0];
     const info = { round, actorId:actor.id, actorName:actor.name, targetId:ally.id,
       targetName:ally.name, skillName:skill.name };
     events.push({ ...info, type:"skill_trigger", skillId:skill.id, skillType:skill.type, sourceHeroName:hero.name });
@@ -211,7 +229,7 @@ export function executePreAttackControl({
 
   if (skill.kind === "di_fu") {
     const enemies = units.filter(u => u.alive && u.side !== actor.side)
-      .sort((a,b) => b.might - a.might || a.slotIndex - b.slotIndex).slice(0,2);
+      .sort((a,b) => (skill.id==="chou_mou" ? b.intellect-a.intellect : b.might-a.might) || a.slotIndex-b.slotIndex).slice(0,2);
     events.push({ type: "skill_trigger", round, actorId: actor.id, actorName: actor.name,
       targetId: enemies[0].id, targetName: enemies.map(u => u.name).join("、"),
       skillId: skill.id, skillName: skill.name, skillType: skill.type, sourceHeroName: hero.name });
@@ -264,7 +282,7 @@ export function executePreAttackControl({
 
   if (skill.kind === "huang_tian_ling") {
     const ally = units.filter(u => u.alive && u.side === actor.side && u.id !== actor.id)
-      .sort((a,b) => b.might - a.might || a.slotIndex - b.slotIndex)[0];
+      .sort((a,b) => (skill.id==="mi_zhao" ? b.intellect-a.intellect : b.might-a.might) || a.slotIndex-b.slotIndex)[0];
     events.push({
       type: "skill_trigger", round, actorId: actor.id, actorName: actor.name,
       targetId: actor.id, targetName: actor.name, skillId: skill.id, skillName: skill.name,

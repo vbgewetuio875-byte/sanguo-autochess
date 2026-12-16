@@ -47,6 +47,7 @@ function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
     originIndex,
     slotIndex,
     seatOrder: computeSeatOrder(side, slotIndex),
+    male: /^(panfeng|hanchief|yellowchief|yellow_a|yellow_b|yellow_mage|yellow_strong)(?:_b)?$/.test(mainHero.id),
     heroId: mainHero.id,
     stars: mainHero.stars,
     name: mainHero.name,
@@ -327,6 +328,7 @@ export function runBattle({
   const applyDamage = ({
     attacker,
     target,
+    intellectOverride,
     multiplier = 1.0,
     statKey = null,
     source = "normal",
@@ -346,7 +348,7 @@ export function runBattle({
       if (tyrant(attacker, passive)) multiplier *= 1.2;
       multiplier *= 1 + passive.rage * (1 - attacker.hp / attacker.maxHp);
     }
-    const calc = calculateDamage(attacker, target, multiplier, {
+    const calc = calculateDamage(intellectOverride == null ? attacker : {...attacker,intellect:intellectOverride}, target, multiplier, {
       statKey,
       dealBonus: usedDealBonus,
       dealPenalty: usedDealPenalty,
@@ -501,12 +503,30 @@ export function runBattle({
       if (winner) break;
     }
 
+    function confuse(actor, target, skill, chance) {
+      if (!target.alive || skill.tier !== 5 || !rng.roll(chance)) return;
+      target.confused = true;
+      events.push({type:"confusion",round,targetId:target.id,targetName:target.name,
+        actorId:actor.id,actorName:actor.name,skillName:skill.name,active:true});
+    }
+
     function takeAction(actor, target) {
+      if (actor.confused) {
+        actor.confused = false;
+        const allies = activeUnits.filter(u=>u.alive && u.side===actor.side && u!==actor);
+        const misfire = allies.length && rng.roll(0.5);
+        events.push({type:"confusion",round,targetId:actor.id,targetName:actor.name,active:false});
+        if (misfire) {
+          target = allies[Math.floor(rng.next()*allies.length)];
+          return basicAttack(actor,target);
+        }
+      }
       // 1. 攻击前控场技
       executePreAttackControl({
         actor,
         target,
         units: activeUnits,
+        confuse,
         rng,
         events,
         round,
@@ -529,7 +549,9 @@ export function runBattle({
       // 2. 攻击技替代普攻判定
       const attackEntry = tryRollAttackSkill(actor, rng, round);
 
-      if (!attackEntry) {
+      if (!attackEntry) return basicAttack(actor,target);
+
+      function basicAttack(actor,target) {
         events.push({
           type: "attack_action",
           round,
@@ -692,7 +714,8 @@ export function runBattle({
             skillName: skill.name,
             round
           });
-          if (skill.tier === 5 && actor.alive) addOneShotStatus({ actor, target:enemyTarget,
+          if (skill.id === "luan_ji") confuse(actor,enemyTarget,skill,0.4);
+          else if (skill.tier === 5 && actor.alive) addOneShotStatus({ actor, target:enemyTarget,
             field:"nextDealPenalty", amount:actor.intellect * 0.4, skillName:skill.name, events, round });
         }
       } else if (skill.kind === "qiang_xi") {

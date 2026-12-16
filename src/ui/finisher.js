@@ -6,6 +6,8 @@ const gold = "#ffda81";
 const pearl = "#fff9da";
 
 const styles = {
+  luan_ji: ["乱击", "#ffbc31", gold],
+  li_jian: ["离间", "#ff639d", gold],
   beng_huai: ["崩坏", "#f12640", gold],
   lei_ji: ["雷击", "#ae4aff", "#eeeeff"],
   wu_sheng: ["武圣", "#0bc990", gold],
@@ -182,6 +184,7 @@ function signature(c, id, t, p, color, tint, extra) {
         silk(c,x-44,-r,x+38,r,35,4,pearl);
       }
       break;
+    case "luan_ji":
     case "huo_ji":
       for(let i=-3;i<=3;i++) {
         const h = r*(1.65-0.18*Math.abs(i));
@@ -205,6 +208,7 @@ function signature(c, id, t, p, color, tint, extra) {
         silk(c,0,-r*0.8,0,-r*1.3,0,12,tint);
       }
       break;
+    case "li_jian":
     case "fan_jian":
       for(let i=-5;i<=5;i++) {
         const angle = i*0.29;

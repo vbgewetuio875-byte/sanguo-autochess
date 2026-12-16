@@ -35,7 +35,7 @@ import { runBattle } from "./core/battle.js";
 import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
 import { createFormationView } from "./ui/formation.js?v=full14";
 import { createBattlefieldView } from "./ui/battlefield.js";
-import { createPlaybackController } from "./ui/playback.js?v=20261214-battle";
+import { createPlaybackController } from "./ui/playback.js?v=chaos8";
 import { preloadPortraits } from "./ui/portraits.js";
 import { createVfxEngine } from "./ui/vfx.js?v=fx12";
 import { createSfxEngine } from "./ui/sfx.js";

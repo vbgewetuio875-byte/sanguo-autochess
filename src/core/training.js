@@ -9,6 +9,14 @@ export const STATS = { might: "武力", intellect: "智力", command: "统率", 
 
 // 每级武、智、统、兵；各技能效果每级增加的百分点。触发率和自损比例不变。
 const curves = {
+  panfeng: [[2,1,1,24], { multiplier:4 }],
+  hanchief: [[2,1,2,25], { bonusRatio:1 }],
+  liubian: [[1,3,2,28], { healRatio:2 }],
+  liuxie: [[1,3,3,29], { dealBonusRatio:2 }],
+  dongbai: [[2,3,2,28], { damageMultiplier:2 }],
+  wangyun: [[1,3,3,27], { dealPenaltyRatio:2 }],
+  yuanshao: [[2,5,4,41], { multiplier:5 }],
+  diaochan: [[2,5,3,36], { damageMultiplier:6 }],
   hejin: [[3,1,3,32], { multiplier:5 }],
   liuhong: [[1,3,3,28], { dealBonusRatio:2 }],
   hetaihou: [[1,3,3,29], { healRatio:2 }],
@@ -40,6 +48,8 @@ const curves = {
 
 export const AWAKEN_COSTS = { 3:[40,60,80], 4:[20,30,50,60], 5:[10,20,30,40,50] };
 export const ULTIMATE = {
+  yuanshao: "箭乱 · 每个存活目标独立有 40% 概率混乱，下次行动有 50% 概率改为普攻队友。",
+  diaochan: "倾城 · 无性别限制，两人各有 50% 概率混乱，下次行动有 50% 概率改为普攻队友。",
   guanyu: "追斩 · 武圣击败目标后，对另一名原在场敌人追加武力×120%的伤害。",
   zhangfei: "震军 · 咆哮追加第 4 段攻击。",
   zhugeliang: "余烬 · 火计使每个存活目标下次输出降低智力×40%。",
@@ -120,6 +130,7 @@ export function trainedHero(id, { level, skill: rank, tier = 0 }) {
       skill.hits = 4;
       skill.description = skill.description.replace("3 段", "4 段");
     }
+    if (id === "diaochan") skill.description = skill.description.replace("男性敌将","敌将");
     skill.description += " " + ULTIMATE[id];
   }
   return { ...base, level, tier, growth, stats, skill };

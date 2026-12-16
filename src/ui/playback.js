@@ -61,6 +61,8 @@ function formatEventLog(ev) {
         };
       }
       return null;
+    case "confusion":
+      return { cls:"log-control", text:`[R${ev.round}] ${ev.targetName}${ev.active ? "陷入混乱" : "混乱结束"}` };
     case "status_apply": {
       const actual = typeof ev.applied === "number" ? ev.applied : ev.amount;
       const capText = ev.capped ? "，已达 300 封顶" : "";
