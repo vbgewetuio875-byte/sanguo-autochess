@@ -12,9 +12,9 @@
 .chronicle button:disabled { cursor:default }
 .chronicle [data-back] { justify-self:start; padding:7px 15px; background:#0b1629cc; border:1px solid #c39854; border-radius:5px }
 .chronicle footer { text-align:center; padding:10px 6px max(14px,env(safe-area-inset-bottom)); text-shadow:0 1px 4px #000 }
-.volumes { display:flex; align-items:center; justify-content:center; gap:min(13vw,140px) }
+.volumes { display:flex; align-items:center; justify-content:center; gap:min(6vw,72px); padding-inline:4vw }
 .chronicle .volume {
-  position:relative; width:min(32vw,26dvh,210px); height:min(65dvh,98vw,520px);
+  position:relative; width:min(25vw,25dvh,200px); height:min(65dvh,92vw,520px);
   display:flex; flex-direction:column; align-items:center; justify-content:space-evenly;
   color:#3d2116; border-inline:5px double #946231;
   background:linear-gradient(90deg,#9b5d2c88,transparent 10% 90%,#8a512866),
@@ -47,7 +47,18 @@
 .checkpoint[data-stage="5"] { left:78%; top:33% }
 .checkpoint[data-stage="6"] { left:92%; top:68% }
 .enemy-face em.chief { background:#8f141c; letter-spacing:.15em; border:2px double #ffdb85 }
-.checkpoint[data-stage="6"] .enemy-face { border-color:#ffbd56; background:radial-gradient(#ffbe45,#721316); box-shadow:0 0 18px #ff762caa }
+.checkpoint.is-boss .enemy-face { border-color:#ffbd56; background:radial-gradient(#ffbe45,#721316); box-shadow:0 0 18px #ff762caa }
+.ch1-journey .checkpoint { width:11.5% }
+.ch1-journey .enemy-face { width:min(9.5vw,18dvh,108px) }
+.ch1-journey .checkpoint[data-stage="0"] { left:7%; top:68% }
+.ch1-journey .checkpoint[data-stage="1"] { left:17.75%; top:31% }
+.ch1-journey .checkpoint[data-stage="2"] { left:28.5%; top:68% }
+.ch1-journey .checkpoint[data-stage="3"] { left:39.25%; top:31% }
+.ch1-journey .checkpoint[data-stage="4"] { left:50%; top:68% }
+.ch1-journey .checkpoint[data-stage="5"] { left:60.75%; top:31% }
+.ch1-journey .checkpoint[data-stage="6"] { left:71.5%; top:68% }
+.ch1-journey .checkpoint[data-stage="7"] { left:82.25%; top:31% }
+.ch1-journey .checkpoint[data-stage="8"] { left:93%; top:68% }
 .checkpoint .attempts { font:12px/1.4 system-ui; color:#ffdc8a }
 .chronicle [data-loot] { font-size:14px; padding:4px 12px; background:#08111dbb; border:1px solid #b59350; border-radius:6px }
 .enemy-face { position:relative; background:radial-gradient(#866548,#152139); border:4px double #eebe74; border-radius:10px; width:min(12vw,20dvh,126px); aspect-ratio:1; box-shadow:0 5px 14px #060916be }
@@ -72,6 +83,17 @@
   .checkpoint[data-stage="4"] { left:50%; top:50% }
   .checkpoint[data-stage="5"] { left:17%; top:50% }
   .checkpoint[data-stage="6"] { left:50%; top:17% }
+  .ch1-journey .checkpoint { width:31% }
+  .ch1-journey .enemy-face { width:min(22vw,13dvh,118px) }
+  .ch1-journey .checkpoint[data-stage="0"] { left:17%; top:84% }
+  .ch1-journey .checkpoint[data-stage="1"] { left:50%; top:84% }
+  .ch1-journey .checkpoint[data-stage="2"] { left:83%; top:84% }
+  .ch1-journey .checkpoint[data-stage="3"] { left:83%; top:51% }
+  .ch1-journey .checkpoint[data-stage="4"] { left:50%; top:51% }
+  .ch1-journey .checkpoint[data-stage="5"] { left:17%; top:51% }
+  .ch1-journey .checkpoint[data-stage="6"] { left:17%; top:18% }
+  .ch1-journey .checkpoint[data-stage="7"] { left:50%; top:18% }
+  .ch1-journey .checkpoint[data-stage="8"] { left:83%; top:18% }
   .enemy-face { width:min(24vw,14dvh,132px) }
 }
 @media(max-width:540px),(max-height:450px) {
@@ -101,6 +123,9 @@
   background:linear-gradient(#21091bef,#7a201f70 45%,#0d081af2),url("../assets/story/road.jpg") center/cover;
 }
 .hard-road {display:flex; align-items:center; justify-content:center; gap:min(8vw,96px)}
+.hard-road.ch1-hard { gap:min(4vw,44px); padding-inline:3vw }
+.hard-road.ch1-hard .challenge { width:min(29vw,235px) }
+.hard-road.ch1-hard .challenge img { width:min(22vw,24dvh,156px) }
 .chronicle .challenge {
   width:min(41vw,255px); padding:clamp(6px,2dvh,22px) 4px;
   background:linear-gradient(150deg,#702719f5,#251523ee 60%,#100f1ff5);

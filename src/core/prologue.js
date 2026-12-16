@@ -1,5 +1,8 @@
 import { trainedHero } from "./training.js";
-import { SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE, BOSS, HARD_ELITE, HARD_BOSS } from "./stages.js";
+import {
+  SORCERY, ELITE, PURSUIT, VANGUARD, BARRICADE, BOSS, HARD_ELITE, HARD_BOSS,
+  CH1_ROUTE, CH1_HARD_ELITE_1, CH1_HARD_ELITE_2, CH1_HARD_BOSS
+} from "./stages.js";
 import { runBattle } from "./battle.js";
 import { assignHeroToSlot, createEmptyFormation, cloneFormation, MAX_STARTERS, MAX_RESERVES } from "./rules.js";
 import { HERO_MAP } from "./heroes.js";
@@ -77,8 +80,8 @@ function strongman(might, troops, id = STRONGMAN.id) {
   return { ...STRONGMAN, id, stats: { ...STRONGMAN.stats, might, troops } };
 }
 
-function veteran(unit, might, intellect, command, troops) {
-  return { ...unit, stats:{ might, intellect, command, troops } };
+function veteran(unit, might, intellect, command, troops, id = unit.id) {
+  return { ...unit, id, stats:{ might, intellect, command, troops } };
 }
 
 const encounters = {
@@ -91,6 +94,66 @@ const encounters = {
     veteran(HERO_MAP.yellowchief,228,108,187,2640),
     veteran(HERO_MAP.zhangmancheng,259,164,241,3690),
     veteran(STRONGMAN,234,72,160,2470)
+  ] },
+  [CH1_ROUTE[0]]: { seed:4101, units:[
+    veteran(PATROL.yellow_a,142,48,96,1380),
+    veteran(STRONGMAN,152,36,104,1540),
+    veteran(MAGE,54,150,102,1260)
+  ] },
+  [CH1_ROUTE[1]]: { seed:4102, units:[
+    veteran(PATROL.yellow_a,150,52,104,1480),
+    veteran(HERO_MAP.yellowchief,164,84,130,1740),
+    veteran(MAGE,58,158,108,1360)
+  ] },
+  [CH1_ROUTE[2]]: { seed:4103, units:[
+    veteran(STRONGMAN,162,40,110,1680,"yellow_strong_b"),
+    veteran(HERO_MAP.yellowchief,174,88,138,1880),
+    veteran(STRONGMAN,166,42,114,1720)
+  ] },
+  [CH1_ROUTE[3]]: { seed:4104, units:[
+    veteran(STRONGMAN,174,46,118,1820),
+    veteran(HERO_MAP.zhangliang,208,100,164,2580),
+    veteran(HERO_MAP.yellowchief,178,90,142,1960)
+  ] },
+  [CH1_ROUTE[4]]: { seed:4105, units:[
+    veteran(MAGE,62,174,120,1540,"yellow_mage_b"),
+    veteran(HERO_MAP.yellowchief,186,92,150,2080),
+    veteran(MAGE,64,178,124,1580)
+  ] },
+  [CH1_ROUTE[5]]: { seed:4106, units:[
+    veteran(HERO_MAP.yellowchief,192,94,154,2180,"yellowchief_b"),
+    veteran(STRONGMAN,194,50,132,2120),
+    veteran(HERO_MAP.yellowchief,196,96,158,2220)
+  ] },
+  [CH1_ROUTE[6]]: { seed:4107, units:[
+    veteran(MAGE,68,194,134,1760),
+    veteran(HERO_MAP.zhangbao,118,224,186,2740),
+    veteran(HERO_MAP.yellowchief,200,98,162,2260)
+  ] },
+  [CH1_ROUTE[7]]: { seed:4108, units:[
+    veteran(HERO_MAP.yellowchief,208,102,170,2360,"yellowchief_b"),
+    veteran(STRONGMAN,214,56,144,2420),
+    veteran(HERO_MAP.yellowchief,212,104,174,2380)
+  ] },
+  [CH1_ROUTE[8]]: { seed:4109, units:[
+    veteran(HERO_MAP.zhangliang,234,116,188,2880),
+    veteran(HERO_MAP.zhangjiao,156,246,242,3560),
+    veteran(HERO_MAP.zhangbao,130,238,200,2780)
+  ] },
+  [CH1_HARD_ELITE_1]: { seed:5104, units:[
+    veteran(STRONGMAN,240,68,168,2780),
+    veteran(HERO_MAP.zhangliang,276,140,224,3760),
+    veteran(HERO_MAP.yellowchief,242,118,200,2880)
+  ] },
+  [CH1_HARD_ELITE_2]: { seed:5107, units:[
+    veteran(MAGE,86,252,178,2480),
+    veteran(HERO_MAP.zhangbao,152,286,242,3880),
+    veteran(HERO_MAP.yellowchief,250,124,208,3040)
+  ] },
+  [CH1_HARD_BOSS]: { seed:5109, units:[
+    veteran(HERO_MAP.zhangliang,288,148,236,4120),
+    veteran(HERO_MAP.zhangjiao,192,306,298,4920),
+    veteran(HERO_MAP.zhangbao,162,298,252,3960)
   ] },
   [BOSS]: { seed: 2032, units: [
     { ...HERO_MAP.yellowchief, stats: { ...HERO_MAP.yellowchief.stats, might: 138, troops: 1350 } },

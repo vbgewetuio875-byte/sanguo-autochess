@@ -1,13 +1,14 @@
 import { claimDay } from "./core/checkin.js";
 import { showFinale } from "./ui/finale.js";
-import { dialogue, guideButton, stageMenu, stageTitle } from "./ui/guide.js";
+import { hasChapter1Story, showChapter1Story } from "./ui/chapter1-story.js";
+import { dialogue, guideButton, stageMenu, stageTitle, chapterName } from "./ui/guide.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
 import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, isHard, ELITE, BOSS, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { PROLOGUE, BOSS, CH1_BOSS, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, gearItem, bagFull, synthesize, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
 import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
@@ -153,7 +154,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     const story = result === storyResult;
     const replay = settled.has(result);
     if (!replay) {
-      const loot = story && (storyKey === ELITE || storyKey === BOSS || isHard(storyKey)) && winner === "player"
+      const loot = story && hasLoot(storyKey) && winner === "player"
         ? createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) : null;
       const grant = settleBattle(training, winner, story ? storyKey : null, loot);
       training = grant.next;
@@ -182,6 +183,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return guideTraining(settled.get(result));
     }
     const report = () => showResult({
+      chapterTitle: story ? chapterName(storyKey) : "初临三国",
       stageTitle: story && storyKey !== PROLOGUE ? stageTitle(storyKey) : "",
       story, winner, log: battleLogEl,
       notice: replay ? "重播结束 · 不重复结算" : settled.get(result),
@@ -190,6 +192,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     });
     if (story && storyKey === BOSS && winner === "player" && !replay) {
       showFinale(name, true, report);
+    } else if (story && storyKey === CH1_BOSS && winner === "player" && !replay) {
+      showChapter1Story("yellow-9-end", name, report);
     } else report();
   }
 
@@ -627,6 +631,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   function launchStage(key) {
     if (key === PROLOGUE) return firstStage();
     if (key === BOSS) return showFinale(name, false, () => startEncounter(key), () => home.show());
+    if (hasChapter1Story(key)) return showChapter1Story(key, name, () => startEncounter(key), () => home.show());
     startEncounter(key);
   }
   function startEncounter(key) {
@@ -637,7 +642,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     storyKey = key;
     training = next;
     progress(null);
-    heading.textContent = "初临三国 · " + stageTitle(key);
+    heading.textContent = chapterName(key) + " · " + stageTitle(key);
     showMode("battle");
     playback.loadBattle(storyResult, true);
   }

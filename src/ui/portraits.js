@@ -62,15 +62,18 @@ export function getFactionTheme(faction) {
 }
 
 const isStrongman = id => id === STRONGMAN.id || id === "yellow_strong_b";
+const isMage = id => id === MAGE.id || id === "yellow_mage_b";
+const baseHeroId = id => (typeof id === "string" && id.endsWith("_b") && Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, id.slice(0, -2))) ? id.slice(0, -2) : id;
 
 export function getPortraitUrl(heroId, basePath = "./") {
   if (typeof heroId !== "string" || !heroId) return null;
   if (isStrongman(heroId)) return basePath + "assets/story/strong.png";
-  if (heroId === MAGE.id) return basePath + "assets/story/mage.png";
+  if (isMage(heroId)) return basePath + "assets/story/mage.png";
   if (heroId === "yellow_a" || heroId === "yellow_b") return basePath + "assets/story/yellow.png";
-  if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, heroId)) return null;
+  const resolved = baseHeroId(heroId);
+  if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, resolved)) return null;
   const prefix = typeof basePath === "string" ? basePath : "./";
-  return `${prefix}${PORTRAIT_MAP[heroId]}`;
+  return `${prefix}${PORTRAIT_MAP[resolved]}`;
 }
 
 const preloadCache = new Map();
@@ -111,7 +114,8 @@ export function renderPortraitMarkup({
   basePath = "./",
   slotToken = ""
 }) {
-  const stars = (HERO_MAP[heroId] || PATROL[heroId] || (heroId === MAGE.id ? MAGE : isStrongman(heroId) ? STRONGMAN : null))?.stars;
+  const resolvedId = baseHeroId(heroId);
+  const stars = (HERO_MAP[resolvedId] || PATROL[heroId] || (isMage(heroId) ? MAGE : isStrongman(heroId) ? STRONGMAN : null))?.stars;
   const url = getPortraitUrl(heroId, basePath);
   const mirrorCls = mirror ? "is-mirrored" : "";
   const safeName = escapeHtml(name || heroId || "武将");

@@ -15,29 +15,52 @@ export const ROUTE = [PROLOGUE, PURSUIT, SORCERY, ELITE, VANGUARD, BARRICADE, BO
 export const HARD_ELITE = "hard-4";
 export const HARD_BOSS = "hard-7";
 export const HARD_ROUTE = [HARD_ELITE, HARD_BOSS];
-export const isHard = key => HARD_ROUTE.includes(key);
+
+export const CH1_ROUTE = Array.from({ length: 9 }, (_, i) => "yellow-" + (i + 1));
+export const CH1_ELITE_1 = CH1_ROUTE[3];
+export const CH1_ELITE_2 = CH1_ROUTE[6];
+export const CH1_BOSS = CH1_ROUTE[8];
+export const CH1_HARD_ELITE_1 = "yellowhard-4";
+export const CH1_HARD_ELITE_2 = "yellowhard-7";
+export const CH1_HARD_BOSS = "yellowhard-9";
+export const CH1_HARD_ROUTE = [CH1_HARD_ELITE_1, CH1_HARD_ELITE_2, CH1_HARD_BOSS];
+
+export const isHard = key => HARD_ROUTE.includes(key) || CH1_HARD_ROUTE.includes(key);
+export const isElite = key => key === ELITE || key === CH1_ELITE_1 || key === CH1_ELITE_2;
+export const isBoss = key => key === BOSS || key === CH1_BOSS;
+export const hasLoot = key => isElite(key) || isBoss(key) || isHard(key);
 export const staminaCost = key => isHard(key) ? 10 : 5;
 export const HARD_RATES = { bronze:30, silver:8, goldFragment:2, chief:60, zhang:10 };
+export const CH1_HARD_RATES = { bronze:30, silver:8, goldFragment:2, eliteShard:30, bossShard:10 };
 
 export function unlocked(data, key) {
-  if (isHard(key)) return data.stages[BOSS]?.cleared === true;
-  if (key.startsWith("hard-")) return false;
+  if (HARD_ROUTE.includes(key)) return data.stages[BOSS]?.cleared === true;
+  if (CH1_HARD_ROUTE.includes(key)) return data.stages[CH1_BOSS]?.cleared === true;
+  if (key.startsWith("hard-") || key.startsWith("yellowhard-")) return false;
+  const ch1 = CH1_ROUTE.indexOf(key);
+  if (ch1 >= 0) {
+    if (data.stages[BOSS]?.cleared !== true) return false;
+    return CH1_ROUTE.slice(0, ch1).every(id => data.stages[id]?.cleared === true);
+  }
+  if (key.startsWith("yellow-")) return false;
   const i = ROUTE.indexOf(key);
   if (i < 0) return !key.startsWith("prologue-");
   return ROUTE.slice(0, i).every(id => data.stages[id]?.cleared || (id === PROLOGUE && data.prologueCleared));
 }
 
 export const DAILY_LIMIT = 99;
-export const dailyLimit = key => isHard(key) ? 3 : key === BOSS ? 5 : key === ELITE ? 10 : DAILY_LIMIT;
+export const dailyLimit = key => isHard(key) ? 3 : isBoss(key) ? 5 : isElite(key) ? 10 : DAILY_LIMIT;
 export const DROP_RATES = { bronze: 10, silver: 1, shard: 10 };
 
 export const BOSS_RATES = { bronze: 30, silver: 8, shard: 30 };
 const threeStars = HEROES.filter(h => h.stars === 3);
+const ch1BossShards = [HERO_MAP.zhangliang, HERO_MAP.zhangbao];
 
 function stageLoot(grant, rng, key) {
-  const boss = key === BOSS || key === HARD_BOSS;
+  const boss = isBoss(key) || key === HARD_BOSS || key === CH1_HARD_BOSS;
   const hard = isHard(key);
-  const rates = hard ? HARD_RATES : boss ? BOSS_RATES : DROP_RATES;
+  const ch1Hard = CH1_HARD_ROUTE.includes(key);
+  const rates = ch1Hard ? CH1_HARD_RATES : hard ? HARD_RATES : boss ? BOSS_RATES : DROP_RATES;
   const next = { ...grant.next, shards: { ...grant.next.shards } };
   const drops = [];
   const roll = rng.next() * 100;
@@ -56,9 +79,16 @@ function stageLoot(grant, rng, key) {
     next.fragments = { ...next.fragments, gold:next.fragments.gold + 1 };
     drops.push("金装碎片 ×1");
   }
-  const shardRate = hard ? (boss ? rates.zhang : rates.chief) : rates.shard;
+  const shardRate = ch1Hard ? (boss ? rates.bossShard : rates.eliteShard)
+    : hard ? (boss ? rates.zhang : rates.chief) : rates.shard;
   if (rng.next() * 100 < shardRate) {
-    const hero = key === HARD_BOSS ? HERO_MAP.zhangmancheng : boss ? threeStars[Math.floor(rng.next() * threeStars.length)] : HERO_MAP.yellowchief;
+    const hero = key === HARD_BOSS ? HERO_MAP.zhangmancheng
+      : key === CH1_HARD_BOSS ? HERO_MAP.zhangjiao
+      : key === CH1_ELITE_1 || key === CH1_HARD_ELITE_1 ? HERO_MAP.zhangliang
+      : key === CH1_ELITE_2 || key === CH1_HARD_ELITE_2 ? HERO_MAP.zhangbao
+      : key === CH1_BOSS ? ch1BossShards[Math.floor(rng.next() * ch1BossShards.length)]
+      : boss ? threeStars[Math.floor(rng.next() * threeStars.length)]
+      : HERO_MAP.yellowchief;
     next.shards[hero.id] += 1;
     drops.push(hero.name + "碎片 ×1");
   }
@@ -104,11 +134,11 @@ export function settleBattle(data, winner, key = null, rng = null) {
     summary: "未获胜，本场无奖励" + (cost ? " · 已返还 " + cost + " 点体力" : "") };
   const rewards = grantRewards(data, true);
   const basic = key ? grantPlayerXP(rewards) : rewards;
-  const grant = (key === ELITE || key === BOSS || isHard(key)) && rng ? stageLoot(basic, rng, key) : basic;
+  const grant = hasLoot(key) && rng ? stageLoot(basic, rng, key) : basic;
   if (!key || data.stages[key]?.cleared) return grant;
   const stages = { ...data.stages, [key]: { ...data.stages[key], cleared: true } };
   const gift = key === SORCERY;
-  const yuanbao = isHard(key) ? 50 : key === BOSS ? 100 : 20;
+  const yuanbao = isHard(key) ? 50 : isBoss(key) ? 100 : 20;
   return {
     next: { ...grant.next, stages, gear: gift ? grantBronze(data.gear) : grant.next.gear, yuanbao: data.yuanbao + yuanbao,
       guide: key === PROLOGUE && data.guide === "first" ? "victory"
