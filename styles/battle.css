@@ -89,3 +89,8 @@
   #battle-stage .battle-stage-inner { gap:0 }
   #battle-stage .battle-arena { grid-template-columns:minmax(0,1fr) 66px minmax(0,1fr); gap:4px }
 }
+
+.battle-result footer { display:grid; grid-template-columns:repeat(3,1fr); gap:6px }
+.battle-result footer button,.battle-result footer button[data-next] { width:100%; min-width:0; min-height:44px; padding:0 2px; font-size:clamp(13px,3.8vw,16px) }
+.battle-result footer button[data-next]:disabled { background:#243648; color:#9aaec0; border-color:#506479; cursor:default }
+.battle-result [role=alert] { color:#ffb49c; margin:8px 0 }

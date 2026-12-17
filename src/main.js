@@ -8,10 +8,11 @@ import { createHome } from "./ui/home.js";
 import { selectProfile } from "./ui/profiles.js";
 import { recruit, guideDraw } from "./core/recruit.js";
 import { openRecruit } from "./ui/recruit.js";
-import { PROLOGUE, BOSS, CH1_BOSS, CH1_ROUTE, CH1_HARD_ROUTE, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
+import { staminaAt } from "./core/stamina.js";
+import { nextStage, staminaCost, PROLOGUE, BOSS, CH1_BOSS, CH1_ROUTE, CH1_HARD_ROUTE, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, gearItem, bagFull, synthesize, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
-import { showPrologue, showResult } from "./ui/prologue.js?v=chap1";
+import { showPrologue, showResult } from "./ui/prologue.js?v=results1";
 import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -151,6 +152,36 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     onForfeit: result => finish(result, "enemy", true) // 按失败结算，不使用预演胜者
   });
 
+  function startFreeBattle() {
+    sfx.unlock();
+    if (!formationUnlocked(currentFormation, training)) {
+      formationView.setState({ notice: "阵容中含未解锁席位" });
+      return;
+    }
+    const check = validateFormation(currentFormation, playerMap, {
+      requireAtLeastOneStarter: true
+    });
+    if (!check.ok) {
+      formationView.setState({ notice: check.errors[0], noticeType: "error" });
+      return;
+    }
+    persistCurrentFormation();
+    formationView.setState({
+      saveStatus: currentSaveStatus,
+      saveDetail: currentSaveDetail
+    });
+
+    const result = runBattle({
+      playerFormation: currentFormation,
+      enemyFormation: PRESET_ENEMY_FORMATION,
+      seed: currentSeed,
+      heroMap: playerMap,
+      enemyHeroMap: HERO_MAP
+    });
+    showMode("battle");
+    playback.loadBattle(result, true);
+  }
+
   function finish(result, winner, forfeited = false) {
     const story = result === storyResult;
     const replay = settled.has(result);
@@ -167,11 +198,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       if (story && winner === "player") entry.textContent = "序章 · 初临三国";
     }
     const back = () => { playback.stop(); showMode("formation"); };
-    if (training.guide === "first") {
-      if (forfeited) { showMode("formation"); return firstStage(); }
-      return showResult({ story, winner, log:battleLogEl, notice:settled.get(result),
-        back:() => { back(); firstStage(); }, replay:() => playback.replay(), retry:true });
-    }
+    if (forfeited && training.guide === "first") { back(); return firstStage(); }
     if (forfeited) {
       showMode("formation");
       formationView.setState({ notice: replay ? "已退出重播" : "已退出战斗 · 本场失败，无奖励", noticeType: "warn" });
@@ -183,13 +210,30 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       back();
       return guideTraining(settled.get(result));
     }
+    const next = story && winner === "player" ? nextStage(training,storyKey) : null;
+    function blocked(key) {
+      if (!story) return "";
+      if (bagFull(training)) return "装备已满，请返回主页清理背包";
+      if (!remaining(training,key,today())) return "该关今日挑战次数已用完";
+      if (staminaAt(training.stamina,Date.now()).value < staminaCost(key)) return "体力不足，挑战需要 " + staminaCost(key) + " 点体力";
+      if (key !== PROLOGUE && !validateFormation(currentFormation,playerMap,{requireAtLeastOneStarter:true}).ok)
+        return "请返回主页编队，上阵至少一名主将";
+      return "";
+    }
     const report = () => showResult({
       chapterTitle: story ? chapterName(storyKey) : "初临三国",
       stageTitle: story && storyKey !== PROLOGUE ? stageTitle(storyKey) : "",
       story, winner, log: battleLogEl,
-      notice: replay ? "重播结束 · 不重复结算" : settled.get(result),
-      back, replay: () => playback.replay(),
-      train: () => { back(); trainHero("zhugeliang"); }
+      notice: settled.get(result),
+      back: () => { back(); home.show(); },
+      blocked: advance => blocked(advance ? next : storyKey),
+      retry: () => {
+        back();
+        if (!story) return startFreeBattle();
+        if (storyKey === PROLOGUE) return fightFirst();
+        startEncounter(storyKey);
+      },
+      next: next ? () => { back(); launchStage(next); } : null
     });
     if (story && storyKey === BOSS && winner === "player" && !replay) {
       showFinale(name, true, report);
@@ -384,35 +428,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       });
     },
 
-    onStartBattle() {
-      sfx.unlock();
-      if (!formationUnlocked(currentFormation, training)) {
-        formationView.setState({ notice: "阵容中含未解锁席位" });
-        return;
-      }
-      const check = validateFormation(currentFormation, playerMap, {
-        requireAtLeastOneStarter: true
-      });
-      if (!check.ok) {
-        formationView.setState({ notice: check.errors[0], noticeType: "error" });
-        return;
-      }
-      persistCurrentFormation();
-      formationView.setState({
-        saveStatus: currentSaveStatus,
-        saveDetail: currentSaveDetail
-      });
-
-      const result = runBattle({
-        playerFormation: currentFormation,
-        enemyFormation: PRESET_ENEMY_FORMATION,
-        seed: currentSeed,
-        heroMap: playerMap,
-        enemyHeroMap: HERO_MAP
-      });
-      showMode("battle");
-      playback.loadBattle(result, true);
-    }
+    onStartBattle: startFreeBattle
   }, { playerMap, getData: () => training });
 
   formationView.setState({
@@ -440,7 +456,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   }, training.guide === "draw" ? (close, saved) => {
     arrival(close, saved);
   } : null);
-  const firstStage = () => showPrologue(() => {
+  function fightFirst() {
     sfx.unlock();
     const next = beginStage(training, PROLOGUE, today(), Date.now());
     if (next === training) return home.show();
@@ -451,7 +467,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     heading.textContent = "序章 · 陌路初逢　1 对 2";
     showMode("battle", storyKey);
     playback.loadBattle(storyResult, true);
-  }, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
+  }
+  const firstStage = () => showPrologue(fightFirst, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
     () => training.guide === "first" ? location.reload() : home.show(), training.guide === "first");
   if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
   home = createHome({

@@ -68,7 +68,7 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
   d.showModal();
 }
 
-export function showResult({ story, chapterTitle = "初临三国", stageTitle, retry, winner, notice, back, train, replay, log }) {
+export function showResult({ story, chapterTitle = "初临三国", stageTitle, retry, winner, notice, back, next, blocked, log }) {
   const d = document.createElement("dialog");
   const victory = winner === "player";
   const guide = story && victory && !stageTitle;
@@ -78,8 +78,9 @@ export function showResult({ story, chapterTitle = "初临三国", stageTitle, r
     <strong></strong>
 
     <details><summary>查看战报</summary></details>
-    <footer><button data-close>${retry ? "重新挑战" : "返回编队"}</button><button data-replay>重播</button>
-      ${guide ? '<button data-next>武将养成</button>' : ""}</footer>`;
+    <p role="alert" hidden></p>
+    <footer><button data-close>返回主页</button><button data-retry>再战一次</button>
+      <button data-next ${next ? "" : "disabled"}>下一关</button></footer>`;
   d.querySelector("strong").textContent = notice;
   const report = log.cloneNode(true);
   report.removeAttribute("id");
@@ -87,12 +88,20 @@ export function showResult({ story, chapterTitle = "初临三国", stageTitle, r
   document.body.append(d);
   d.onclose = () => {
     d.remove();
-    if (d.returnValue === "replay") replay();
-    else if (d.returnValue === "train") train();
+    if (d.returnValue === "retry") retry();
+    else if (d.returnValue === "next") next();
     else back();
   };
   d.querySelector("[data-close]").onclick = () => d.close();
-  d.querySelector("[data-replay]").onclick = () => d.close("replay");
-  d.querySelector("[data-next]")?.addEventListener("click", () => d.close("train"));
+  function challenge(advance) {
+    if (!d.open) return;
+    const message = blocked(advance);
+    if (!message) return d.close(advance ? "next" : "retry");
+    const alert = d.querySelector("[role=alert]");
+    alert.textContent = message;
+    alert.hidden = false;
+  }
+  d.querySelector("[data-retry]").onclick = () => challenge(false);
+  d.querySelector("[data-next]").onclick = () => challenge(true);
   d.showModal();
 }

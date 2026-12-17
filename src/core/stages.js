@@ -148,3 +148,10 @@ export function settleBattle(data, winner, key = null, rng = null) {
     summary: "首次通关 · 元宝 +" + yuanbao + " · " + grant.summary
   };
 }
+
+export function nextStage(data, key) {
+  const route = isHard(key) ? [...HARD_ROUTE, ...CH1_HARD_ROUTE] : [...ROUTE, ...CH1_ROUTE];
+  const i = route.indexOf(key);
+  const next = route[i+1];
+  return i >= 0 && next && data.stages[key]?.cleared && unlocked(data,next) ? next : null;
+}

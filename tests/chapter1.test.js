@@ -2,7 +2,7 @@ import { test, assert, assertEqual, assertDeepEqual } from "./runner.js";
 import {
   BOSS, CH1_ROUTE, CH1_ELITE_1, CH1_ELITE_2, CH1_BOSS,
   CH1_HARD_ROUTE, CH1_HARD_ELITE_1, CH1_HARD_ELITE_2, CH1_HARD_BOSS,
-  unlocked, beginStage, remaining, dailyLimit, settleBattle
+  nextStage, HARD_ROUTE, ROUTE, unlocked, beginStage, remaining, dailyLimit, settleBattle
 } from "../src/core/stages.js";
 import { chapterEncounter } from "../src/core/prologue.js";
 import { normalizeTraining, trainedHero } from "../src/core/training.js";
@@ -115,4 +115,18 @@ test("黄巾之乱", "剧情弹窗覆盖开章、双精英、首领与尾声，�
   assert(full.includes("逆命者"));
   assert(full.includes("刘宏"));
   assert(full.includes("驾崩"));
+});
+
+test("战后导航","普通与困难独立前进，跨章需解锁，末关不循环",()=>{
+  const data=prologueDone();
+  assertEqual(nextStage(data,BOSS),CH1_ROUTE[0]);
+  assertEqual(nextStage(data,CH1_ROUTE[0]),null);
+  data.stages[HARD_ROUTE[1]]={cleared:true};
+  assertEqual(nextStage(data,HARD_ROUTE[1]),null);
+  for(const route of [[...ROUTE,...CH1_ROUTE],[...HARD_ROUTE,...CH1_HARD_ROUTE]]) {
+    route.forEach((key,i)=>{
+      data.stages[key]={cleared:true};
+      assertEqual(nextStage(data,key),route[i+1] || null);
+    });
+  }
 });
