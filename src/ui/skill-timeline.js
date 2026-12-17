@@ -281,7 +281,7 @@ const heroTimelines = {
   lie_fu: { ...SKILL_TIMELINES.wu_sheng, id: "lie_fu", heroId: "panfeng" },
   jun_ji: { ...SKILL_TIMELINES.zhi_heng, id: "jun_ji", heroId: "hanchief" },
   an_min: { ...SKILL_TIMELINES.ren_de, id: "an_min", heroId: "liubian" },
-  mi_zhao: { ...SKILL_TIMELINES.long_dan, id: "mi_zhao", heroId: "liuxie" },
+  mi_zhao: { ...SKILL_TIMELINES.long_dan, durations:{1:630,2:410,4:280}, id: "mi_zhao", heroId: "liuxie" },
   du_ci: { ...SKILL_TIMELINES.gang_lie, id: "du_ci", heroId: "dongbai" },
   chou_mou: { ...SKILL_TIMELINES.jian_xiong, id: "chou_mou", heroId: "wangyun" },
   luan_ji: { ...SKILL_TIMELINES.huo_ji, id: "luan_ji", heroId: "yuanshao" },

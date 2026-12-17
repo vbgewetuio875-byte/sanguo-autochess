@@ -1,3 +1,4 @@
+import { getSkillTimeline } from "../src/ui/skill-timeline.js";
 // MVP-1.5 表现层自动化测试（A组 立绘与降级 6项 / B组 VFX 8项 / C组 SFX 8项 / D组 表现层与战斗隔离 4项 = 26项）
 
 import {
@@ -943,4 +944,34 @@ test("MVP-1.5-R2 整改", "[R2-05] 战斗终局（finished）后反复切换前�
   assertEqual(rig.pb.getState().status, "finished", "终局切回前台必须保持 finished");
   assertEqual(rig.timers.activeCount, 0, "终局切换前后台绝不得重启任何定时器");
   rig.cleanup();
+});
+
+test("分层音效", "每位四五星武将的独立编排与视觉命中拍一致", () => {
+  const arrangements = new Set();
+  for (const hero of HEROES.filter(h => h.stars >= 4)) {
+    const id = hero.skill.id;
+    const { heroId, layers } = getSkillSfxPreset(id);
+    assertEqual(heroId, hero.id);
+    assertEqual(layers.length, hero.stars - 1);
+    const hit = getSkillTimeline(id).phases.impact;
+    assertEqual(layers.filter(l => l.priority === 5 && l.phase === hit).length, 1);
+    assert(layers[0].phase < hit && layers.at(-1).phase > hit);
+    const key = JSON.stringify(layers.map(l => [l.kind, l.value]));
+    assert(!arrangements.has(key), id);
+    arrangements.add(key);
+  }
+});
+
+test("分层音效", "满音量叠放雷击时，双声道都有输出并保留峰值余量", async () => {
+  if (!globalThis.OfflineAudioContext) return;
+  const ctx = new OfflineAudioContext(2, 57600, 48000);
+  const engine = createSfxEngine({ storage: null, AudioContextCtor: function () { return ctx; } });
+  engine.setVolume(1);
+  for (let i = 0; i < 8; i++) engine.playSkill("lei_ji");
+  const buffer = await ctx.startRendering();
+  for (let channel = 0; channel < 2; channel++) {
+    let peak = 0;
+    for (const sample of buffer.getChannelData(channel)) peak = Math.max(peak, Math.abs(sample));
+    assert(peak > 0.01 && peak <= 0.93, String(peak));
+  }
 });

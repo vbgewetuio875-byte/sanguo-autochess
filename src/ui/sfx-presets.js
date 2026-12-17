@@ -1,185 +1,86 @@
-// 12 武将技能多拍同步 Web Audio 合成音效预设 + 通用战斗音效预设（MVP-1.6：严格对齐 skill-timeline.js 拍点，零外部音频文件）
-// 支持合成类型：kick（低频重击下扫+中低频冲击）、transient（瞬态脆响）、metal（非整数倍金属泛音）、tone（常规波形）、noise（滤波噪声）
+import { HEROES } from "../core/heroes.js";
+import { getSkillTimeline } from "./skill-timeline.js";
 
-export const SKILL_SFX_PRESETS = Object.freeze({
-  // 01. 关羽 · 武圣：冲锋破风(0.09) → 神兵金鸣(0.29) → 下劈破空(0.47) → 命中重击 Kick+瞬态脆响(0.58) → 青龙低吟(0.65)（严格 ≤ 8 实声部，绝不自淘汰）
-  wu_sheng: Object.freeze({
-    id: "wu_sheng",
-    heroId: "guanyu",
-    label: "青龙断岳",
-    priority: 5,
-    layers: [
-      { kind: "noise", cue: "dash-whoosh", phase: 0.09, filterType: "bandpass", startFreq: 420, endFreq: 1650, q: 2.0, delay: 0.086, dur: 0.14, gain: 0.24, priority: 2 },
-      { kind: "metal", cue: "blade-summon", phase: 0.29, baseFreq: 680, ratio: 2.76, delay: 0.278, dur: 0.16, gain: 0.26, priority: 3 },
-      { kind: "noise", cue: "blade-swing", phase: 0.47, filterType: "bandpass", startFreq: 2100, endFreq: 360, q: 1.8, delay: 0.451, dur: 0.12, gain: 0.30, priority: 3 },
-      { kind: "kick", cue: "heavy-impact", phase: 0.58, startFreq: 160, endFreq: 48, punchFreq: 220, delay: 0.557, dur: 0.19, gain: 0.50, saturate: true, priority: 5 },
-      { kind: "transient", cue: "impact-crack", phase: 0.58, startFreq: 2800, endFreq: 750, delay: 0.557, dur: 0.048, gain: 0.38, priority: 5 },
-      { kind: "tone", cue: "dragon-resonance", phase: 0.65, wave: "sawtooth", startFreq: 146, endFreq: 82, filterFreq: 520, delay: 0.624, dur: 0.24, gain: 0.24, saturate: true, priority: 2 }
-    ]
-  }),
+// 起势 / 引导 / 命中 / 尾韵。频率以 Hz 表示，琴、磬使用 D 宫五声音阶的音级序列。
+const score = {
+  wu_sheng: ["长刀破风 · 刀背金鸣 · 战鼓重斩 · 青铜余振", "wind 740", "blade 441", "drum 160", "gong 147"],
+  pao_xiao: ["擂鼓 · 虎啸 · 地裂 · 低频震荡", "drum 128", "roar 380", "drum 149", "crunch 390"],
+  huo_ji: ["羽扇 · 火球聚风 · 爆燃 · 余烬", "silk 880", "wind 470", "drum 132", "fire 680"],
+  qiang_xi: ["短斧起势 · 斧刃破风 · 闷击 · 碎裂", "blade 264", "wind 510", "drum 124", "crunch 740"],
+  long_dan: ["银枪三刺 · 双龙交错 · 枪尖寒芒 · 玉磬", "volley 1500", "blade 720", "blade 881", "chime 754"],
+  fan_jian: ["拨弦 · 羽扇掠风 · 火浪 · 火星", "qin 024", "silk 660", "drum 175", "fire 1050"],
+  ku_rou: ["锁链拖曳 · 短促吸气 · 鞭击 · 铁环回响", "blade 331", "wind 890", "drum 185", "blade 493"],
+  ren_de: ["古琴上行 · 暖风 · 玉磬 · 弦音相和", "qin 0123", "silk 510", "chime 457", "qin 35"],
+  yi_ji: ["风铃 · 冰雾 · 晶磬 · 冰晶散落", "chime 875", "water 1270", "chime 645", "water 920"],
+  gang_lie: ["抽刃 · 回身破风 · 刀盾撞击 · 铁刃震鸣", "blade 390", "wind 1160", "drum 171", "blade 583"],
+  jian_xiong: ["低钟 · 暗流 · 青铜鼎 · 倚天剑鸣", "gong 110", "wind 320", "gong 147", "blade 440"],
+  zhi_heng: ["拨弦 · 清风 · 玉子落盘 · 金弦", "qin 31", "silk 970", "wood 930", "blade 587"],
+  lei_ji: ["静电蓄积 · 电弧撕裂 · 雷霆重击 · 滚雷", "hiss 2100", "crack 3100", "drum 143", "rumble 185"],
+  beng_huai: ["暗钟 · 铁骑咆哮 · 巨鼓 · 地动", "gong 92", "roar 240", "drum 114", "rumble 127"],
+  luan_ji: ["绷弦齐射 · 密集箭雨 · 箭簇入木 · 远处落矢", "qin 3021", "volley 980", "wood 370", "arrows 525"],
+  li_jian: ["轻纱 · 琵琶挑弦 · 双弦对答 · 丝带回旋", "silk 1350", "qin 532", "qin 746", "wind 610"],
+  luo_shen: ["水流 · 琴弦涟漪 · 玉滴 · 下行清磬", "water 740", "qin 543", "chime 875", "water 1520"],
+  guo_se: ["红绸 · 古筝扫弦 · 玉印落定 · 弦音收束", "silk 790", "qin 135", "wood 731", "qin 531"],
+  tian_xiang: ["蝶翼 · 逆风 · 磬声反弹 · 桃花泛音", "silk 1650", "water 1170", "chime 572", "qin 42"],
+  jing_lue: ["展卷 · 竹简落案 · 琴弦", "silk 820", "wood 515", "qin 32"],
+  huang_tian_ling: ["号令聚风 · 法鼓 · 铜铃", "wind 580", "drum 147", "gong 294"],
+  hu_fen: ["虎吼 · 拳震 · 碎石", "roar 441", "drum 137", "crunch 630"],
+  di_fu: ["低吟 · 震土 · 沙砾", "dark 139", "drum 116", "crunch 290"],
+  cheng_sheng: ["快马双风 · 冲阵 · 剑锋", "volley 880", "drum 172", "blade 605"],
+  zhen_jun: ["鼓令 · 甲胄齐鸣 · 低钟", "drum 121", "blade 312", "gong 165"],
+  hu_zhao: ["拔剑 · 军令重鼓 · 虎符相扣", "blade 488", "drum 154", "wood 760"],
+  mai_guan: ["钱串 · 铜钱碰撞 · 碎玉", "qin 54", "blade 816", "chime 75"],
+  feng_yi: ["暗弦 · 凤鸣玉磬 · 香雾", "dark 220", "chime 46", "silk 1040"],
+  nong_quan: ["袖风 · 不协和暗弦 · 气声", "silk 580", "dark 196", "hiss 1260"],
+  zhen_du: ["低音摩擦 · 毒液落盏 · 腐蚀嘶声", "dark 156", "wood 640", "hiss 1930"],
+  man_chong: ["重骑破风 · 撞击 · 甲片", "wind 390", "drum 112", "blade 265"],
+  an_min: ["暖风 · 古琴 · 玉铃", "silk 450", "qin 024", "chime 54"],
+  mi_zhao: ["衣袖 · 印玺 · 密令低钟", "silk 1230", "wood 806", "gong 220"],
+  du_ci: ["毒雾 · 针锋 · 暗弦", "hiss 1660", "blade 945", "dark 233"],
+  chou_mou: ["古琴低拨 · 棋子 · 帷幕风", "qin 20", "wood 460", "silk 620"],
+  lie_fu: ["短斧", "wind 645", "drum 138", "wood 310"],
+  jun_ji: ["军鼓", "silk 670", "wood 390", "gong 196"],
+  po_zhen: ["破阵", "wind 485", "drum 155", "blade 302"]
+};
 
-  // 02. 张飞 · 咆哮：战鼓起势(0.04) → 冲锋虎吼(0.18) → 第 1 段蛇矛穿刺(0.38)；后续 2/3 段由真实 damage 事件精确同步触发（防嵌套反击偏移且严格 ≤ 6 实声部）
-  pao_xiao: Object.freeze({
-    id: "pao_xiao",
-    heroId: "zhangfei",
-    label: "虎啸震阵",
-    priority: 5,
-    layers: [
-      { kind: "kick", cue: "war-drum", phase: 0.04, startFreq: 130, endFreq: 46, delay: 0.043, dur: 0.14, gain: 0.32, priority: 2 },
-      { kind: "noise", cue: "tiger-roar", phase: 0.18, filterType: "bandpass", startFreq: 520, endFreq: 210, q: 3.2, delay: 0.194, dur: 0.22, gain: 0.30, saturate: true, priority: 3 },
-      { kind: "kick", cue: "hit-1-body", hitIndex: 1, phase: 0.38, startFreq: 145, endFreq: 58, delay: 0.410, dur: 0.12, gain: 0.34, priority: 5 },
-      { kind: "transient", cue: "hit-1", hitIndex: 1, phase: 0.38, startFreq: 2200, endFreq: 640, delay: 0.410, dur: 0.055, gain: 0.32, priority: 5 }
-    ]
-  }),
+function arrange({id:heroId,skill,stars}) {
+  const id = skill.id;
+  const [label,...parts] = score[id];
+  const { phases, durations } = getSkillTimeline(id);
+  const hit = phases.impact;
+  const epic = stars === 5;
+  const end = epic ? Math.min(0.99, Math.max(0.73,durations[1]/1000)) : stars===4 ? 0.635 : 0.62;
+  const times = epic ? [0.04,hit*0.54,hit,hit+0.035] : [0.05,hit,hit+0.025];
+  const cues = {
+    wu_sheng:["dash-whoosh","blade-summon","heavy-impact","dragon-resonance"],
+    pao_xiao:["war-drum","tiger-roar","hit-1","ground-split"],
+    long_dan:["azure-dragon-rise","gold-dragon-rise","dragon-scale-shield"],
+    huo_ji:[,, "inferno-boom"], gang_lie:[,, "counter-impact"], yi_ji:[,, "talisman-shield"]
+  };
+  const layers = parts.map((part,i)=>{
+    const [kind,value] = part.split(" ");
+    const phase = times[i];
+    const core = phase === hit;
+    const dur = Math.max(.074,Math.min(end-phase*durations[1]/1000,
+      kind==="drum" ? .165 : core ? .32 : phase<hit ? (hit-phase)*durations[1]/1000+.045 : .45));
+    const layer = {kind,value,phase,dur,cue:cues[id]?.[i] || id+"-"+i, priority:core?5:phase<hit?3:2,
+      pan:core ? 0 : i%2 ? .23 : -.23, gain:(core ? .39 : phase<hit ? .135 : .135)*(epic ? 1 : stars===4 ? .84 : .63)};
+    if (core && ["qin","chime","blade","gong","dark"].includes(kind)) {
+      layer.accent={kind:"wood",value:kind==="blade"?"1130":"690",phase,dur:.066,cue:id+"-strike",priority:3,gain:kind==="blade" ? .205 : .14};
+    }
+    if (id==="wu_sheng" && i===1) layer.accent={kind:"wind",value:"1250",phase:.47,dur:.115,cue:"blade-swing",gain:.22,priority:3};
+    if (kind==="drum") layer.accent={kind:"hammer",value:id==="lei_ji"?"3800":"950",phase,dur:.067,
+      cue:id==="wu_sheng"?"impact-crack":layer.cue+"-skin",priority:core?4:2,gain:layer.gain*.65};
+    if (layer.accent && core) layer.accent.impact=true;
+    return layer;
+  });
+  return [id,Object.freeze({id,heroId,label,priority:5,stars,layers})];
+}
+export const SKILL_SFX_PRESETS = Object.freeze(Object.fromEntries(HEROES.map(arrange)));
+export function getSkillSfxPreset(id) {
+  return typeof id==="string" && Object.hasOwn(SKILL_SFX_PRESETS,id) ? SKILL_SFX_PRESETS[id] : null;
+}
 
-  // 03. 诸葛亮 · 火计：羽扇起风(0.06) → 八卦清音(0.24) → 阵法共鸣(0.40) → 烈焰流星主爆(0.60) → 余烬噼啪(0.76)
-  huo_ji: Object.freeze({
-    id: "huo_ji",
-    heroId: "zhugeliang",
-    label: "八阵玄机",
-    priority: 5,
-    layers: [
-      { kind: "noise", cue: "fan-wind", phase: 0.06, filterType: "bandpass", startFreq: 1200, endFreq: 2400, q: 2.2, delay: 0.059, dur: 0.14, gain: 0.18, priority: 2 },
-      { kind: "tone", cue: "bagua-chime-1", phase: 0.24, wave: "sine", startFreq: 523.25, endFreq: 659.25, delay: 0.235, dur: 0.18, gain: 0.22, priority: 3 },
-      { kind: "tone", cue: "bagua-chime-2", phase: 0.38, wave: "triangle", startFreq: 783.99, endFreq: 1046.5, delay: 0.372, dur: 0.20, gain: 0.24, priority: 3 },
-      { kind: "kick", cue: "inferno-boom", phase: 0.60, startFreq: 150, endFreq: 45, punchFreq: 190, delay: 0.588, dur: 0.22, gain: 0.46, saturate: true, priority: 5 },
-      { kind: "noise", cue: "inferno-roar", phase: 0.60, filterType: "lowpass", startFreq: 2100, endFreq: 340, q: 1.5, delay: 0.588, dur: 0.30, gain: 0.36, priority: 5 },
-      { kind: "transient", cue: "ember-crackle", phase: 0.76, startFreq: 3400, endFreq: 1100, delay: 0.745, dur: 0.09, gain: 0.20, priority: 1 }
-    ]
-  }),
-
-  // 04. 典韦 · 强袭：暗红自损闷鼓(0.15) → 双铁戟交鸣(0.38) → 沉重砸地重击(0.60) → 碎岩落声(0.70)
-  qiang_xi: Object.freeze({
-    id: "qiang_xi",
-    heroId: "dianwei",
-    label: "双戟镇军",
-    priority: 5,
-    layers: [
-      { kind: "kick", cue: "self-cost-pulse", phase: 0.15, startFreq: 112, endFreq: 52, delay: 0.138, dur: 0.12, gain: 0.32, priority: 3 },
-      { kind: "metal", cue: "halberd-clash", phase: 0.38, baseFreq: 490, ratio: 2.58, delay: 0.350, dur: 0.14, gain: 0.26, priority: 3 },
-      { kind: "noise", cue: "slam-whoosh", phase: 0.50, filterType: "bandpass", startFreq: 1400, endFreq: 280, q: 1.6, delay: 0.460, dur: 0.11, gain: 0.26, priority: 3 },
-      { kind: "kick", cue: "halberd-slam", phase: 0.60, startFreq: 165, endFreq: 38, punchFreq: 215, delay: 0.552, dur: 0.22, gain: 0.52, saturate: true, priority: 5 },
-      { kind: "transient", cue: "ground-shatter", phase: 0.60, startFreq: 2400, endFreq: 520, delay: 0.552, dur: 0.06, gain: 0.38, priority: 5 },
-      { kind: "noise", cue: "debris-tail", phase: 0.70, filterType: "lowpass", startFreq: 980, endFreq: 190, q: 1.2, delay: 0.644, dur: 0.18, gain: 0.22, priority: 1 }
-    ]
-  }),
-
-  // 05. 赵云 · 龙胆（仅自身，严禁爆炸受击音）：柔和聚气(0.04) → 银蓝龙吟左(0.16) → 银金龙吟右(0.30) → 双龙升腾和声(0.52) → 双龙昂首护盾晶鸣(0.76)
-  long_dan: Object.freeze({
-    id: "long_dan",
-    heroId: "zhaoyun",
-    label: "双龙护胆",
-    priority: 5,
-    layers: [
-      { kind: "noise", cue: "mist-gather", phase: 0.04, filterType: "bandpass", startFreq: 600, endFreq: 1900, q: 2.4, delay: 0.042, dur: 0.14, gain: 0.16, priority: 1 },
-      { kind: "tone", cue: "azure-dragon-rise", phase: 0.16, wave: "triangle", startFreq: 293.66, endFreq: 587.33, pan: -0.45, delay: 0.166, dur: 0.26, gain: 0.24, priority: 3 },
-      { kind: "tone", cue: "gold-dragon-rise", phase: 0.30, wave: "sine", startFreq: 440.0, endFreq: 880.0, pan: 0.45, delay: 0.312, dur: 0.28, gain: 0.24, priority: 3 },
-      { kind: "tone", cue: "twin-ascend", phase: 0.52, wave: "sawtooth", startFreq: 392.0, endFreq: 783.99, filterFreq: 1500, pan: -0.2, delay: 0.541, dur: 0.24, gain: 0.22, priority: 4 },
-      { kind: "metal", cue: "dragon-scale-shield", phase: 0.76, baseFreq: 880.0, ratio: 1.5, pan: 0.15, delay: 0.790, dur: 0.24, gain: 0.28, priority: 5 },
-      { kind: "tone", cue: "shield-chord", phase: 0.78, wave: "sine", startFreq: 1174.66, endFreq: 1318.51, delay: 0.811, dur: 0.20, gain: 0.22, priority: 4 }
-    ]
-  }),
-
-  // 06. 周瑜 · 反间：火羽破风(0.10) → 清越凤鸣上扬(0.28) → 火焰冲击命中(0.61) → 暗紫封印尾音(0.76)
-  fan_jian: Object.freeze({
-    id: "fan_jian",
-    heroId: "zhouyu",
-    label: "赤壁火凤",
-    priority: 4,
-    layers: [
-      { kind: "noise", cue: "feather-whoosh", phase: 0.10, filterType: "bandpass", startFreq: 950, endFreq: 2400, q: 2.2, delay: 0.084, dur: 0.16, gain: 0.22, priority: 2 },
-      { kind: "tone", cue: "phoenix-cry", phase: 0.28, wave: "triangle", startFreq: 659.25, endFreq: 1244.5, delay: 0.235, dur: 0.22, gain: 0.26, priority: 4 },
-      { kind: "kick", cue: "flame-hit", phase: 0.61, startFreq: 145, endFreq: 56, delay: 0.512, dur: 0.16, gain: 0.36, saturate: true, priority: 5 },
-      { kind: "noise", cue: "flame-burst", phase: 0.61, filterType: "bandpass", startFreq: 1800, endFreq: 480, q: 1.8, delay: 0.512, dur: 0.18, gain: 0.28, priority: 4 },
-      { kind: "tone", cue: "seal-debuff", phase: 0.76, wave: "sawtooth", startFreq: 340, endFreq: 155, filterFreq: 900, delay: 0.638, dur: 0.18, gain: 0.20, priority: 2 }
-    ]
-  }),
-
-  // 07. 黄盖 · 苦肉：低沉战鼓(0.10) → 锁链绷紧(0.32) → 铁链崩裂爆发(0.52，连触自动升调)
-  ku_rou: Object.freeze({
-    id: "ku_rou",
-    heroId: "huanggai",
-    label: "断链烈心",
-    priority: 4,
-    layers: [
-      { kind: "kick", cue: "heart-drum", phase: 0.10, startFreq: 120, endFreq: 52, delay: 0.062, dur: 0.11, gain: 0.34, priority: 3 },
-      { kind: "metal", cue: "chain-strain", phase: 0.32, baseFreq: 560, ratio: 2.35, delay: 0.198, dur: 0.11, gain: 0.24, priority: 3 },
-      { kind: "kick", cue: "chain-snap-body", phase: 0.52, startFreq: 150, endFreq: 58, delay: 0.322, dur: 0.14, gain: 0.38, saturate: true, priority: 5 },
-      { kind: "transient", cue: "chain-snap", phase: 0.52, startFreq: 3200, endFreq: 850, delay: 0.322, dur: 0.055, gain: 0.32, priority: 5 },
-      { kind: "tone", cue: "fury-rise", phase: 0.62, wave: "triangle", startFreq: 280, endFreq: 520, delay: 0.384, dur: 0.18, gain: 0.22, priority: 2 }
-    ]
-  }),
-
-  // 08. 刘备 · 仁德：清风起势(0.08) → 宫商角春晖和弦(0.30/0.42) → 玉磬亮音祝福队友(0.60)
-  ren_de: Object.freeze({
-    id: "ren_de",
-    heroId: "liubei",
-    label: "仁德青莲",
-    priority: 4,
-    layers: [
-      { kind: "tone", cue: "lotus-chord-1", phase: 0.12, wave: "sine", startFreq: 440.0, endFreq: 440.0, delay: 0.091, dur: 0.20, gain: 0.22, priority: 3 },
-      { kind: "tone", cue: "lotus-chord-2", phase: 0.34, wave: "sine", startFreq: 554.37, endFreq: 659.25, delay: 0.258, dur: 0.22, gain: 0.22, priority: 3 },
-      { kind: "metal", cue: "jade-chime", phase: 0.60, baseFreq: 880.0, ratio: 1.5, delay: 0.456, dur: 0.24, gain: 0.24, priority: 5 },
-      { kind: "tone", cue: "petal-shimmer", phase: 0.72, wave: "triangle", startFreq: 1046.5, endFreq: 1318.5, delay: 0.547, dur: 0.18, gain: 0.18, priority: 2 }
-    ]
-  }),
-
-  // 09. 郭嘉 · 遗计：竹简展开摩擦(0.08) → 冰蓝星音(0.28) → 护盾晶鸣(0.58) → 空灵回声(0.74)
-  yi_ji: Object.freeze({
-    id: "yi_ji",
-    heroId: "guojia",
-    label: "鬼谋星简",
-    priority: 4,
-    layers: [
-      { kind: "noise", cue: "scroll-unfold", phase: 0.08, filterType: "highpass", startFreq: 1800, endFreq: 3200, q: 1.8, delay: 0.059, dur: 0.12, gain: 0.16, priority: 2 },
-      { kind: "tone", cue: "star-hum", phase: 0.26, wave: "sine", startFreq: 261.63, endFreq: 220.0, delay: 0.192, dur: 0.30, gain: 0.24, priority: 3 },
-      { kind: "metal", cue: "talisman-shield", phase: 0.58, baseFreq: 987.77, ratio: 1.49, delay: 0.429, dur: 0.24, gain: 0.24, priority: 5 },
-      { kind: "tone", cue: "ethereal-tail", phase: 0.74, wave: "triangle", startFreq: 1174.66, endFreq: 1318.51, delay: 0.548, dur: 0.20, gain: 0.18, priority: 2 }
-    ]
-  }),
-
-  // 10. 夏侯惇 · 刚烈：铁甲反震急起(0.06) → 逆向刀风(0.26) → 硬质重斩反击(0.48)
-  gang_lie: Object.freeze({
-    id: "gang_lie",
-    heroId: "xiahoudun",
-    label: "玄铁怒锋",
-    priority: 5,
-    layers: [
-      { kind: "metal", cue: "mask-clang", phase: 0.06, baseFreq: 620, ratio: 2.65, delay: 0.036, dur: 0.10, gain: 0.24, priority: 3 },
-      { kind: "noise", cue: "counter-whoosh", phase: 0.26, filterType: "bandpass", startFreq: 2400, endFreq: 560, q: 2.4, delay: 0.156, dur: 0.12, gain: 0.28, priority: 3 },
-      { kind: "kick", cue: "counter-impact", phase: 0.48, startFreq: 160, endFreq: 50, punchFreq: 230, delay: 0.288, dur: 0.16, gain: 0.44, saturate: true, priority: 5 },
-      { kind: "transient", cue: "counter-slash", phase: 0.48, startFreq: 2900, endFreq: 760, delay: 0.288, dur: 0.052, gain: 0.36, priority: 5 }
-    ]
-  }),
-
-  // 11. 曹操 · 奸雄：帝王低鼓(0.06) → 旗面与倚天剑鸣(0.28) → 剑落镇压低频(0.58) → 能量回流(0.72)
-  jian_xiong: Object.freeze({
-    id: "jian_xiong",
-    heroId: "caocao",
-    label: "魏武倚天",
-    priority: 4,
-    layers: [
-      { kind: "kick", cue: "imperial-drum", phase: 0.06, startFreq: 110, endFreq: 48, delay: 0.047, dur: 0.18, gain: 0.36, priority: 3 },
-      { kind: "metal", cue: "yitian-ring", phase: 0.28, baseFreq: 520, ratio: 2.72, delay: 0.218, dur: 0.16, gain: 0.24, priority: 3 },
-      { kind: "tone", cue: "imperial-horn", phase: 0.56, wave: "sawtooth", startFreq: 164.81, endFreq: 220.0, filterFreq: 760, delay: 0.437, dur: 0.24, gain: 0.28, saturate: true, priority: 5 },
-      { kind: "tone", cue: "siphon-rise", phase: 0.72, wave: "triangle", startFreq: 293.66, endFreq: 440.0, delay: 0.562, dur: 0.20, gain: 0.22, priority: 3 }
-    ]
-  }),
-
-  // 12. 孙权 · 制衡：江东潮水(0.06) → 天平金属轻响(0.32) → 平衡双辉和弦(0.64)
-  zhi_heng: Object.freeze({
-    id: "zhi_heng",
-    heroId: "sunquan",
-    label: "江东制衡",
-    priority: 4,
-    layers: [
-      { kind: "noise", cue: "jiangdong-tide", phase: 0.06, filterType: "bandpass", startFreq: 340, endFreq: 1200, q: 1.5, delay: 0.046, dur: 0.24, gain: 0.24, priority: 2 },
-      { kind: "metal", cue: "scale-balance", phase: 0.34, baseFreq: 740, ratio: 1.5, delay: 0.258, dur: 0.16, gain: 0.22, priority: 3 },
-      { kind: "tone", cue: "balance-chord-a", phase: 0.64, wave: "triangle", startFreq: 392.0, endFreq: 587.33, delay: 0.486, dur: 0.24, gain: 0.26, priority: 5 },
-      { kind: "tone", cue: "balance-chord-b", phase: 0.66, wave: "sine", startFreq: 587.33, endFreq: 880.0, delay: 0.502, dur: 0.24, gain: 0.24, priority: 4 }
-    ]
-  })
-});
 
 export const COMMON_SFX_PRESETS = Object.freeze({
   normal_attack: Object.freeze({
@@ -255,7 +156,7 @@ export const COMMON_SFX_PRESETS = Object.freeze({
     id: "debuff",
     priority: 2,
     layers: [
-      { kind: "tone", wave: "sawtooth", startFreq: 380, endFreq: 180, delay: 0, dur: 0.18, gain: 0.16, filterFreq: 800, priority: 2 }
+      { kind: "tone", wave: "triangle", startFreq: 380, endFreq: 180, delay: 0, dur: 0.18, gain: 0.16, filterFreq: 800, priority: 2 }
     ]
   }),
   reserve_enter: Object.freeze({
@@ -303,50 +204,3 @@ export const COMMON_SFX_PRESETS = Object.freeze({
     ]
   })
 });
-
-function pitched(base, id, heroId, label, ratio) {
-  const layers = base.layers.map(layer => {
-    const copy = { ...layer };
-    for (const key of ["startFreq", "endFreq", "baseFreq"]) {
-      if (copy[key]) copy[key] = Math.round(copy[key] * ratio);
-    }
-    return copy;
-  });
-  return { ...base, id, heroId, label, layers };
-}
-const variants = {
-  hu_zhao: pitched(SKILL_SFX_PRESETS.wu_sheng, "hu_zhao", "hejin", "虎诏", 0.92),
-  mai_guan: pitched(SKILL_SFX_PRESETS.yi_ji, "mai_guan", "liuhong", "卖官", 1.31),
-  feng_yi: pitched(SKILL_SFX_PRESETS.ren_de, "feng_yi", "hetaihou", "凤仪", 1.13),
-  nong_quan: pitched(SKILL_SFX_PRESETS.jian_xiong, "nong_quan", "zhangrang", "弄权", 1.41),
-  zhen_du: pitched(SKILL_SFX_PRESETS.gang_lie, "zhen_du", "liru", "鸩毒", 0.91),
-  man_chong: pitched(SKILL_SFX_PRESETS.wu_sheng, "man_chong", "niufu", "蛮冲", 0.62),
-  lie_fu: pitched(SKILL_SFX_PRESETS.wu_sheng, "lie_fu", "panfeng", "裂斧", 0.612),
-  jun_ji: pitched(SKILL_SFX_PRESETS.zhi_heng, "jun_ji", "hanchief", "军纪", 0.703),
-  an_min: pitched(SKILL_SFX_PRESETS.ren_de, "an_min", "liubian", "安民", 0.794),
-  mi_zhao: pitched(SKILL_SFX_PRESETS.long_dan, "mi_zhao", "liuxie", "密诏", 0.885),
-  du_ci: pitched(SKILL_SFX_PRESETS.gang_lie, "du_ci", "dongbai", "毒刺", 0.976),
-  chou_mou: pitched(SKILL_SFX_PRESETS.jian_xiong, "chou_mou", "wangyun", "筹谋", 1.067),
-  luan_ji: pitched(SKILL_SFX_PRESETS.huo_ji, "luan_ji", "yuanshao", "乱击", 1.158),
-  luo_shen: pitched(SKILL_SFX_PRESETS.long_dan, "luo_shen", "zhenji", "洛神", 1.344),
-  guo_se: pitched(SKILL_SFX_PRESETS.fan_jian, "guo_se", "daqiao", "国色", 1.413),
-  tian_xiang: pitched(SKILL_SFX_PRESETS.gang_lie, "tian_xiang", "xiaoqiao", "天香", 1.491),
-  li_jian: pitched(SKILL_SFX_PRESETS.fan_jian, "li_jian", "diaochan", "离间", 1.249),
-  beng_huai: pitched(SKILL_SFX_PRESETS.zhi_heng, "beng_huai", "dongzhuo", "崩坏", 0.57),
-  lei_ji: pitched(SKILL_SFX_PRESETS.gang_lie, "lei_ji", "zhangjiao", "雷击", 1.32),
-  hu_fen: pitched(SKILL_SFX_PRESETS.wu_sheng, "hu_fen", "zhangliang", "虎奋", 0.69),
-  di_fu: pitched(SKILL_SFX_PRESETS.jian_xiong, "di_fu", "zhangbao", "地缚符", 0.82),
-  cheng_sheng: pitched(SKILL_SFX_PRESETS.wu_sheng, "cheng_sheng", "zhujun", "乘胜", 1.21),
-  zhen_jun: pitched(SKILL_SFX_PRESETS.zhi_heng, "zhen_jun", "huangfusong", "镇军", 0.76),
-  huang_tian_ling: pitched(SKILL_SFX_PRESETS.jian_xiong, "huang_tian_ling", "zhangmancheng", "黄天令", 1.24),
-  po_zhen: pitched(SKILL_SFX_PRESETS.wu_sheng, "po_zhen", "yellowchief", "破阵", 0.8),
-  jing_lue: pitched(SKILL_SFX_PRESETS.yi_ji, "jing_lue", "luzhi", "经略", 1.18)
-};
-
-export function getSkillSfxPreset(skillId) {
-  if (Object.hasOwn(variants, skillId)) return variants[skillId];
-  if (typeof skillId === "string" && Object.prototype.hasOwnProperty.call(SKILL_SFX_PRESETS, skillId)) {
-    return SKILL_SFX_PRESETS[skillId];
-  }
-  return null;
-}

@@ -83,6 +83,107 @@ function getSoftClipCurve() {
   return curve;
 }
 
+// 将同一音色的泛音和颗粒预混为一个单声道声部，复用 PCM，避免多段技能挤占声部。
+const scale = [146.83,164.81,185,220,246.94,293.66,329.63,370,440,493.88];
+const tau = 2*Math.PI;
+function makeNoise(rate) {
+  const white = new Float32Array(rate), pink = white.slice(), brown = white.slice();
+  let a=0,b=0,c=0,d=0;
+  for(let i=0;i<rate;i++){
+    const w=white[i]=Math.random()*2-1;
+    a=.99765*a+w*.099046; b=.963*b+w*.2965164; c=.57*c+w*1.0526913;
+    pink[i]=(a+b+c+w*.1848)*.25;
+    d=.991*d+w*.065;
+    brown[i]=d;
+  }
+  return {white,pink,brown};
+}
+
+function impulse(ctx,white) {
+  const ir=ctx.createBuffer(2,Math.floor(ctx.sampleRate*.48),ctx.sampleRate);
+  for(let side=0;side<2;side++){
+    const ch=ir.getChannelData(side);
+    let lp=0;
+    for(let i=0;i<ch.length;i++){
+      const t=i/ctx.sampleRate;
+      lp+=.32*(white[i+side*ch.length]-lp);
+      ch[i]=lp*Math.min(1,t*180)*Math.exp(-12*t);
+    }
+    for(const ms of [16,31,53]) ch[Math.floor(ctx.sampleRate*(ms+side*3)/1000)]+=.7;
+  }
+  return ir;
+}
+
+function timbre(ctx,noise,kind,value,dur) {
+  const rate=ctx.sampleRate;
+  const buf=ctx.createBuffer(1,Math.ceil(rate*dur*1.05),rate);
+  const y=buf.getChannelData(0);
+  const f=Number(value);
+  // 每个颗粒有独立的短起音及自然衰减。
+  function grain(offset,span,render){
+    const first=Math.round(offset*rate), last=Math.min(y.length,first+Math.round(span*rate));
+    for(let i=first;i<last;i++){
+      const t=(i-first)/rate;
+      y[i]+=render(t,i)*Math.min(1,t/.004,(last-i)/(.009*rate));
+    }
+  }
+  const {white,pink,brown}=noise;
+  if(kind==="qin" || kind==="chime"){
+    [...value].forEach((note,j)=>{
+      const hz=scale[+note]*(kind==="chime"?2:1);
+      grain(j*Math.min(.071,dur/value.length*.74),dur,t=>{
+        const x=t*tau*hz;
+        return Math.exp(-t*7)*(Math.sin(x)+.44*Math.sin(x*2.003)*Math.exp(-t*9)
+          +.25*Math.sin(x*(kind==="qin"?3.012:2.71))*Math.exp(-t*16)+.14*Math.sin(x*4.02));
+      });
+    });
+  } else if(kind==="blade" || kind==="gong" || kind==="dark"){
+    const ratio=kind==="blade"?2.76:Math.SQRT2;
+    grain(0,dur*1.05,t=>{
+      const x=t*tau*f;
+      const fm=Math.sin(x+Math.sin(x*ratio)*3.6*Math.exp(-t*32));
+      return (fm+.52*Math.sin(x*(kind==="dark"?1.064:1.498))+.28*Math.sin(x*2.12))*Math.exp(-t*(kind==="blade"?10:5));
+    });
+  } else if(kind==="arrows" || kind==="volley" || kind==="wood"){
+    const count=kind==="wood"?1:f===1500?3:9;
+    for(let j=0;j<count;j++){
+      const offset=(j+(j%3)*.13)*dur*.83/count;
+      grain(offset,kind==="volley"?dur*.39:.115,(t,i)=>{
+        const x=t*tau*f*(1+.047*j);
+        return kind==="volley"?pink[(i+1237*j)%rate]*Math.sin(Math.PI*t/(dur*.39)):
+          (Math.sin(x)+.48*Math.sin(2.36*x)+white[i]*.8)*Math.exp(-t*42);
+      });
+    }
+  } else {
+    let spark=0;
+    for(let i=0;i<y.length;i++){
+      const t=i/rate, u=i/y.length;
+      spark=Math.random()<80/rate?1:spark*.987;
+      switch(kind){
+        case "hammer": case "crack": y[i]=white[i]*Math.exp(-t*55);break;
+        case "roar": y[i]=brown[i]+.29*Math.tanh(4*(2*((t*72)%1)-1))*(1+.4*Math.sin(173*t));break;
+        case "rumble": y[i]=brown[i]*(.72+.25*Math.cos(62*t))+.2*Math.sin(t*tau*53);break;
+        case "crunch": y[i]=(pink[i]+white[i]*spark)*Math.exp(-t*13);break;
+        case "fire": y[i]=brown[i]+.32*pink[i]+.52*white[i]*spark;break;
+        case "water": case "hiss": y[i]=pink[i]*(.42+spark)+.12*Math.sin(t*tau*f)*spark;break;
+        default: y[i]=pink[i]*Math.sin(Math.PI*u);
+      }
+    }
+  }
+  let peak=.001;
+  for(const v of y) peak=Math.max(peak,Math.abs(v));
+  for(let i=0;i<y.length;i++) y[i]/=peak;
+  return buf;
+}
+
+const filters = {
+  blade:["bandpass",1.15,1,5], wind:["bandpass",2.25,.45,4.7], silk:["bandpass",.52,1.45,1.3],
+  water:["bandpass",1.6,.62,2], hiss:["bandpass",.48,1.32,3], fire:["lowpass",2.6,.48,1.4],
+  hammer:["lowpass",1,.35,.8], crack:["highpass",.85,.36,.7], roar:["bandpass",1.8,.55,3.6],
+  rumble:["lowpass",1.8,.65,1], crunch:["lowpass",3,.66,1], volley:["bandpass",1.8,.66,3]
+};
+
+
 export function createSfxEngine(options = {}) {
   const storage = options.storage;
   const key = options.key || AUDIO_SETTINGS_KEY;
@@ -110,7 +211,9 @@ export function createSfxEngine(options = {}) {
   let audioCtx = null;
   let masterGain = null;
   let compressor = null;
-  let noiseBuffer = null;
+  let noiseBuffer = null, colors, room, send, shortSend;
+  const samples=new Map();
+  const wet=Math.min(.4,Math.max(0,Number.isFinite(options.wet)?options.wet:.105));
 
   // 每一个真实 OscillatorNode / AudioBufferSourceNode 均独立计入 activeVoices，杜绝伪造声部统计
   const activeVoices = new Set();
@@ -130,7 +233,8 @@ export function createSfxEngine(options = {}) {
       const now = audioCtx.currentTime || 0;
       masterGain.gain?.cancelScheduledValues?.(now);
       if (masterGain.gain && typeof masterGain.gain.setValueAtTime === "function") {
-        masterGain.gain.setValueAtTime(target, now);
+        if (masterGain.gain.setTargetAtTime) masterGain.gain.setTargetAtTime(target,now,.006);
+        else masterGain.gain.setValueAtTime(target, now);
       } else if (masterGain.gain) {
         masterGain.gain.value = target;
       }
@@ -149,10 +253,33 @@ export function createSfxEngine(options = {}) {
       masterGain = audioCtx.createGain();
       if (typeof audioCtx.createDynamicsCompressor === "function") {
         compressor = audioCtx.createDynamicsCompressor();
+        for (const [key,value] of Object.entries({threshold:-13,knee:7,ratio:16,attack:.003,release:.145})) {
+          if(compressor[key]) compressor[key].value=value;
+        }
         masterGain.connect(compressor);
-        compressor.connect(audioCtx.destination);
+        // 压缩器存在前视与起控时间，末级软限幅兜住同帧叠加的极短瞬态。
+        if (audioCtx.createWaveShaper) {
+          const ceiling=audioCtx.createWaveShaper();
+          ceiling.curve=Float32Array.from({length:2049},(_,i)=>.92*Math.tanh((i/1024-1)/.92));
+          compressor.connect(ceiling);
+          ceiling.connect(audioCtx.destination);
+        } else compressor.connect(audioCtx.destination);
       } else {
         masterGain.connect(audioCtx.destination);
+      }
+      colors=makeNoise(audioCtx.sampleRate || 44100);
+      if(wet && audioCtx.createConvolver) {
+        try {
+          room=audioCtx.createConvolver();
+          room.buffer=impulse(audioCtx,colors.white);
+          send=audioCtx.createGain();
+          send.gain.value=wet;
+          shortSend=audioCtx.createGain();
+          shortSend.gain.value=.09;
+          shortSend.connect(send);
+          send.connect(room);
+          room.connect(masterGain);
+        } catch { send=null; room=null; }
       }
       syncMasterGain();
       return audioCtx;
@@ -344,6 +471,16 @@ export function createSfxEngine(options = {}) {
             }
           }
         }
+        if (alreadyStarted && envGain?.gain?.cancelAndHoldAtTime && curAudio < endAt) {
+          try {
+            envGain.gain.cancelAndHoldAtTime(curAudio);
+            envGain.gain.linearRampToValueAtTime(0,curAudio+.006);
+            sourceNode.onended=cleanupNodes;
+            sourceNode.stop(curAudio+.007);
+            activeVoices.delete(voice);
+            return;
+          } catch { /* 旧版浏览器回退 */ }
+        }
         try {
           envGain?.gain?.cancelScheduledValues?.(curAudio);
         } catch {
@@ -429,7 +566,7 @@ export function createSfxEngine(options = {}) {
     return true;
   }
 
-  function connectOutputChain(ctx, envGain, { saturate = false, pan = 0 }) {
+  function connectOutputChain(ctx, envGain, { saturate = false, pan = 0, distant = false }) {
     const nodes = [envGain];
     let tail = envGain;
     if (saturate && typeof ctx.createWaveShaper === "function") {
@@ -456,10 +593,11 @@ export function createSfxEngine(options = {}) {
       }
     }
     tail.connect(masterGain);
+    if(send) tail.connect(distant ? send : shortSend);
     return nodes;
   }
 
-  function spawnOscVoice(ctx, { wave = "triangle", startFreq, endFreq, startAt, endAt, delay, dur, peakGain, attack = 0.008, filterFreq = null, saturate = false, pan = 0, priority = 2, cueName = "tone", phase = null, onCueStatus = null }) {
+  function spawnOscVoice(ctx, { wave = "triangle", distant=false, startFreq, endFreq, startAt, endAt, delay, dur, peakGain, attack = 0.008, filterFreq = null, saturate = false, pan = 0, priority = 2, cueName = "tone", phase = null, onCueStatus = null }) {
     if (typeof ctx.createOscillator !== "function") return false;
     if (!evictIfNeeded(priority)) {
       recordCueEvent({ cue: cueName, phase, startAt, delayMs: Math.round(delay * 1000), priority, status: "failed" });
@@ -470,15 +608,15 @@ export function createSfxEngine(options = {}) {
     const osc = ctx.createOscillator();
     osc.type = wave;
     const f0 = Math.max(32, startFreq);
-    const f1 = Math.max(32, endFreq ?? f0);
+    const f1 = Math.max(32, wave === "sine" && f0<200 ? endFreq ?? f0 : f0);
     osc.frequency?.setValueAtTime?.(f0, startAt);
     if (Math.abs(f1 - f0) > 0.5) {
-      osc.frequency?.exponentialRampToValueAtTime?.(f1, endAt);
+      osc.frequency?.exponentialRampToValueAtTime?.(f1, startAt+Math.min(.14,dur*.83));
     }
 
     const envGain = ctx.createGain();
-    const atk = Math.min(attack, dur * 0.25);
-    const rel = Math.min(0.06, dur * 0.45);
+    const atk = Math.min(Math.max(.004, attack), dur * 0.25);
+    const rel = dur*.85;
     if (envGain.gain && typeof envGain.gain.setValueAtTime === "function") {
       envGain.gain.setValueAtTime(0.0001, startAt);
       envGain.gain.linearRampToValueAtTime?.(peakGain, startAt + atk);
@@ -497,7 +635,7 @@ export function createSfxEngine(options = {}) {
     } else {
       osc.connect(envGain);
     }
-    nodes.push(...connectOutputChain(ctx, envGain, { saturate, pan }));
+    nodes.push(...connectOutputChain(ctx, envGain, { saturate, pan, distant }));
 
     return registerVoice({ sourceNode: osc, nodesToDisconnect: nodes, envGain, priority, startAt, endAt, delay, dur, cueName, phase, onCueStatus });
   }
@@ -515,7 +653,7 @@ export function createSfxEngine(options = {}) {
     src.buffer = buf;
 
     const envGain = ctx.createGain();
-    const atk = Math.min(attack, dur * 0.22);
+    const atk = Math.min(Math.max(.004, attack), dur * 0.22);
     const rel = Math.min(0.045, dur * 0.48);
     if (envGain.gain && typeof envGain.gain.setValueAtTime === "function") {
       envGain.gain.setValueAtTime(0.0001, startAt);
@@ -561,7 +699,7 @@ export function createSfxEngine(options = {}) {
     }
     const priority = layer.priority || fallbackPriority;
     // [R2-A] 若主重击已由真实事件消费，视觉进度落后时重排绝不再次预约核心重击音层
-    if (skipImpactCues && priority >= 5) {
+    if (skipImpactCues && (priority >= 5 || layer.impact)) {
       return false;
     }
 
@@ -571,10 +709,55 @@ export function createSfxEngine(options = {}) {
         ? Math.max(0, (layer.phase - startPhase) * durationSec)
         : Math.max(0, (layer.delay || 0) * timeScale);
     const dur = Math.max(0.032, (layer.dur || 0.14) * (speed >= 4 ? 0.68 : speed >= 2 ? 0.84 : 1));
-    const startAt = now + schedulingLead + delay;
+    // 让鼓膜/拨弦起音及压缩器前视落在命中帧；同一次施法共享时钟原点。
+    const lead = layer.value && (priority===5 || layer.impact) ? -.012 : schedulingLead;
+    const startAt = Math.max(now+.001, (opts.anchor ?? now)+lead+delay);
     const endAt = startAt + dur;
-    const peakGain = Math.max(0.01, Math.min(0.88, (layer.gain || 0.22) * gainScale));
+    const peakGain = Math.max(0.01, Math.min(0.88, (layer.gain || 0.22) * gainScale * (layer.value ? 1 : .64)));
     const cueName = layer.cue || layer.kind;
+    if (layer.value) {
+      if(layer.kind==="drum") {
+        return spawnOscVoice(ctx,{wave:"sine",distant:opts.epic, startFreq:Number(layer.value),endFreq:43*pitchScale,
+          startAt,endAt,delay,dur,peakGain,attack:.005,priority,cueName,phase:layer.phase,onCueStatus});
+      }
+      if(!evictIfNeeded(priority)) {
+        onCueStatus?.({cue:cueName,phase:layer.phase,priority,status:"failed"});
+        return false;
+      }
+      const key=[layer.kind,layer.value,layer.dur].join("/");
+      if(!samples.has(key)) samples.set(key,timbre(ctx,colors,layer.kind,layer.value,layer.dur));
+      const sourceNode=ctx.createBufferSource();
+      sourceNode.buffer=samples.get(key);
+      if(sourceNode.playbackRate) sourceNode.playbackRate.value=pitchScale;
+      const envGain=ctx.createGain();
+      const nodes=[sourceNode];
+      const spec=filters[layer.kind];
+      const boost=spec ? (layer.kind==="wind"||layer.kind==="volley"?4:2) : 1;
+      const amp=peakGain*boost;
+      const attack=["silk","wind","water","hiss"].includes(layer.kind)?dur*.24:.004;
+      envGain.gain.setValueAtTime(.0001,startAt);
+      envGain.gain.linearRampToValueAtTime?.(amp,startAt+attack);
+      const sustain=priority===5 ? amp*.34 : amp;
+      envGain.gain.exponentialRampToValueAtTime?.(sustain,startAt+Math.max(attack,dur*.27));
+      envGain.gain.setValueAtTime(sustain,endAt-dur*.38);
+      envGain.gain.exponentialRampToValueAtTime?.(.0001,endAt);
+      if(spec && ctx.createBiquadFilter){
+        const [type,from,to,q]=spec;
+        const filter=ctx.createBiquadFilter();
+        filter.type=type;
+        const hz=Number(layer.value)*pitchScale;
+        filter.frequency.setValueAtTime(hz*from,startAt);
+        filter.frequency.exponentialRampToValueAtTime?.(hz*to,endAt);
+        filter.Q?.setValueAtTime?.(q,startAt);
+        filter.Q?.exponentialRampToValueAtTime?.(.75,endAt);
+        sourceNode.connect(filter);
+        filter.connect(envGain);
+        nodes.push(filter);
+      } else sourceNode.connect(envGain);
+      nodes.push(...connectOutputChain(ctx,envGain,{pan:layer.pan,distant:opts.epic}));
+      return registerVoice({sourceNode,nodesToDisconnect:nodes,envGain,priority,startAt,endAt,delay,dur,
+        cueName,phase:layer.phase,onCueStatus});
+    }
     const isTightBudget = getVoiceLimit() <= MAX_MOBILE_VOICES;
 
     if (layer.kind === "kick") {
@@ -587,7 +770,7 @@ export function createSfxEngine(options = {}) {
         delay,
         dur,
         peakGain,
-        attack: 0.003,
+        attack: 0.004,
         saturate: Boolean(layer.saturate),
         pan: layer.pan || 0,
         priority,
@@ -605,7 +788,7 @@ export function createSfxEngine(options = {}) {
           delay,
           dur: Math.min(dur * 0.65, 0.095),
           peakGain: peakGain * 0.52,
-          attack: 0.002,
+          attack: 0.004,
           saturate: Boolean(layer.saturate),
           pan: layer.pan || 0,
           priority: Math.max(2, priority - 1),
@@ -628,7 +811,7 @@ export function createSfxEngine(options = {}) {
         delay,
         dur,
         peakGain,
-        attack: 0.002,
+        attack: 0.004,
         saturate: false,
         pan: layer.pan || 0,
         priority,
@@ -636,46 +819,6 @@ export function createSfxEngine(options = {}) {
         phase: layer.phase ?? null,
         onCueStatus
       });
-    }
-
-    if (layer.kind === "metal") {
-      const base = (layer.baseFreq || 620) * pitchScale;
-      const ratio = layer.ratio || 2.76;
-      const ok1 = spawnOscVoice(ctx, {
-        wave: "triangle",
-        startFreq: base,
-        endFreq: base * 0.96,
-        startAt,
-        endAt,
-        delay,
-        dur,
-        peakGain,
-        attack: 0.004,
-        pan: layer.pan || 0,
-        priority,
-        cueName,
-        phase: layer.phase ?? null,
-        onCueStatus
-      });
-      if (speed < 4 && !isTightBudget) {
-        spawnOscVoice(ctx, {
-          wave: "sine",
-          startFreq: base * ratio,
-          endFreq: base * ratio * 0.98,
-          startAt,
-          endAt: startAt + dur * 0.72,
-          delay,
-          dur: dur * 0.72,
-          peakGain: peakGain * 0.56,
-          attack: 0.002,
-          pan: layer.pan || 0,
-          priority: Math.max(1, priority - 1),
-          cueName: `${cueName}-partial`,
-          phase: layer.phase ?? null,
-          onCueStatus: null
-        });
-      }
-      return ok1;
     }
 
     if (layer.kind === "noise") {
@@ -741,12 +884,14 @@ export function createSfxEngine(options = {}) {
     const startPhase = opts.startPhase || 0;
     const actualHits = opts.actualHits || null;
 
+    const anchor = ctx.currentTime || 0;
     let anyScheduled = false;
-    for (const layer of preset.layers || []) {
+    for (const layer of preset.layers.flatMap(l=>l.accent?[l,l.accent]:[l])) {
       if (actualHits !== null && typeof layer.hitIndex === "number" && layer.hitIndex > actualHits) {
         continue;
       }
       const ok = playLayer(ctx, layer, {
+        anchor, epic:preset.stars===5,
         pitchScale,
         gainScale,
         fallbackPriority,
@@ -779,7 +924,7 @@ export function createSfxEngine(options = {}) {
     }
 
     const ok = playPreset(preset, {
-      pitchScale,
+      pitchScale:pitchScale*(.975+.05*Math.random()),
       gainScale,
       durationMs,
       startPhase: extra.startPhase || 0,
@@ -792,7 +937,7 @@ export function createSfxEngine(options = {}) {
     if (ok && skillId === "wu_sheng" && extra.bonusActive && audioCtx && !muted && !paused) {
       playLayer(
         audioCtx,
-        { kind: "tone", wave: "sine", cue: "bonus-overtone", phase: 0.60, startFreq: 1180, endFreq: 1760, dur: 0.16, gain: 0.22, priority: 3 },
+        { kind:"chime", value:"5", cue: "bonus-overtone", phase: 0.60, dur: 0.16, gain: 0.09, priority: 3 },
         { pitchScale: 1, gainScale: 1, fallbackPriority: 3, durationSec: durationMs / 1000, startPhase: extra.startPhase || 0 }
       );
     }
@@ -855,6 +1000,8 @@ export function createSfxEngine(options = {}) {
     masterGain = null;
     compressor = null;
     noiseBuffer = null;
+    samples.clear();
+    colors = room = send = shortSend = null;
   }
 
   function setMaxVoices(nextLimit) {

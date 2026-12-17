@@ -38,7 +38,7 @@ sanguo-autochess/
 │   │   ├── portraits.js      # 12 立绘映射、异步预加载、安全纹章降级与蜀/魏/吴内联 SVG 华丽边框
 │   │   ├── vfx-presets.js    # 12 技能专属特效预设（独立几何形态/轨迹/粒子）+ 通用特效预设
 │   │   ├── vfx.js            # Canvas 2D 特效引擎（单 rAF 循环、动态坐标、粒子上限、reduced-motion）
-│   │   ├── sfx-presets.js    # 12 技能多层次程序化合成音效预设 + 通用战斗音效预设
+│   │   ├── sfx-presets.js    # 按武将技能 ID 编排的分层合成预设（见 SFX_DESIGN.md） + 通用战斗音效预设
 │   │   ├── sfx.js            # 原生 Web Audio 音效引擎（手势解锁、并发限流、静音/音量持久化）
 │   │   ├── presentation.js   # 表现层单向协调器（同步立绘演出、VFX 与 SFX 生命周期）
 │   │   ├── formation.js      # 首发 3 席 + 后备 2 席编队面板（全量复用 12 张 Q 版立绘）
@@ -73,7 +73,7 @@ sanguo-autochess/
 - **`src/ui/skill-geometry.js`**：零 DOM 依赖纯数学模块，负责基于 `getBoundingClientRect()` 的安全驻停点计算、边界裁剪、冲锋/驻停/Hit-Stop/回位曲线、方向性受击击退与阻尼舞台微震。
 - **`src/ui/vfx-shapes.js`**：程序化 Canvas 2D 具象图形组件库（青龙偃月刀与刀光残影、双层前后遮挡中国龙与龙鳞、虎首战魂与丈八蛇矛、内外反转太极八卦阵+火龙卷流星、双黑铁重戟、赤金火凤、断链碎甲、重瓣莲花、冰蓝竹简、独眼面甲、魏武大旗与倚天剑、金色双盘天平与碧涛双翼、局部冲击爆裂与地裂）。
 - **`src/ui/presentation.js`**：纯只读事件关联分析器 `analyzeBattleEvents()` 与会话级命中去重，确保同一次命中仅播放一次主重击、嵌套反击不被吞并、且绝不篡改核心事件流。
-- **`src/ui/sfx.js` & `src/ui/sfx-presets.js`**：按统一时间轴拍点在 `AudioContext.currentTime` 上精确调度多拍打击音效（Kick/瞬态/金属泛音/软饱和/声像），真实声部独立计数（桌面 ≤ 12 / 移动 ≤ 8），暂停/静音/重播/返回立即零泄漏取消。
+- **`src/ui/sfx.js` & `src/ui/sfx-presets.js`**：按统一时间轴拍点在 `AudioContext.currentTime` 上精确调度多拍打击音效（战鼓、FM 金属、彩色噪声、五声弦磬、卷积空间与总线压缩），真实声部独立计数（桌面 ≤ 12 / 移动 ≤ 8），暂停/静音/重播/返回立即零泄漏取消。
 - **`src/ui/battlefield.js` & `src/ui/playback.js`**：仅平移 `.hero-portrait-frame` 视觉层（画框内部严格保持 4 节点零污染），阵亡前缓存坐标快照保护遗计/反击锚点，保留 R1/R2 统一 `pauseReasons` Set 与单一 `startPlayingLoop()`，并在音量浮层中提供 44px 动效模式运行期切换。
 
 ## 本地多存档
