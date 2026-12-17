@@ -153,3 +153,42 @@ test("序章引导", "卢植仅送一次，保留双保底、免费时间及余�
   assert(second.stages[PURSUIT].cleared && second.stages[PROLOGUE].cleared);
   assertEqual(second.yuanbao, 40);
 });
+
+test("存档迁移","跨存储迁移保留头像、编队、签到、养成、体力和装备副本",()=>{
+  const source=profiles(memory()), slot=source.create(0,"云舒");
+  const first=source.open(0,slot.id);
+  first.editProfile("秋水","guanyu");
+  saveTraining({owned:["guanyu"], gear:{"weapon3-2":{level:7,owner:"guanyu"}},
+    ranks:{guanyu:{tier:3,level:42,skill:8}}, checkin:{count:3,last:"2026-12-01"},
+    silver:123,yuanbao:567,pity5:77,playerXP:890,shards:{guanyu:23},stamina:{value:81,at:123456},
+    stages:{"yellow-1":{cleared:true,day:"2026-12-01",attempts:4}}},first);
+  const f=createEmptyFormation();
+  f.starters[0].mainId="guanyu";
+  assert(saveFormation(f,{storage:first,seed:919}).ok);
+  const file=source.exportFile(0,slot.id);
+  const other=memory(), destination=profiles(other);
+  assertEqual(destination.inspect(file).name,"秋水");
+  assertEqual(destination.list()[2],null);
+  const saved=destination.importFile(2,file);
+  assert(saved.id!==slot.id);
+  const target=profiles(other).open(2,saved.id);
+  assertEqual(destination.list()[2].avatar,"guanyu");
+  assertEqual(JSON.stringify(loadTraining(target)),JSON.stringify(loadTraining(first)));
+  assertEqual(loadFormation({storage:target}).seed,919);
+  assertEqual(loadFormation({storage:target}).formation.starters[0].mainId,"guanyu");
+});
+
+test("存档迁移","空白开局、坏文件、版本错误、预览后被占用均不覆盖",()=>{
+  const saves=profiles(memory()), a=saves.create(0,"初见");
+  const raw=saves.exportFile(0,a.id);
+  for(const file of ["{","{}",raw.replace("初见","篡改"),raw.replace('"version":1','"version":9'),"x".repeat(1048577)]){
+    assertThrows(()=>saves.importFile(1,file));
+    assertEqual(saves.list()[1],null);
+  }
+  assertEqual(saves.inspect(raw).training.owned.length,0);
+  saves.create(1,"保留");
+  const b=saves.importFile(2,raw);
+  assertEqual(loadTraining(saves.open(2,b.id)).guide,"first");
+  assertThrows(()=>saves.importFile(1,raw));
+  assertEqual(saves.list()[1].name,"保留");
+});

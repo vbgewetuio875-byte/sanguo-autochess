@@ -2744,3 +2744,13 @@ input {
   .bond-card { padding:5px }
   .bond-panel { padding:5px 0 }
 }
+
+.profiles input[type=file] { display:none }
+.profiles .export-save,.profiles .import-save { color:#9bebd1; border-color:#508b86; background:#123b45 }
+.profiles .slots button { min-height:44px; min-width:44px }
+@media(max-width:480px) {
+  .training.profiles { padding:10px }
+  .profiles .slots > div { display:grid; grid-template-columns:1fr auto auto; gap:6px }
+  .profiles .slots b { grid-column:2/-1; text-align:right }
+  .profiles .slots .import-save { grid-column:2/-1; min-width:94px }
+}
