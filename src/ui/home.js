@@ -1,6 +1,9 @@
 import { meter, updateMeter } from "./stamina.js";
 import { checkinState } from "../core/checkin.js";
+import { dateOpportunity } from "../core/affection.js";
 import { openCheckin } from "./checkin.js";
+import { openAffection } from "./affection.js";
+import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
 import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
@@ -16,10 +19,11 @@ const icons = {
   formation: "M12 2L17 7L12 12L7 7ZM6 12L10 16L6 20L2 16ZM18 12L22 16L18 20L14 16ZM12 15V22",
   train: "M12 22V8M6 10L12 2L18 10M12 19Q2 20 2 10Q10 11 12 19Q22 20 22 10Q14 11 12 19",
   recruit: "M4 17L17 4L21 8L8 21ZM15 5L18 2L23 7L20 10M2 17L5 14L11 20L8 23ZM3 4H9M6 1V7M16 17H22M19 14V20",
-  story: "M5 22V2M5 4C10 0 14 9 21 4V15C15 19 11 10 5 15M2 22H8"
+  story: "M5 22V2M5 4C10 0 14 9 21 4V15C15 19 11 10 5 15M2 22H8",
+  affection: "M12 20L4.5 12.5C2 10 3 6 6.5 6C8.5 6 10 7.5 12 9.5C14 7.5 15.5 6 17.5 6C21 6 22 10 19.5 12.5Z"
 };
 const action = (key, title) => `<button data-go="${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${title}</button>`;
-const image = id => id ? "./assets/portraits/" + id + ".png" : "./assets/story/lin.png";
+const image = id => id ? (getPortraitUrl(id) || "./assets/portraits/" + id + ".png") : "./assets/story/lin.png";
 
 function modal(title) {
   const d = document.createElement("dialog");
@@ -190,6 +194,7 @@ export function createHome(options) {
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span>${meter}</div></header>
     ${action("activity","活动")}
+    ${action("affection","红颜阁")}
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
     <footer>${action("story","剧情模式")}
     <nav>${action("formation","武将编队")}${action("train","武将养成")}${action("recruit","武将招募")}</nav></footer>`;
@@ -204,6 +209,7 @@ export function createHome(options) {
     gold.textContent = data().yuanbao;
     updateMeter(root,data());
     refreshActivity();
+    refreshAffection();
   }
   const activity = root.querySelector("[data-go=activity]");
   function refreshActivity() {
@@ -212,9 +218,16 @@ export function createHome(options) {
     activity.classList.toggle("available",ready);
     activity.setAttribute("aria-label",ready ? "活动 · 签到可领取" : "活动");
   }
+  const affection = root.querySelector("[data-go=affection]");
+  function refreshAffection() {
+    const ready = dateOpportunity(data(), options.today()).ready;
+    affection.classList.toggle("available", ready);
+    affection.setAttribute("aria-label", ready ? "红颜阁 · 今日可约会" : "红颜阁");
+  }
   window.addEventListener("focus",refreshActivity);
+  window.addEventListener("focus", refreshAffection);
   setInterval(() => { if (!root.hidden) updateMeter(root,data()); },1000);
-  setInterval(() => { if (!root.hidden) refreshActivity(); },10000);
+  setInterval(() => { if (!root.hidden) { refreshActivity(); refreshAffection(); } },10000);
   function hide() {
     root.hidden = true;
     shell.hidden = false;
@@ -230,6 +243,7 @@ export function createHome(options) {
     train: options.train,
     recruit: options.recruit,
     activity: () => openCheckin(options,refresh),
+    affection: () => openAffection(options, refresh),
     atlas: () => collection(options, false),
     bag: () => collection(options, true),
     settings: () => settings(options)

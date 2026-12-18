@@ -1,3 +1,4 @@
+import { normalizeAffection } from "./affection.js";
 import { normalizeCheckin } from "./checkin.js";
 import { normalizeRoster } from "./recruit.js";
 import { normalizeStages, PROLOGUE, SORCERY, ELITE } from "./stages.js";
@@ -106,7 +107,8 @@ export function normalizeTraining(data) {
   const catchUp = missedGift && !progress.stages[ELITE]?.cleared && roster.owned.includes("luzhi");
   return { checkin: normalizeCheckin(data?.checkin), guide: catchUp ? "oath" : ["oath", "wear", "forge", "study", "fourth", "first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
     ...roster, ...progress, ...equipment, silver: count(data?.silver, 5000),
-    prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks };
+    prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks,
+    affection: normalizeAffection(data?.affection) };
 }
 
 export function trainedHero(id, { level, skill: rank, tier = 0 }) {

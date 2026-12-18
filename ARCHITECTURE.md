@@ -84,6 +84,14 @@ sanguo-autochess/
 
 src/ui/home.js 通过回调使用当前档资料、养成数据和战斗音效实例。src/ui/viewport.js 读取 sanguo.layout，首次手动指定方向时通过 sessionStorage 一次性恢复当前档，并在同源 iframe 内运行游戏，使媒体查询、弹窗与 Canvas 共用方向。桌面横向窗口切换竖屏后居中显示，触屏设备方向不符时旋转游戏视口。
 
+## 好感系统
+
+`src/core/affection.js` 负责五档阈值、礼物购买与赠送、每日约会次数和立绘档位，不读取 DOM、本地存储、系统时间或 `Math.random`。18 段剧情与礼物台词在 `src/core/affection-stories.js`。日期字符串由界面传入，规则与 `src/core/checkin.js` 的自然日相同。
+
+`normalizeTraining` 调用 `normalizeAffection`。旧档没有 `affection` 时补上初始结构和初次礼包；越界好感、档位、日期和礼物数量会就地收束。`src/storage/profiles.js` 仍通过养成对象整包读写，因此三个存档位和 JSON 导入导出自动带上好感进度。
+
+`src/ui/portraits.js` 的 `setAffectionPortraitTiers` 保存玩家当前选择。`getPortraitUrl` 在未指定档位时使用这份映射；显式传入 0，或武将 ID 以 `_b` 结尾时，仍返回原立绘。战场敌方席位传入 0。主页、图鉴、养成、军帐和己方战斗沿用同一入口。红颜阁界面在 `src/ui/affection.js` 与 `styles/affection.css`，由主页「红颜阁」打开。新增立绘为 `assets/portraits/<heroId>_affection_<1..4>.png`。
+
 ## 玩家经验与军帐
 
 src/core/player.js 管理累计 playerXP、解锁等级、阵容限制和奖励摘要。src/core/stages.js 在关卡胜利时发放经验。src/main.js 按存档过滤编队并校验上阵和开战，敌方不受玩家等级影响。编队仍采用三首发与有序后备数组，后备上限现为三人。src/ui/formation.js 和 styles/formation.css 渲染军帐，装备操作复用养成模块。

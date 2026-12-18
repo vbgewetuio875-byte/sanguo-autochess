@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { getPortraitUrl } from "./portraits.js";
 import { STATS } from "../core/training.js";
 
 export function bondView(hero, ids, data, result) {
@@ -6,7 +7,7 @@ export function bondView(hero, ids, data, result) {
   if (!bonds.length) return '<p class="bond-empty">四星、五星武将拥有缘分，三星武将也可为同阵武将激活缘分。</p>';
   const cards = bonds.map(b=>{
     const picture = !b.key ? '<i>缘</i>' : b.equipment ? icon({id:b.key})
-      : `<img alt="" src="./assets/portraits/${b.key}.png">`;
+      : `<img alt="" src="${getPortraitUrl(b.key) || "./assets/portraits/" + b.key + ".png"}">`;
     const state = !b.key ? "待实装" : b.active ? "已激活"
       : b.equipment ? "未穿戴" : !data.owned.includes(b.key) ? "未获得"
       : !ids.has(b.key) ? "未上阵" : "本人未上阵";

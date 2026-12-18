@@ -1,4 +1,5 @@
 import { formationIds, resolveBonds } from "../core/bonds.js";
+import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
 import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
 import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
@@ -27,7 +28,7 @@ export function createFormationView(root, actions, options = {}) {
   const { playerMap = HERO_MAP, basePath = "./", getData = () => ({playerXP:0}) } = options;
   const state = { formation: createEmptyFormation(), notice:"" };
   let index = 0;
-  const portrait = id => basePath + "assets/portraits/" + id + ".png";
+  const portrait = id => getPortraitUrl(id, basePath) || (basePath + "assets/portraits/" + id + ".png");
   const thumb = id => `<img src="${portrait(id)}" alt="${playerMap[id].name}" draggable="false">`;
   const section = () => index < 3 ? "starters" : "reserves";
   const squad = () => state.formation[section()][index % 3];
@@ -102,9 +103,13 @@ export function createFormationView(root, actions, options = {}) {
       <section class="camp-body">
         <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? icon(main.skill) + "<span>" + main.skill.name + "</span>" : ""}</button>${skills}</aside>
         <button class="commander" aria-label="${main ? "更换主将" : "上阵主将"}">
-          ${main ? `<img draggable="false" alt="${main.name}" class="${main.stars >= 3 ? "full" : "bust"}"
-            src="${main.stars >= 3 ? basePath + "assets/story/" + main.id + "-full.png" : portrait(main.id)}">`
-          : "<strong>未上阵武将</strong><small>点击选择主将</small>"}
+          ${main ? (() => {
+            const shown = portrait(main.id);
+            const plain = getPortraitUrl(main.id, basePath, 0) || shown;
+            const full = shown === plain && main.stars >= 3;
+            const src = full ? basePath + "assets/story/" + main.id + "-full.png" : shown;
+            return `<img draggable="false" alt="${main.name}" class="${full ? "full" : "bust"}" src="${src}">`;
+          })() : "<strong>未上阵武将</strong><small>点击选择主将</small>"}
         </button>
         <aside>${gear}</aside>
       </section>

@@ -37,7 +37,8 @@ import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
 import { createFormationView } from "./ui/formation.js?v=bond1";
 import { createBattlefieldView } from "./ui/battlefield.js";
 import { createPlaybackController } from "./ui/playback.js?v=qiao3";
-import { preloadPortraits } from "./ui/portraits.js";
+import { portraitTierMap } from "./core/affection.js";
+import { preloadPortraits, setAffectionPortraitTiers } from "./ui/portraits.js";
 import { createVfxEngine } from "./ui/vfx.js?v=fx12";
 import { createSfxEngine } from "./ui/sfx.js";
 import { createPresentationCoordinator } from "./ui/presentation.js";
@@ -61,7 +62,17 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   const wallet = document.getElementById("wallet");
   const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" });
   const today = () => calendar.format(new Date());
+  let portraitKey = "";
+  function syncPortraits() {
+    const map = portraitTierMap(training.affection);
+    const key = JSON.stringify(map);
+    if (key === portraitKey) return;
+    portraitKey = key;
+    setAffectionPortraitTiers(map);
+    if (Object.keys(map).length) preloadPortraits(Object.keys(map));
+  }
   function updateWallet() {
+    syncPortraits();
     home?.refresh();
     wallet.textContent = "元宝 " + training.yuanbao + "　银两 " + training.silver;
   }
@@ -505,6 +516,16 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return name;
     },
     soundChanged: () => playback.syncAudioUi(),
+    commit(next) {
+      if (!saveTraining(next, storage)) return false;
+      training = next;
+      Object.assign(playerMap, trainingMap(training));
+      updateWallet();
+      return true;
+    },
+    rng() {
+      return createRng((crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) || 1);
+    },
     formation: () => {
       formationView.first();
       if (["wear", "forge", "study"].includes(training.guide)) {
