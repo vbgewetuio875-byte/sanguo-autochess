@@ -1,6 +1,5 @@
 #capital [data-go=activity] {
-  position:absolute; left:var(--pad); top:30%; gap:4px; flex-direction:column;
-  font-size:clamp(14px,1.15vw,19px); width:4em; height:4.65em;
+  flex-direction:column;
   background:linear-gradient(#ae442c,#671923); color:#ffedb8;
   border-radius:9px 9px 50% 50% / 9px 9px 16px 16px;
   box-shadow:0 5px 16px #160a0e66,inset 0 0 0 3px #771e19,inset 0 0 0 4px #deb670;
