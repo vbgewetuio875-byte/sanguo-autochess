@@ -1,3 +1,4 @@
+import { AFFECTION_HERO_IDS } from "../core/affection.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
 import { MAGE, PATROL, STRONGMAN } from "../core/prologue.js";
 
@@ -64,8 +65,28 @@ export function getFactionTheme(faction) {
 const isStrongman = id => id === STRONGMAN.id || id === "yellow_strong_b";
 const isMage = id => id === MAGE.id || id === "yellow_mage_b";
 const baseHeroId = id => (typeof id === "string" && id.endsWith("_b") && Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, id.slice(0, -2))) ? id.slice(0, -2) : id;
+const activePortraitTiers = Object.create(null);
 
-export function getPortraitUrl(heroId, basePath = "./") {
+export function setAffectionPortraitTiers(tierMap) {
+  for (const key of Object.keys(activePortraitTiers)) delete activePortraitTiers[key];
+  if (!tierMap || typeof tierMap !== "object") return;
+  for (const id of AFFECTION_HERO_IDS) {
+    const tier = tierMap[id];
+    if (Number.isInteger(tier) && tier >= 1 && tier <= 4) activePortraitTiers[id] = tier;
+  }
+}
+
+function resolvedAffectionTier(heroId, resolved, explicitTier) {
+  const mirrored = typeof heroId === "string" && heroId.endsWith("_b");
+  if (explicitTier === 0 || (explicitTier == null && mirrored)) return 0;
+  if (explicitTier == null) return activePortraitTiers[resolved] || 0;
+  if (Number.isInteger(explicitTier) && explicitTier >= 1 && explicitTier <= 4 && AFFECTION_HERO_IDS.includes(resolved)) {
+    return explicitTier;
+  }
+  return 0;
+}
+
+export function getPortraitUrl(heroId, basePath = "./", explicitTier = null) {
   if (typeof heroId !== "string" || !heroId) return null;
   if (isStrongman(heroId)) return basePath + "assets/story/strong.png";
   if (isMage(heroId)) return basePath + "assets/story/mage.png";
@@ -73,6 +94,8 @@ export function getPortraitUrl(heroId, basePath = "./") {
   const resolved = baseHeroId(heroId);
   if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, resolved)) return null;
   const prefix = typeof basePath === "string" ? basePath : "./";
+  const tier = resolvedAffectionTier(heroId, resolved, explicitTier);
+  if (tier >= 1) return `${prefix}assets/portraits/${resolved}_affection_${tier}.png`;
   return `${prefix}${PORTRAIT_MAP[resolved]}`;
 }
 
@@ -112,11 +135,12 @@ export function renderPortraitMarkup({
   className = "",
   mirror = false,
   basePath = "./",
-  slotToken = ""
+  slotToken = "",
+  explicitTier = null
 }) {
   const resolvedId = baseHeroId(heroId);
   const stars = (HERO_MAP[resolvedId] || PATROL[heroId] || (isMage(heroId) ? MAGE : isStrongman(heroId) ? STRONGMAN : null))?.stars;
-  const url = getPortraitUrl(heroId, basePath);
+  const url = getPortraitUrl(heroId, basePath, explicitTier);
   const mirrorCls = mirror ? "is-mirrored" : "";
   const safeName = escapeHtml(name || heroId || "武将");
   const safeEmblem = escapeHtml(emblem || safeName.slice(0, 1) || "将");

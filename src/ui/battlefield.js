@@ -359,7 +359,8 @@ export function createBattlefieldView(stageEl, options = {}) {
           color: item.color,
           className: "reserve-portrait-thumb",
           basePath,
-          slotToken: item.id
+          slotToken: item.id,
+          explicitTier: side === "enemy" ? 0 : null
         });
         return `
           <button
@@ -401,7 +402,8 @@ export function createBattlefieldView(stageEl, options = {}) {
       className: "battle-portrait-popout",
       mirror: isEnemy,
       basePath,
-      slotToken: unit.id
+      slotToken: unit.id,
+      explicitTier: isEnemy ? 0 : null
     });
 
     return `
@@ -524,7 +526,8 @@ export function createBattlefieldView(stageEl, options = {}) {
                     color: found.color,
                     className: "modal-deputy-thumb",
                     basePath,
-                    slotToken: `modal-dep-${found.id}`
+                    slotToken: `modal-dep-${found.id}`,
+                    explicitTier: unit.side === "enemy" ? 0 : null
                   })
                 : "";
               return `
@@ -565,7 +568,8 @@ export function createBattlefieldView(stageEl, options = {}) {
       color: unit.color,
       className: "modal-portrait-box",
       basePath,
-      slotToken: `modal-${unit.id}`
+      slotToken: `modal-${unit.id}`,
+      explicitTier: unit.side === "enemy" ? 0 : null
     });
 
     modal.innerHTML = `

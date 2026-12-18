@@ -2,7 +2,7 @@ import { formationIds, resolveBonds } from "../core/bonds.js";
 import { bondView } from "./bonds.js";
 import { icon } from "./icons.js";
 import { equipmentView } from "./equipment.js";
-import { renderQualityFrameSvg } from "./portraits.js";
+import { getPortraitUrl, renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
 import { awakening, ULTIMATE, AWAKEN_COSTS, STATS, LIMIT, trainedHero, trainingMap, quote, trainLuzhi } from "../core/training.js";
 
@@ -53,7 +53,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
         <button data-close aria-label="关闭养成">×</button></header>
       ${showingBonds ? bondView(base,ids,data,result) : showingTiers ? `<div class="training-grid awaken">
         <section>
-          <div class="training-head"><div class="rank-picture"><img src="./assets/portraits/${id}.png" alt="">${renderQualityFrameSvg(h.stars)}</div>
+          <div class="training-head"><div class="rank-picture"><img src="${getPortraitUrl(id) || "./assets/portraits/" + id + ".png"}" alt="">${renderQualityFrameSvg(h.stars)}</div>
             <div><h2>${h.name} · ${tier} 阶</h2><b>${"◆".repeat(tier)}</b>${"◇".repeat(cap-tier)}<br>持有碎片 ${shards}</div></div>
           <p>每阶成长 +10%，追溯已升等级，另赠一级基础成长。</p>
           <div class="training-stats">${Object.entries(STATS).map(([k,name]) =>
@@ -68,7 +68,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
         </section>
       </div>` : slot ? equipmentView(data, h, slot) : `<div class="training-grid">
         <section>
-          <div class="training-head"><div class="rank-picture"><img src="./assets/portraits/${id}.png" alt="${h.name}">${renderQualityFrameSvg(h.stars)}</div>
+          <div class="training-head"><div class="rank-picture"><img src="${getPortraitUrl(id) || "./assets/portraits/" + id + ".png"}" alt="${h.name}">${renderQualityFrameSvg(h.stars)}</div>
             <div><h2>${h.name}${tier ? " · " + tier + "阶" : ""}</h2>等级 ${rank.level} / ${LIMIT.level}</div></div>
           <div class="training-stats">${Object.entries(STATS).map(([k, name], i) =>
             `<div>${name} <strong>${h.stats[k]}</strong> <small>${rank.level < LIMIT.level ? "+" + delta(k,Math.round(h.growth[i]*rank.level)-Math.round(h.growth[i]*(rank.level-1))) : "满级"}</small></div>`).join("")}</div>
