@@ -29,6 +29,17 @@
 .purse span+span:before { background:radial-gradient(ellipse at 45% 30%,#fffb9a,#ffa520 55%,#c26c06); border-radius:20% 20% 60% 60%; height:.85em; width:1.3em }
 .purse b { color:white; font-variant-numeric:tabular-nums }
 .purse span+span b { color:var(--gold) }
+#capital .home-rail {
+  position:absolute; left:var(--pad); top:30%; z-index:2;
+  display:flex; flex-direction:column; align-items:stretch;
+  gap:clamp(8px,1.6dvh,14px); width:max-content;
+}
+#capital .home-rail > button {
+  position:relative; inset:auto; flex:none;
+  width:4.8em; min-width:58px; height:4.75em; min-height:52px;
+  padding:4px 6px 6px; gap:2px; white-space:nowrap; line-height:1.05;
+  font-size:clamp(13px,1.15vw,18px);
+}
 #capital aside { display:flex; flex-direction:column; gap:clamp(6px,1.5dvh,18px); align-self:flex-end; margin:12px 0 }
 #capital aside button { flex-direction:column; font-size:clamp(13px,1.08vw,18px); gap:3px; width:4.8em; height:4.8em; border-radius:50% }
 #capital footer { align-items:flex-end }
@@ -44,6 +55,12 @@
 }
 @media(max-height:560px) {
   #capital { padding-block:12px }
+  #capital .home-rail { top:max(78px,24%); gap:8px }
+  #capital .home-rail > button {
+    width:4.7em; min-width:60px; height:50px; min-height:48px;
+    padding:3px 5px 4px; font-size:13px;
+  }
+  #capital .home-rail > button svg { width:18px; height:18px }
   #capital aside { margin:4px 0; gap:4px }
   #capital aside button { width:clamp(44px,13dvh,52px); height:clamp(44px,13dvh,52px); font-size:12px; gap:1px }
   #capital nav button { height:70px; width:92px; font-size:14px; gap:4px }

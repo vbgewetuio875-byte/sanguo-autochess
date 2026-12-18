@@ -193,8 +193,7 @@ export function createHome(options) {
   root.hidden = true;
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span>${meter}</div></header>
-    ${action("activity","活动")}
-    ${action("affection","红颜阁")}
+    <div class="home-rail">${action("activity","活动")}${action("affection","红颜阁")}</div>
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
     <footer>${action("story","剧情模式")}
     <nav>${action("formation","武将编队")}${action("train","武将养成")}${action("recruit","武将招募")}</nav></footer>`;
