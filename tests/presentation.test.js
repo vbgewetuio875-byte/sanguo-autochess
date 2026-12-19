@@ -29,7 +29,7 @@ import {
 } from "../src/ui/sfx.js";
 import { createPresentationCoordinator } from "../src/ui/presentation.js";
 import { createPlaybackController } from "../src/ui/playback.js";
-import { createFormationView } from "../src/ui/formation.js";
+import { createFormationView, campBondStrip } from "../src/ui/formation.js";
 import { assert, assertDeepEqual, assertEqual, test } from "./runner.js";
 
 function createFakeCanvasContext() {
@@ -960,6 +960,94 @@ test("分层音效", "每位四五星武将的独立编排与视觉命中拍一�
     assert(!arrangements.has(key), id);
     arrangements.add(key);
   }
+});
+
+test("编队缘分", "底部缘分条覆盖空位、无缘分武将，并随席位与副将刷新激活高亮", () => {
+  if (typeof document === "undefined") return;
+  assert(campBondStrip(null).includes("上阵主将后显示缘分"));
+  assert(campBondStrip({ name: "黄巾统领", bonds: [] }).includes("黄巾统领暂无缘分"));
+
+  const root = document.createElement("div");
+  const view = createFormationView(
+    root,
+    {
+      onAssign() {},
+      onRemove() {},
+      onSwapReserves() {},
+      onSeedChange() {},
+      onResetDefault() {},
+      onClear() {},
+      onStartBattle() {}
+    },
+    { basePath: "../", getData: () => ({ playerXP: 1900 }) }
+  );
+  const strip = () => root.querySelector(".camp-bonds");
+  const bond = (title) => strip().querySelector(`[data-bond="${title}"]`);
+
+  view.setState({
+    formation: {
+      starters: [
+        { mainId: null, deputyIds: [] },
+        { mainId: "zhugeliang", deputyIds: [] },
+        { mainId: null, deputyIds: [] }
+      ],
+      reserves: []
+    }
+  });
+  assertEqual(strip().classList.contains("is-empty"), true, "空席应显示占位提示");
+  assertEqual(strip().textContent.trim(), "上阵主将后显示缘分");
+
+  view.setState({
+    formation: {
+      starters: [
+        { mainId: "guanyu", deputyIds: [] },
+        { mainId: "zhugeliang", deputyIds: [] },
+        { mainId: "yellowchief", deputyIds: [] }
+      ],
+      reserves: []
+    }
+  });
+  assert(strip().textContent.includes("关羽 缘分"), "选中关羽时应显示其缘分标题");
+  assertEqual(bond("桃园同心").dataset.active, "0", "刘备未上阵时桃园同心应未激活");
+  assert(!bond("桃园同心").classList.contains("is-on"));
+  assertEqual(bond("冷艳锯").dataset.active, "0", "未穿戴青龙偃月刀时装备缘分应未激活");
+
+  view.setState({
+    formation: {
+      starters: [
+        { mainId: "guanyu", deputyIds: ["liubei"] },
+        { mainId: "zhugeliang", deputyIds: [] },
+        { mainId: "yellowchief", deputyIds: [] }
+      ],
+      reserves: []
+    }
+  });
+  assertEqual(bond("桃园同心").dataset.active, "1", "刘备作为副将上阵后桃园同心应激活");
+  assert(bond("桃园同心").classList.contains("is-on"), "已激活缘分应带高亮样式");
+  assert(strip().textContent.includes("关羽 缘分 1/6"));
+
+  root.querySelector('[data-seat="1"]').click();
+  assertEqual(strip().getAttribute("aria-label"), "诸葛亮的缘分");
+  assert(bond("隆中对"), "切换席位后应显示诸葛亮缘分");
+  assertEqual(bond("隆中对").dataset.active, "1", "刘备仍在全队中时，诸葛亮的隆中对应保持激活");
+  assert(bond("隆中对").classList.contains("is-on"));
+
+  view.setState({
+    formation: {
+      starters: [
+        { mainId: "guanyu", deputyIds: [] },
+        { mainId: "zhugeliang", deputyIds: [] },
+        { mainId: "yellowchief", deputyIds: [] }
+      ],
+      reserves: []
+    }
+  });
+  assertEqual(bond("隆中对").dataset.active, "0", "卸下刘备后隆中对应立即变为未激活");
+  assert(!bond("隆中对").classList.contains("is-on"));
+
+  root.querySelector('[data-seat="2"]').click();
+  assertEqual(strip().textContent.trim(), "黄巾统领暂无缘分");
+  assertEqual(strip().querySelectorAll(".camp-bond").length, 0);
 });
 
 test("分层音效", "满音量叠放雷击时，双声道都有输出并保留峰值余量", async () => {
