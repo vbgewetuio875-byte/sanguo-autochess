@@ -185,7 +185,8 @@ export function runBattle({
   seed = 20261212,
   heroMap = HERO_MAP,
   enemyHeroMap = heroMap,
-  maxRounds = MAX_ROUNDS
+  maxRounds = MAX_ROUNDS,
+  assist = []
 }) {
   if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > 1000) {
     throw new Error(`最大回合数参数非法：${maxRounds}（须为 1–1000 的整数）`);
@@ -203,7 +204,7 @@ export function runBattle({
     throw new Error(`敌方编队非法：${enemyCheck.errors.join("；")}`);
   }
 
-  heroMap = battleRoster(heroMap, playerFormation);
+  heroMap = battleRoster(heroMap, playerFormation, assist);
   const rng = createRng(seed);
   const events = [];
 

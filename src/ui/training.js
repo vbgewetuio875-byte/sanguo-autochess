@@ -6,7 +6,7 @@ import { getPortraitUrl, renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
 import { awakening, ULTIMATE, AWAKEN_COSTS, STATS, LIMIT, trainedHero, trainingMap, quote, trainLuzhi } from "../core/training.js";
 
-export function openTraining(id, getData, change, initialSlot = null, onGuide = null, formation = null) {
+export function openTraining(id, getData, change, initialSlot = null, onGuide = null, formation = null, assist = []) {
   let showingBonds = initialSlot === "bonds";
   let slot = showingBonds ? null : initialSlot;
   let showingTiers = false;
@@ -20,7 +20,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
     const rank = data.ranks[id];
     const preview = onGuide ? trainLuzhi(data) : null;
     const base = trainingMap(data)[id];
-    const ids = formationIds(formation);
+    const ids = formationIds(formation, assist);
     const result = resolveBonds(base, ids);
     const h = {...base, stats:result.stats};
     const {bonds,totals} = result;
@@ -51,7 +51,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
         <span>银两 <b>${data.silver}</b> ${slot || showingTiers || showingBonds ? "" : `　经验卷 <b>${data.scrolls}</b>　兵书 <b>${data.books}</b>`}</span>
         <button data-gear>${slot || showingTiers || showingBonds ? "返回养成" : "装备"}</button>
         <button data-close aria-label="关闭养成">×</button></header>
-      ${showingBonds ? bondView(base,ids,data,result) : showingTiers ? `<div class="training-grid awaken">
+      ${showingBonds ? bondView(base,ids,data,result,assist) : showingTiers ? `<div class="training-grid awaken">
         <section>
           <div class="training-head"><div class="rank-picture"><img src="${getPortraitUrl(id) || "./assets/portraits/" + id + ".png"}" alt="">${renderQualityFrameSvg(h.stars)}</div>
             <div><h2>${h.name} · ${tier} 阶</h2><b>${"◆".repeat(tier)}</b>${"◇".repeat(cap-tier)}<br>持有碎片 ${shards}</div></div>
@@ -83,7 +83,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
           ${button("skill", "研习技能", "兵书")}
         </section>
       </div>`}
-      <footer role="status">${message || (showingBonds ? "首发、后备和副将均算同阵。装备须本人穿戴。缘分只提升本人属性，副将仅提供技能。" : showingTiers ? "仅消耗本武将碎片。主将获得属性与技能提升，副将提供升阶后的技能。" : slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备与缘分加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
+      <footer role="status">${message || (showingBonds ? "首发、后备、副将和助战均算同阵。装备须本人穿戴。缘分只提升本人属性，副将仅提供技能，助战不进入战斗。" : showingTiers ? "仅消耗本武将碎片。主将获得属性与技能提升，副将提供升阶后的技能。" : slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备与缘分加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
     if (preview) {
       panel.querySelector("select").disabled = true;
       panel.querySelectorAll("header button").forEach(b => b.hidden = true);

@@ -18,7 +18,6 @@
 .camp header,.camp nav,.camp-body,.camp aside { display:flex; align-items:center; justify-content:center; gap:var(--g) }
 .camp header { padding:var(--g) 3vw; justify-content:space-between; background:#081421a3; border-bottom:1px solid #b38a4e66 }
 .camp header>button { padding:0 16px; flex-shrink:0 }
-.camp [data-cmd=battle] { background:linear-gradient(#b44527,#6f1713); border-color:#ffc477 }
 .camp .tile { position:relative; width:var(--size); height:var(--size); overflow:hidden; font-size:clamp(17px,3dvh,26px); padding-bottom:14px }
 .camp nav .tile { width:var(--seat); height:var(--seat) }
 .tile img,.tile svg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
@@ -32,10 +31,29 @@
 .commander .bust { max-height:87%; mask-image:linear-gradient(#000 76%,transparent) }
 .commander strong,.commander small { background:linear-gradient(90deg,transparent,#061328eb 15% 85%,transparent); padding:1px 28px; text-shadow:0 1px 5px #000 }
 .commander strong { font-size:clamp(17px,2.8dvh,28px) }
-.camp-tools:not([hidden]) { position:absolute; top:calc(var(--seat) + var(--g)*2); right:2%; background:#102438; border:1px solid #bc9859; display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:12px; border-radius:12px; z-index:3 }
-.camp-tools label { grid-column:1/-1 }
-.camp-tools input { width:140px; height:44px }
 .camp-pool { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:8px; margin-top:10px }
+.assist-modal { width:min(92vw, 520px) }
+.assist-hint { margin:10px 0 0; color:#d8c7a3; font:14px/1.45 STKaiti,KaiTi,serif }
+.assist-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-top:12px }
+.assist-modal .assist-slot {
+  position:relative; width:100%; height:auto; aspect-ratio:1; min-width:44px; min-height:44px;
+  overflow:hidden; padding:0 0 16px; color:#ffe7b9; font:inherit; font-weight:bold;
+  background:linear-gradient(#213746f5,#0a1926f5); border:1px solid #bb9968; border-radius:7px;
+  box-shadow:0 3px 10px #030d1c88,inset 0 0 0 2px #0b1827,inset 0 0 0 3px #ad895244;
+}
+.assist-modal .assist-slot img, .assist-modal .assist-slot svg {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+}
+.assist-modal .assist-slot span {
+  position:absolute; bottom:0; left:0; width:100%;
+  font:clamp(11px,1.85dvh,16px)/1.28 system-ui; background:#06101ce6; color:#ffdfa1;
+}
+.assist-slot.is-locked { opacity:.92 }
+.assist-modal .assist-slot svg { padding:10%; object-fit:contain }
+@media(max-height:480px) {
+  .assist-grid { gap:6px; margin-top:8px }
+  .assist-hint { font-size:12px; margin-top:6px }
+}
 .camp-pool button { padding:5px; display:flex; flex-direction:column; align-items:center; gap:4px; background:#162638; color:white; height:auto }
 .camp-pool img { width:82px; max-width:100% }
 .camp-pool span { font-size:11px; white-space:normal }
@@ -54,7 +72,6 @@
   .camp nav .tile { min-width:0; min-height:0; padding-bottom:10px; font-size:16px }
   .camp nav .tile span { font-size:clamp(9px,2.7vw,12px) }
   .camp-body { width:96vw }
-  .camp-tools:not([hidden]) { top:calc(max(44px,var(--seat)) + 12px) }
   .commander strong,.commander small { padding:2px 12px; font-size:14px }
   .camp .tile b { font-size:13px }
   .camp .tile span { font-size:11px }

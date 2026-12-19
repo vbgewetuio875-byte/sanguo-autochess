@@ -164,7 +164,7 @@ test("存档迁移","跨存储迁移保留头像、编队、签到、养成、�
     stages:{"yellow-1":{cleared:true,day:"2026-12-01",attempts:4}}},first);
   const f=createEmptyFormation();
   f.starters[0].mainId="guanyu";
-  assert(saveFormation(f,{storage:first,seed:919}).ok);
+  assert(saveFormation(f,{storage:first,seed:919,assist:["liubei"]}).ok);
   const file=source.exportFile(0,slot.id);
   const other=memory(), destination=profiles(other);
   assertEqual(destination.inspect(file).name,"秋水");
@@ -176,6 +176,7 @@ test("存档迁移","跨存储迁移保留头像、编队、签到、养成、�
   assertEqual(JSON.stringify(loadTraining(target)),JSON.stringify(loadTraining(first)));
   assertEqual(loadFormation({storage:target}).seed,919);
   assertEqual(loadFormation({storage:target}).formation.starters[0].mainId,"guanyu");
+  assertEqual(loadFormation({storage:target}).assist[0],"liubei");
 });
 
 test("存档迁移","空白开局、坏文件、版本错误、预览后被占用均不覆盖",()=>{

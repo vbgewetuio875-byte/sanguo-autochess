@@ -1,4 +1,4 @@
-import { playerProgress, formationUnlocked } from "../src/core/player.js";
+import { ASSIST_LEVELS, MAX_LEVEL, playerProgress, formationUnlocked } from "../src/core/player.js";
 import { assert, assertEqual, test } from "./runner.js";
 import { normalizeTraining } from "../src/core/training.js";
 import { beginStage, BOSS, ELITE, VANGUARD, BARRICADE, PROLOGUE, remaining, settleBattle } from "../src/core/stages.js";
@@ -56,18 +56,27 @@ test("玩家等级", "首通、重复胜利经验升档，败平及自由战斗�
   assertEqual(playerProgress(second).level, 2);
 });
 
-test("玩家等级", "逐级核验全部主副将位，20级封顶，坏档回退", () => {
+test("玩家等级", "逐级核验全部主副将位与助战位，60级封顶，坏档回退", () => {
   let data = normalizeTraining({ playerXP: -100 });
-  for (let i = 0; i <= 42; i++) {
-    const level = Math.min(20, 1 + Math.floor(i / 2));
+  for (let i = 0; i <= 120; i++) {
+    const xp = Math.min((MAX_LEVEL - 1) * 100, i * 50);
+    const level = 1 + Math.floor(xp / 100);
     const limits = playerProgress(data);
     assertEqual(limits.level, level);
     assertEqual(limits.deputies, Math.min(3, Math.floor(level / 5)));
     assertEqual(limits.reserves, level < 8 ? 0 : level < 13 ? 1 : level < 18 ? 2 : 3);
+    assertEqual(limits.assists, ASSIST_LEVELS.filter(n => level >= n).length);
+    assert(Number.isFinite(limits.level) && limits.level >= 1 && limits.level <= MAX_LEVEL);
+    assert(!String(limits.label).includes("NaN"));
     data = normalizeTraining(settleBattle(data, "player", PROLOGUE).next);
   }
-  assertEqual(data.playerXP, 1900);
+  assertEqual(MAX_LEVEL, 60);
+  assertEqual(data.playerXP, 5900);
+  assertEqual(playerProgress(data).level, 60);
+  assert(playerProgress(data).label.includes("已满级"));
   assertEqual(normalizeTraining({ playerXP: 1.5 }).playerXP, 0);
+  assertEqual(normalizeTraining({ playerXP: 99999 }).playerXP, 5900);
+  assertEqual(playerProgress({ playerXP: 1900 }).level, 20);
 });
 
 test("玩家等级", "后备与首发同样受副将限制", () => {

@@ -28,21 +28,21 @@ export function placeStrategist() {
   return assignHeroToSlot(createEmptyFormation(), "starters", 0, "main", 0, "zhugeliang").formation;
 }
 
-export function firstEncounter(heroMap = HERO_MAP, playerFormation = placeStrategist()) {
+export function firstEncounter(heroMap = HERO_MAP, playerFormation = placeStrategist(), assist = []) {
   const enemyFormation = createEmptyFormation();
   Object.keys(PATROL).forEach((id, i) => { enemyFormation.starters[i].mainId = id; });
-  return runBattle({ heroMap, enemyHeroMap: PATROL, playerFormation, enemyFormation, seed: 2026 });
+  return runBattle({ heroMap, enemyHeroMap: PATROL, playerFormation, enemyFormation, seed: 2026, assist });
 }
 
 // 第二关使用实际编队，两名追兵的强度按未养成的卢植单独上阵设计。
-export function pursuitEncounter(heroMap, playerFormation) {
+export function pursuitEncounter(heroMap, playerFormation, assist = []) {
   const enemyFormation = createEmptyFormation();
   const enemies = {};
   Object.values(PATROL).forEach((unit, i) => {
     enemyFormation.starters[i].mainId = unit.id;
     enemies[unit.id] = { ...unit, stats: { ...unit.stats, might: 43, troops: 235 } };
   });
-  return runBattle({ heroMap, enemyHeroMap: enemies, playerFormation, enemyFormation, seed: 2027 });
+  return runBattle({ heroMap, enemyHeroMap: enemies, playerFormation, enemyFormation, seed: 2027, assist });
 }
 
 export const MAGE = {
@@ -191,8 +191,8 @@ function strategist(owned) {
   return guest;
 }
 
-export function chapterEncounter(key, heroMap, playerFormation) {
-  if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation);
+export function chapterEncounter(key, heroMap, playerFormation, assist = []) {
+  if (key === PURSUIT) return pursuitEncounter(heroMap, playerFormation, assist);
   if (!Object.hasOwn(encounters, key)) throw new Error("未知关卡");
   const { seed, units: enemies } = encounters[key];
   if (key === BOSS) {
@@ -202,5 +202,5 @@ export function chapterEncounter(key, heroMap, playerFormation) {
   const enemyFormation = createEmptyFormation();
   enemies.forEach((unit, i) => { enemyFormation.starters[i].mainId = unit.id; });
   return runBattle({ heroMap, playerFormation, enemyFormation,
-    enemyHeroMap: Object.fromEntries(enemies.map(u => [u.id, u])), seed });
+    enemyHeroMap: Object.fromEntries(enemies.map(u => [u.id, u])), seed, assist });
 }

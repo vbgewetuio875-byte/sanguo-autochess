@@ -2732,7 +2732,6 @@ input {
 .bond-card b { font-size:15px }
 .training .bond-card img,.bond-card i { width:46px; height:46px; border:1px solid #b59560; border-radius:8px; object-fit:cover }
 .bond-card i { display:grid; place-items:center; font:24px KaiTi,serif; color:#cab48d }
-.camp-tools:not([hidden]) { max-height:calc(100dvh - 90px); overflow:auto }
 @media(max-width:610px) {
   .bond-grid { grid-template-columns:1fr }
   .bond-totals { grid-template-columns:1fr 1fr }

@@ -54,9 +54,13 @@ export const BONDS = Object.fromEntries(Object.entries(roster).map(([owner, entr
   })];
 }));
 
-export function formationIds(formation) {
+export function formationIds(formation, assist = []) {
   const squads = [...(formation?.starters || []), ...(formation?.reserves || [])];
-  return new Set(squads.filter(s=>s?.mainId).flatMap(s=>[s.mainId,...(s.deputyIds || [])]));
+  const ids = new Set(squads.filter(s=>s?.mainId).flatMap(s=>[s.mainId,...(s.deputyIds || [])]));
+  for (const id of Array.isArray(assist) ? assist : []) {
+    if (typeof id === "string" && id) ids.add(id);
+  }
+  return ids;
 }
 
 export function resolveBonds(hero, ids) {
@@ -72,8 +76,8 @@ export function resolveBonds(hero, ids) {
 }
 
 // 仅处理玩家养成表，固定敌人和测试基础模板不变。援军替换完成后按最终编队计算。
-export function battleRoster(map, formation) {
-  const ids = formationIds(formation);
+export function battleRoster(map, formation, assist = []) {
+  const ids = formationIds(formation, assist);
   const result = {...map};
   for (const id of ids) {
     const hero = map[id];

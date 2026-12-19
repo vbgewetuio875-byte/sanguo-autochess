@@ -2,6 +2,7 @@ import { claimDay } from "./core/checkin.js";
 import { showFinale } from "./ui/finale.js";
 import { hasChapter1Story, showChapter1Story } from "./ui/chapter1-story.js?v=gz1";
 import { dialogue, guideButton, stageMenu, stageTitle, chapterName } from "./ui/guide.js";
+import { assignAssist, normalizeAssist, removeAssist } from "./core/assist.js";
 import { playerProgress, formationUnlocked } from "./core/player.js";
 import { startViewport } from "./ui/viewport.js";
 import { createHome } from "./ui/home.js";
@@ -34,7 +35,7 @@ import {
 } from "./core/rules.js";
 import { runBattle } from "./core/battle.js";
 import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
-import { createFormationView } from "./ui/formation.js?v=bonds2";
+import { createFormationView } from "./ui/formation.js?v=assist1";
 import { createBattlefieldView } from "./ui/battlefield.js";
 import { createPlaybackController } from "./ui/playback.js?v=qiao3";
 import { portraitTierMap } from "./core/affection.js";
@@ -92,6 +93,11 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   const settled = new WeakMap();
   const loaded = loadFormation({ storage, heroMap: HERO_MAP });
   let currentFormation = loaded.restored ? availableFormation(loaded.formation) : createEmptyFormation();
+  let currentAssist = normalizeAssist(loaded.assist, {
+    formation: currentFormation,
+    heroMap: playerMap,
+    data: training
+  });
   let currentSeed = sanitizeSeed(loaded.seed, DEFAULT_SEED);
   let currentSaveStatus = loaded.saveStatus;
   let currentSaveDetail = "";
@@ -187,7 +193,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       enemyFormation: PRESET_ENEMY_FORMATION,
       seed: currentSeed,
       heroMap: playerMap,
-      enemyHeroMap: HERO_MAP
+      enemyHeroMap: HERO_MAP,
+      assist: currentAssist
     });
     showMode("battle");
     playback.loadBattle(result, true);
@@ -283,7 +290,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     const res = saveFormation(currentFormation, {
       storage,
       seed: currentSeed,
-      heroMap: HERO_MAP
+      heroMap: HERO_MAP,
+      assist: currentAssist
     });
     currentSaveStatus = res.status;
     currentSaveDetail = res.ok ? "" : res.error || "保存未生效";
@@ -309,7 +317,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       const notice = action + (saved ? "，已保存" : "，存储不可用，仅本次会话生效");
       formationView.setState({ selectedHeroId: id, activeFilter: "all", notice, noticeType: saved ? "success" : "warn" });
       return notice;
-    }, slot, null, currentFormation);
+    }, slot, null, currentFormation, currentAssist);
   }
 
   const formationView = createFormationView(formationRoot, {
@@ -326,7 +334,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
         role,
         slotIndex,
         heroId,
-        HERO_MAP
+        HERO_MAP,
+        currentAssist
       );
       if (!res.ok) {
         formationView.setState({ notice: res.reason, noticeType: "error" });
@@ -432,6 +441,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       const saveRes = persistCurrentFormation();
       formationView.setState({
         formation: currentFormation,
+        assist: currentAssist,
         saveStatus: currentSaveStatus,
         saveDetail: currentSaveDetail,
         notice: saveRes.ok ? "已清空我方所有首发与后备席位。" : `已清空席位（${saveRes.error}）`,
@@ -439,11 +449,52 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       });
     },
 
-    onStartBattle: startFreeBattle
+    onStartBattle: startFreeBattle,
+    onAssistAssign(slot, heroId) {
+      sfx.unlock();
+      const res = assignAssist(currentAssist, slot, heroId, {
+        formation: currentFormation,
+        heroMap: playerMap,
+        data: training
+      });
+      if (!res.ok) {
+        formationView.setState({ notice: res.reason, noticeType: "error" });
+        return;
+      }
+      currentAssist = res.assist;
+      const saveRes = persistCurrentFormation();
+      const hero = HERO_MAP[heroId];
+      formationView.setState({
+        formation: currentFormation,
+        assist: currentAssist,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: (saveRes.ok ? "" : `（${saveRes.error}）`) + `已将 ${hero.name} 放入助战第 ${slot + 1} 位。`,
+        noticeType: saveRes.ok ? "success" : "warn"
+      });
+    },
+    onAssistRemove(slot) {
+      const res = removeAssist(currentAssist, slot);
+      if (!res.ok) {
+        formationView.setState({ notice: res.reason, noticeType: "error" });
+        return;
+      }
+      currentAssist = res.assist;
+      const saveRes = persistCurrentFormation();
+      formationView.setState({
+        formation: currentFormation,
+        assist: currentAssist,
+        saveStatus: currentSaveStatus,
+        saveDetail: currentSaveDetail,
+        notice: saveRes.ok ? "已卸下助战武将。" : `已卸下助战武将（${saveRes.error}）`,
+        noticeType: saveRes.ok ? "info" : "warn"
+      });
+    }
   }, { playerMap, getData: () => training });
 
   formationView.setState({
     formation: currentFormation,
+    assist: currentAssist,
     seed: currentSeed,
     saveStatus: currentSaveStatus,
     saveDetail: currentSaveDetail,
@@ -677,7 +728,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     sfx.unlock();
     const next = beginStage(training, key, today(), Date.now());
     if (next === training) return home.show();
-    storyResult = chapterEncounter(key, playerMap, currentFormation);
+    storyResult = chapterEncounter(key, playerMap, currentFormation, currentAssist);
     storyKey = key;
     training = next;
     progress(null);
