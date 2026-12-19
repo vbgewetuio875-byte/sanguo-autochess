@@ -122,7 +122,7 @@ export function profiles(store) {
       const name = validate(input);
       if (read(index)) throw new Error("该位置已有存档，请先删除旧档");
       const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
-      store.setItem(keys[index], JSON.stringify({ id, name, values: { [TRAINING_KEY]: JSON.stringify({ owned: [], gear: {}, guide: "first" }) } }));
+      store.setItem(keys[index], JSON.stringify({ id, name, values: { [TRAINING_KEY]: JSON.stringify({ owned: [], gear: {}, guide: "first", homeHero: "luzhi" }) } }));
       return { id, name };
     },
     remove(index, id) {

@@ -7,6 +7,28 @@ import { HEROES, HERO_MAP } from "./heroes.js";
 
 export const LIMIT = { level: 60, skill: 10 };
 export const STATS = { might: "武力", intellect: "智力", command: "统率", troops: "兵力" };
+export const DEFAULT_HOME_HERO = "luzhi";
+export const HOME_HERO_MIN_STARS = 4;
+
+export function isHomeHeroId(heroId) {
+  const hero = typeof heroId === "string" ? HERO_MAP[heroId] : null;
+  return Boolean(hero && hero.stars >= HOME_HERO_MIN_STARS);
+}
+
+export function resolveHomeHero(data) {
+  return isHomeHeroId(data?.homeHero) ? data.homeHero : DEFAULT_HOME_HERO;
+}
+
+export function homeHeroChoices(data) {
+  const owned = Array.isArray(data?.owned) ? data.owned : [];
+  return HEROES.filter(hero => owned.includes(hero.id) && hero.stars >= HOME_HERO_MIN_STARS);
+}
+
+export function setHomeHero(data, heroId) {
+  if (!data || !homeHeroChoices(data).some(hero => hero.id === heroId)) return data;
+  if (data.homeHero === heroId) return data;
+  return { ...data, homeHero: heroId };
+}
 
 // 每级武、智、统、兵；各技能效果每级增加的百分点。触发率和自损比例不变。
 const curves = {
@@ -108,7 +130,7 @@ export function normalizeTraining(data) {
   return { checkin: normalizeCheckin(data?.checkin), guide: catchUp ? "oath" : ["oath", "wear", "forge", "study", "fourth", "first", "victory", "home", "draw", "arrival", "formation", "story", "train", "third"].includes(data?.guide) ? data.guide : null,
     ...roster, ...progress, ...equipment, silver: count(data?.silver, 5000),
     prologueCleared: progress.stages[PROLOGUE]?.cleared === true, scrolls: count(data?.scrolls, 30), books: count(data?.books, 12), ranks,
-    affection: normalizeAffection(data?.affection) };
+    affection: normalizeAffection(data?.affection), homeHero: resolveHomeHero(data) };
 }
 
 export function trainedHero(id, { level, skill: rank, tier = 0 }) {
