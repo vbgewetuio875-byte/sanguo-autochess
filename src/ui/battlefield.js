@@ -606,7 +606,12 @@ export function createBattlefieldView(stageEl, options = {}) {
               <div class="modal-status-line">
                 当前状态：${renderStatusChips(unit) || `<span class="muted-inline">无一次性状态</span>`}
               </div>
-              <div class="modal-status-line">装备：${(unit.gearNames || []).join("、") || "未穿戴特效装备"}</div>
+              <div class="modal-status-line">装备：${(unit.gearNames || []).length
+                ? (unit.gearNames || []).map((name, index) => {
+                    const effect = (unit.gearEffects || [])[index];
+                    return effect ? `${name}（${effect}）` : name;
+                  }).join("；")
+                : "未穿戴特效装备"}</div>
             </div>
           </div>
 

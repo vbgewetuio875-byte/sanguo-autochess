@@ -11,8 +11,10 @@ import {
   gearDodge,
   gearIgnoresDodge,
   modifyDamage,
-  sortTurnOrder
-} from "./gear-effects.js";
+  preventFatalGear,
+  sortTurnOrder,
+  tryConfuse
+} from "./gear-effects.js?v=gear3";
 // 最多 3v3 回合制自动战斗核心引擎（含后备 FIFO 顺序补位、独立 unitId 与确定性事件流）
 
 import { HERO_MAP, SKILL_TYPES, getHeroById } from "./heroes.js";
@@ -36,7 +38,7 @@ import {
   triggerDeathCounterIfApplicable,
   tryRollAttackSkill,
   tryTriggerCounterOnDamaged
-} from "./skills.js";
+} from "./skills.js?v=gear3";
 
 function tyrant(unit, passive) {
   return passive.tier === 5 && unit.hp * 2 <= unit.maxHp;
@@ -119,6 +121,7 @@ function snapshotUnit(unit) {
     nextTakenReduction: unit.nextTakenReduction,
     gearShield: unit.gearShield || 0,
     gearNames: [...(unit.gearNames || [])],
+    gearEffects: [...(unit.gearEffects || [])],
     skipTurns: unit.skipTurns || 0,
     skills: {
       [SKILL_TYPES.ATTACK]: unit.skills[SKILL_TYPES.ATTACK]
@@ -378,6 +381,12 @@ export function runBattle({
         targetId: attacker.id, targetName: attacker.name, gearName: dodgeGear,
         detail: "闪避本次攻击", dodged: true
       });
+      if (dodgeGear === "绝影" && target.alive && attacker.alive) {
+        applyDamage({
+          attacker: target, target: attacker, multiplier: 0.4, statKey: "might",
+          source: "counter", skillName: "绝影", round, chaining: true
+        });
+      }
       return 0;
     }
 
@@ -417,7 +426,7 @@ export function runBattle({
         rawDamage: fixedDamage, dealBonus: 0, dealPenalty: 0, command: target.command,
         commandReduction: 0, takenReduction: 0, reduction: 0, damage: Math.max(1, Math.round(fixedDamage))
       };
-    const geared = modifyDamage({ attacker, target, source, skillName, calc, rng, element });
+    const geared = modifyDamage({ attacker, target, source, skillName, calc, rng, element, events, round });
     calc.damage = geared.damage;
 
     if (usedDealBonus > 0 || usedDealPenalty > 0) {
@@ -466,6 +475,7 @@ export function runBattle({
     }
     const actualDamage = Math.min(target.hp, damage);
     target.hp = Math.max(0, target.hp - actualDamage);
+    if (target.hp <= 0) preventFatalGear(target, events, round);
 
     events.push({
       type: "damage",
@@ -555,7 +565,7 @@ export function runBattle({
     // 回合初快照当前场上存活单位，按生效统率降序，同统率按六席固定顺序；
     // 本回合中新入场的替补不在本次 turnOrder 快照内，下回合起参与排序。
     applyRoundGear({
-      units: activeUnits, events, round, applyDamage,
+      units: activeUnits, events, round, applyDamage, rng,
       onDefeat: (unit, currentRound) => {
         triggerDeathCounterIfApplicable({ defender: unit, units: activeUnits, events, round: currentRound });
         tryDeployReserve(unit, currentRound);
@@ -597,9 +607,9 @@ export function runBattle({
 
     function confuse(actor, target, skill, chance) {
       if (!target.alive || skill.tier !== 5 || !rng.roll(chance)) return;
-      target.confused = true;
-      events.push({type:"confusion",round,targetId:target.id,targetName:target.name,
-        actorId:actor.id,actorName:actor.name,skillName:skill.name,active:true});
+      tryConfuse(target, events, round, {
+        actorId:actor.id,actorName:actor.name,skillName:skill.name
+      });
     }
 
     function takeAction(actor, target) {
@@ -613,7 +623,8 @@ export function runBattle({
           return basicAttack(actor,target);
         }
       }
-      applyPreActionGear({ actor, target, rng, events, round });
+      target = applyPreActionGear({ actor, target, rng, events, round, applyDamage, units: activeUnits }) || target;
+      if (!actor.alive) return;
       if (!target.alive) {
         target = selectTarget(actor, activeUnits);
         if (!target) {

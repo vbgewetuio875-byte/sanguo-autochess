@@ -4,7 +4,7 @@ import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
 import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
 import { ASSIST_LEVELS, DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
-import { TYPES, equipped } from "../core/equipment.js";
+import { TYPES, equipped } from "../core/equipment.js?v=gear3";
 import { canAssignHeroToSlot, createEmptyFormation } from "../core/rules.js";
 import { STATS } from "../core/training.js";
 
@@ -193,7 +193,8 @@ export function createFormationView(root, actions, options = {}) {
     }).join("");
     const gear = Object.entries(TYPES).map(([type,t]) => {
       const item = main && data.gear && equipped(data, main.id, type);
-      return `<button class="tile" data-gear-type="${type}" aria-label="${t.name}">
+      const detail = item?.effect ? `${item.name}：${item.effect}` : t.name;
+      return `<button class="tile" data-gear-type="${type}" aria-label="${detail}" title="${detail}">
         ${!main ? "" : item ? `${icon(item)}<b class="gear-rank">+${data.gear[item.id].level}</b><span>${item.name}</span>` : "＋<span>" + t.name + "</span>"}</button>`;
     }).join("");
     root.innerHTML = `<div class="camp">
