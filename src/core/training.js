@@ -169,12 +169,13 @@ export function trainedHero(id, { level, skill: rank, tier = 0 }) {
 }
 
 export function trainingMap(data) {
-  const map = Object.fromEntries(HEROES.filter(h => data.owned.includes(h.id)).map(({ id }) => [id, {...trainedHero(id, data.ranks[id]), worn:[]}]));
+  const map = Object.fromEntries(HEROES.filter(h => data.owned.includes(h.id)).map(({ id }) => [id, {...trainedHero(id, data.ranks[id]), worn:[], gear:[]}]));
   for (const item of inventory(data)) {
     const record = data.gear[item.id];
     if (record?.owner && map[record.owner]) {
       map[record.owner].stats[item.stat] += bonus(item, record.level);
       map[record.owner].worn.push(item.template);
+      map[record.owner].gear.push({ template: item.template, name: item.name, level: record.level, effect: item.effect });
     }
   }
   return map;

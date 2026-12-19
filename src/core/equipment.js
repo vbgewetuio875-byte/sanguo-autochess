@@ -3,23 +3,73 @@ import { HERO_MAP } from "./heroes.js";
 export const MAX_GEAR = 30;
 export const TYPES = {
   weapon: { name: "武器", stat: "might", material: "锋芒石", names: ["青锋", "霜华", "赤霄"],
-    rainbow: { legacy: "青龙偃月刀", snake: "丈八蛇矛", twin: "雌雄双股剑", fan: "朱雀羽扇", sky: "方天画戟", heaven: "倚天剑" } },
+    gold: { qinggang: "青釭剑", shuangji: "双铁戟", qixing: "七星宝刀", guding: "古锭刀" },
+    rainbow: { legacy: "青龙偃月刀", snake: "丈八蛇矛", twin: "雌雄双股剑", fan: "朱雀羽扇", sky: "方天画戟", heaven: "倚天剑",
+      liannu: "诸葛连弩", hanbing: "寒冰剑" } },
   armor: { name: "防具", stat: "command", material: "玄铁", names: ["行军袍", "银鳞甲", "金麟铠"],
-    rainbow: { legacy: "青龙铠", tiger: "白虎胄", king: "仁王盾", tortoise: "玄武盾", trigrams: "八卦阵" } },
+    gold: { taiping: "太平要术", mingguang: "明光铠", yulin: "鱼鳞甲" },
+    rainbow: { legacy: "青龙铠", tiger: "白虎胄", king: "仁王盾", tortoise: "玄武盾", trigrams: "八卦阵",
+      tengjia: "藤甲", taipingshu: "太平天书", baiyin: "白银狮子" } },
   mount: { name: "坐骑", stat: "troops", material: "精饲料", names: ["青骢", "踏雪", "照夜白"],
-    rainbow: { dilu: "的卢", jueying: "绝影", legacy: "赤兔", feidian: "爪黄飞电", lion: "照夜玉狮" } },
+    gold: { wuzhui: "乌骓", huangbiao: "黄骠马", baixue: "白雪" },
+    rainbow: { dilu: "的卢", jueying: "绝影", legacy: "赤兔", feidian: "爪黄飞电", lion: "照夜玉狮",
+      baihu: "白鹄", wuyun: "乌云踏雪", kuaihang: "快航", zixing: "紫骍", jingfan: "惊帆" } },
   pouch: { name: "锦囊", stat: "intellect", material: "灵绢", names: ["行策囊", "听风囊", "观星囊"],
-    rainbow: { legacy: "闪电", duel: "决斗", peach: "桃园结义", steal: "顺手牵羊", chencang: "暗度陈仓" } }
+    gold: { dunjia: "遁甲天书", liutao: "六韬", sanlue: "三略" },
+    rainbow: { legacy: "闪电", duel: "决斗", peach: "桃园结义", steal: "顺手牵羊", chencang: "暗度陈仓",
+      tiesuo: "铁索连环", wugu: "五谷丰登", guohe: "过河拆桥", lebu: "乐不思蜀", bingliang: "兵粮寸断", huoshao: "火烧连营" } }
 };
+
+export const EFFECTS = {
+  weapon2: "金色武力加成，无额外战斗特效。",
+  armor2: "金色统率加成，无额外战斗特效。",
+  mount2: "金色兵力加成，无额外战斗特效。",
+  pouch2: "金色智力加成，无额外战斗特效。",
+  weapon2_qinggang: "攻击命中后有 30% 概率追击，造成武力×45% 伤害。",
+  weapon2_shuangji: "攻击命中后追加一次武力×40% 的副击。",
+  weapon2_qixing: "攻击命中后使目标下次输出降低自身武力×25%。",
+  weapon2_guding: "普通攻击与攻击技伤害提高 12%。",
+  armor2_taiping: "入场获得统率×50% 的受击减免。",
+  armor2_mingguang: "受到普通攻击时伤害降低 15%。",
+  armor2_yulin: "受到伤害并存活后回复统率×18% 兵力。",
+  mount2_wuzhui: "开战统率提高 10 点。",
+  mount2_huangbiao: "普通攻击有 18% 概率暴击，伤害提高 30%。",
+  mount2_baixue: "受到普通攻击时有 15% 概率闪避。",
+  pouch2_dunjia: "每回合开始回复智力×15% 兵力。",
+  pouch2_liutao: "攻击前有 25% 概率使目标下次输出降低智力×20%。",
+  pouch2_sanlue: "入场智力提高 8%。",
+  weapon3_liannu: "攻击后有 40% 概率连弩追击，造成 70% 伤害。",
+  weapon3_hanbing: "攻击命中后有 35% 概率冻结目标，使其跳过下次行动并降低下次输出。",
+  armor3_tengjia: "受到普攻与武力伤害降低 35%，受到火攻伤害提高 40%。",
+  armor3_taipingshu: "入场获得智力×80% 护盾，每回合开始回复智力×20% 兵力。",
+  armor3_baiyin: "单次受到的伤害不超过兵力上限的 18%，随后回复该次伤害的 25%。",
+  mount3_baihu: "开战统率提高 18 点，第一回合优先行动。",
+  mount3_wuyun: "攻击有 25% 概率暴击，暴击伤害提高 40%。",
+  mount3_kuaihang: "受到攻击时有 22% 概率闪避。",
+  mount3_zixing: "攻击时无视目标 30% 统率，并提高 12% 伤害。",
+  mount3_jingfan: "入场获得兵力上限 15% 的护盾，首次受击再减免 20%。",
+  pouch3_tiesuo: "造成伤害后，将 30% 伤害传导给另一名敌人。",
+  pouch3_wugu: "每回合开始为己方全体回复智力×18% 兵力。",
+  pouch3_guohe: "攻击前驱散目标护盾与受击减免，并使其下次输出降低智力×30%。",
+  pouch3_lebu: "攻击前有 35% 概率使目标跳过下次行动。",
+  pouch3_bingliang: "敌方受到的治疗降低 50%，每回合开始降低敌方下次输出智力×18%。",
+  pouch3_huoshao: "每回合开始对敌方全体造成智力×35% 火攻并施加灼烧；对藤甲额外造成 40% 伤害。"
+};
+
 // 彩装以固定后缀区分款式，legacy 沿用旧档的类型 + 3，连字符只用于同款实例。
 export const ITEMS = Object.entries(TYPES).flatMap(([key, type]) => {
-  const make = (name, tier, suffix = "") => ({
-    id: key + tier + suffix, type: key, name,
-    quality: "铜银金彩"[tier], tier, stat: type.stat,
-    base: [3, 6, 10, 15][tier], step: [1, 1.2, 1.5, 2][tier]
-  });
+  const make = (name, tier, suffix = "") => {
+    const id = key + tier + suffix;
+    return {
+      id, type: key, name,
+      quality: "铜银金彩"[tier], tier, stat: type.stat,
+      base: [3, 6, 10, 15][tier], step: [1, 1.2, 1.5, 2][tier],
+      effect: EFFECTS[id] || ""
+    };
+  };
   return [
     ...type.names.map((name, tier) => make(name, tier)),
+    ...Object.entries(type.gold).map(([code, name]) => make(name, 2, "_" + code)),
     ...Object.entries(type.rainbow).map(([code, name]) =>
       make(name, 3, code === "legacy" ? "" : "_" + code))
   ];

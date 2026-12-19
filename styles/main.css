@@ -2656,6 +2656,7 @@ input {
 .gear-card h3 { font-size:15px; margin:0 }
 .gear-card b { background:var(--rim); border-radius:5px; color:#161b2a; padding:1px 4px }
 .gear-card strong { font-size:13px }
+.gear-effect { display:block; font-size:12px; line-height:1.35; color:#f3d7a1; font-style:normal }
 .gear-card button { font-size:13px; padding:3px; line-height:1.4 }
 .gear-card button[data-up=equip] { color:#ddedff; background:#203856; border-color:#567498 }
 .gear-card button[data-up=enhance]:enabled { color:#33230b; background:#ffcf80 }

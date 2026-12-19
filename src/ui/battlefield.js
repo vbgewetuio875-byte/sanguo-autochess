@@ -606,6 +606,7 @@ export function createBattlefieldView(stageEl, options = {}) {
               <div class="modal-status-line">
                 当前状态：${renderStatusChips(unit) || `<span class="muted-inline">无一次性状态</span>`}
               </div>
+              <div class="modal-status-line">装备：${(unit.gearNames || []).join("、") || "未穿戴特效装备"}</div>
             </div>
           </div>
 
@@ -813,6 +814,14 @@ export function createBattlefieldView(stageEl, options = {}) {
       case "round_start":
         setCaption(`第 ${ev.round} 回合`, "按统率顺序行动");
         break;
+
+      case "gear_trigger": {
+        const who = ev.targetId || ev.actorId;
+        if (ev.dodged) spawnFloat(ev.actorId, "闪避", "shield");
+        else spawnFloat(who, ev.gearName, ev.dodged ? "shield" : "buff");
+        setCaption(`第 ${ev.round} 回合`, `${ev.actorName} 触发【${ev.gearName}】`);
+        break;
+      }
 
       case "skill_trigger": {
         const el = getUnitEl(ev.actorId);

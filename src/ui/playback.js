@@ -99,7 +99,9 @@ function formatEventLog(ev) {
             ? `发动卖血反击【${ev.skillName}】`
             : ev.source === "control"
               ? `发动控场直伤【${ev.skillName}】`
-              : "发起普攻";
+              : ev.source === "gear"
+                ? `触发装备【${ev.skillName}】`
+                : "发起普攻";
       const hitText = ev.hitIndex ? `（第 ${ev.hitIndex}/${ev.totalHits} 段）` : "";
       const powerTag = ev.powerLabel ? `【${ev.powerLabel}结算】` : "";
       const modParts = [`原始 ${ev.rawDamage}`];
@@ -119,6 +121,11 @@ function formatEventLog(ev) {
         text: `[R${ev.round}] ${ev.actorName}${powerTag}${sourceText}${hitText}命中 ${ev.targetName}（${modParts.join("，")}），实际伤害 ${ev.amount}（剩余兵力 ${ev.hp}/${ev.maxHp}）`
       };
     }
+    case "gear_trigger":
+      return {
+        cls: ev.dodged ? "log-counter" : "log-control",
+        text: `[R${ev.round}] ${ev.actorName} 触发装备【${ev.gearName}】：${ev.detail}${ev.targetName && ev.targetName !== ev.actorName ? "（" + ev.targetName + "）" : ""}`
+      };
     case "heal":
       return {
         cls: "log-heal",

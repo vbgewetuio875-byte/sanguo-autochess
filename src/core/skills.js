@@ -3,6 +3,10 @@
 import { SKILL_TYPES } from "./heroes.js";
 import { STATUS_CAP, computeSafeSelfCost, roundScaled } from "./rules.js";
 
+function scaledHeal(unit, amount) {
+  return Math.max(0, Math.round(amount * (unit?.healFactor ?? 1)));
+}
+
 const COUNTER_ALLOWED_SOURCES = new Set(["normal", "attack", "control"]);
 
 export function triggers(skill, rng, round) {
@@ -242,7 +246,7 @@ export function executePreAttackControl({
       targetName:ally.name, skillName:skill.name };
     events.push({ ...info, type:"skill_trigger", skillId:skill.id, skillType:skill.type, sourceHeroName:hero.name });
     if (heal) {
-      const amount = Math.min(ally.maxHp-ally.hp, roundScaled(actor.intellect,skill.healRatio));
+      const amount = Math.min(ally.maxHp-ally.hp, scaledHeal(ally, roundScaled(actor.intellect,skill.healRatio)));
       ally.hp += amount;
       events.push({ ...info, type:"heal", source:"control", amount, hp:ally.hp, maxHp:ally.maxHp });
     } else {
@@ -394,7 +398,7 @@ export function executePreAttackControl({
       sourceHeroName: hero.name
     });
 
-    const healTargetAmount = roundScaled(actor.command, skill.healRatio);
+    const healTargetAmount = scaledHeal(actor, roundScaled(actor.command, skill.healRatio));
     const missing = Math.max(0, actor.maxHp - actor.hp);
     const actualHeal = Math.min(healTargetAmount, missing);
     actor.hp += actualHeal;
@@ -420,7 +424,7 @@ export function executePreAttackControl({
 
     if (skill.tier === 5) {
       for (const ally of otherAllies) {
-        const amount = Math.min(ally.maxHp - ally.hp, Math.round(healTargetAmount / 2));
+        const amount = Math.min(ally.maxHp - ally.hp, scaledHeal(ally, Math.round(healTargetAmount / 2)));
         ally.hp += amount;
         events.push({ type:"heal", round, actorId:actor.id, actorName:actor.name,
           targetId:ally.id, targetName:ally.name, source:"control", skillName:skill.name,
