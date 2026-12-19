@@ -1012,10 +1012,10 @@ test("编队缘分", "底部只显示缘分名称，空位与无缘分武将保�
   });
   assert(!strip().textContent.includes("关羽 缘分"), "缘分区不应再显示武将名与计数");
   assert(!strip().textContent.includes("同阵"), "缘分区只显示名称，不展示条件");
-  assertEqual(bond("桃园同心").textContent.trim(), "桃园同心");
-  assertEqual(bond("桃园同心").dataset.active, "0", "刘备未上阵时桃园同心应未激活");
-  assert(!bond("桃园同心").classList.contains("is-on"));
-  assertEqual(bond("冷艳锯").dataset.active, "0", "未穿戴青龙偃月刀时装备缘分应未激活");
+  assertEqual(bond("桃园结义").textContent.trim(), "桃园结义");
+  assertEqual(bond("桃园结义").dataset.active, "0", "刘备与张飞未齐阵时桃园结义应未激活");
+  assert(!bond("桃园结义").classList.contains("is-on"));
+  assertEqual(bond("青龙偃月刀").dataset.active, "0", "未穿戴青龙偃月刀时装备缘分应未激活");
 
   view.setState({
     formation: {
@@ -1024,19 +1024,19 @@ test("编队缘分", "底部只显示缘分名称，空位与无缘分武将保�
         { mainId: "zhugeliang", deputyIds: [] },
         { mainId: "yellowchief", deputyIds: [] }
       ],
-      reserves: []
+      reserves: [{ mainId: "zhangfei", deputyIds: [] }]
     }
   });
-  assertEqual(bond("桃园同心").dataset.active, "1", "刘备作为副将上阵后桃园同心应激活");
-  assert(bond("桃园同心").classList.contains("is-on"), "已激活缘分应带高亮样式");
+  assertEqual(bond("桃园结义").dataset.active, "1", "刘备与张飞同时在阵后桃园结义应激活");
+  assert(bond("桃园结义").classList.contains("is-on"), "已激活缘分应带高亮样式");
   assert(!strip().textContent.includes("1/6"));
 
   root.querySelector('[data-seat="1"]').click();
   assertEqual(strip().getAttribute("aria-label"), "诸葛亮的缘分");
-  assert(bond("隆中对"), "切换席位后应显示诸葛亮缘分");
-  assertEqual(bond("隆中对").textContent.trim(), "隆中对");
-  assertEqual(bond("隆中对").dataset.active, "1", "刘备仍在全队中时，诸葛亮的隆中对应保持激活");
-  assert(bond("隆中对").classList.contains("is-on"));
+  assert(bond("三顾茅庐"), "切换席位后应显示诸葛亮缘分");
+  assertEqual(bond("三顾茅庐").textContent.trim(), "三顾茅庐");
+  assertEqual(bond("三顾茅庐").dataset.active, "1", "刘备仍在全队中时，诸葛亮的三顾茅庐应保持激活");
+  assert(bond("三顾茅庐").classList.contains("is-on"));
   assertEqual(strip().querySelectorAll(".camp-bond").length, 6);
   assertEqual(strip().dataset.cols, "3");
 
@@ -1050,13 +1050,12 @@ test("编队缘分", "底部只显示缘分名称，空位与无缘分武将保�
       reserves: []
     }
   });
-  assertEqual(bond("隆中对").dataset.active, "0", "卸下刘备后隆中对应立即变为未激活");
-  assert(!bond("隆中对").classList.contains("is-on"));
+  assertEqual(bond("三顾茅庐").dataset.active, "0", "卸下刘备后三顾茅庐应立即变为未激活");
+  assert(!bond("三顾茅庐").classList.contains("is-on"));
 
   root.querySelector('[data-seat="2"]').click();
-  assertEqual(strip().hidden, true, "无缘分武将应隐藏缘分区");
-  assertEqual(strip().textContent.trim(), "");
-  assertEqual(strip().querySelectorAll(".camp-bond").length, 0);
+  assertEqual(strip().hidden, false, "三星武将也应显示缘分区");
+  assert(bond("黄天号令"), "黄巾统领应显示自身缘分");
 });
 
 test("编队缘分", "长按缘分区显示完整条件与加成，松开后关闭", async () => {
@@ -1108,14 +1107,15 @@ test("编队缘分", "长按缘分区显示完整条件与加成，松开后关�
   pointer("pointerdown");
   await wait(460);
   assertEqual(detail().hidden, false, "长按后应显示缘分详情");
-  assert(detail().textContent.includes("隆中对"));
-  assert(detail().textContent.includes("同阵 · 刘备"));
-  assert(detail().textContent.includes("智力 +5%"));
+  assert(detail().textContent.includes("三顾茅庐"));
+  assert(detail().textContent.includes("刘备"));
+  assert(detail().textContent.includes("智力 +10%"));
   assert(detail().textContent.includes("已激活"));
-  assert(detail().textContent.includes("子龙听令"));
+  assert(detail().textContent.includes("卧龙凤雏"));
+  assert(detail().textContent.includes("庞统"));
+  assert(detail().textContent.includes("待实装"));
   assert(detail().textContent.includes("未激活"));
-  assert(detail().textContent.includes("兵力 +5%"));
-  assertEqual((detail().textContent.match(/待实装/g) || []).length, 1, "待实装缘分只应标注一次状态");
+  assert(detail().textContent.includes("兵力 +10%"));
   pointer("pointerup");
   assertEqual(detail().hidden, true, "松开后应关闭缘分详情");
   root.remove();

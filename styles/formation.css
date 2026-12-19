@@ -123,7 +123,7 @@
   position:absolute; left:50%;
   bottom:calc(max(8px, env(safe-area-inset-bottom, 0px)) + 62px);
   transform:translateX(-50%); z-index:5;
-  width:min(92vw, 440px); max-height:min(56dvh, 340px); overflow:auto;
+  width:min(92vw, 460px); max-height:min(62dvh, 420px); overflow:auto;
   padding:10px 12px; border:1px solid #d4b06a99; border-radius:12px;
   background:#140f0ae8; color:#f3e2b8;
   box-shadow:0 12px 32px #000b;
@@ -131,9 +131,15 @@
 }
 .camp-bond-detail[hidden] { display:none }
 .camp-bond-detail-row {
-  display:grid; grid-template-columns:5.1em minmax(0,1.3fr) auto auto;
-  gap:8px; align-items:center; padding:5px 2px;
+  display:flex; flex-direction:column; gap:3px; padding:6px 2px;
   color:#b7aa90; font:13px/1.35 STKaiti,KaiTi,serif;
+}
+.camp-bond-detail-head {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+  gap:8px; align-items:center;
+}
+.camp-bond-detail-cond, .camp-bond-detail-members {
+  display:block; overflow-wrap:anywhere; word-break:break-word;
 }
 .camp-bond-detail-row + .camp-bond-detail-row { border-top:1px solid #d4b06a33 }
 .camp-bond-detail-row b { font-weight:bold; letter-spacing:.08em }
@@ -141,17 +147,17 @@
 .camp-bond-detail-row small { color:inherit; opacity:.9 }
 @media(max-height:480px) {
   .camp-bonds { bottom:max(4px, env(safe-area-inset-bottom, 0px)); padding:5px 10px 6px; gap:0.12em 0.4em; font-size:13px }
-  .camp-bond-detail { bottom:calc(max(4px, env(safe-area-inset-bottom, 0px)) + 50px); max-height:min(62dvh, 250px); padding:8px 10px }
-  .camp-bond-detail-row { padding:3px 1px; font-size:12px; gap:6px }
+  .camp-bond-detail { bottom:calc(max(4px, env(safe-area-inset-bottom, 0px)) + 50px); max-height:min(70dvh, 280px); padding:8px 10px }
+  .camp-bond-detail-row { padding:4px 1px; font-size:12px; gap:2px }
 }
 @media(max-width:650px) {
   .camp-bonds { width:min(78vw, 360px); letter-spacing:.08em }
   .camp-bonds[data-cols="2"] { width:min(62vw, 260px) }
   .camp-bond-detail { width:min(94vw, 400px) }
-  .camp-bond-detail-row { grid-template-columns:4.6em minmax(0,1.2fr) auto auto; gap:5px; font-size:12px }
+  .camp-bond-detail-row { font-size:12px }
 }
 @media(orientation:portrait) {
   .camp-bonds { width:min(88vw, 380px); bottom:max(12px, env(safe-area-inset-bottom, 0px)) }
   .camp-bonds[data-cols="2"] { width:min(70vw, 280px) }
-  .camp-bond-detail { width:min(94vw, 400px); bottom:calc(max(12px, env(safe-area-inset-bottom, 0px)) + 68px) }
+  .camp-bond-detail { width:min(94vw, 400px); max-height:min(58dvh, 460px); bottom:calc(max(12px, env(safe-area-inset-bottom, 0px)) + 68px) }
 }

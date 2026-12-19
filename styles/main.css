@@ -2726,6 +2726,7 @@ input {
 .bond-grid,.bond-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
 .bond-totals { grid-template-columns:repeat(4,1fr); margin:8px 0; color:#c4d7e8 }
 .bond-card { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; padding:10px; border:1px solid #495773; background:linear-gradient(125deg,#233752,#16253d); border-radius:10px 3px; color:#c4cfdd; line-height:1.55; font-size:13px }
+.bond-card small { overflow-wrap:anywhere }
 .bond-card.lit { background:linear-gradient(125deg,#17504c,#192d3a); border-color:#caaa68 }
 .bond-card :last-child { text-align:right }
 .bond-card:not(.lit) small { color:#aab9ca }
