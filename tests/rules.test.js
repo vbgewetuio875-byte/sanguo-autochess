@@ -84,7 +84,7 @@ test("四维与公式", "普攻武智取高（相等标武/智仅结算一次）
 });
 
 test("编队规则", "技能分布严格为 攻击12/控场15/卖血7/被动4，新默认双方 3+2 编队完全合法且副将零属性加成", () => {
-  assertEqual(HEROES.length, 43);
+  assertEqual(HEROES.length, 52);
   assertEqual(MAX_STARTERS, 3);
   assertEqual(MAX_RESERVES, 3);
   assertEqual(MAX_DEPUTIES, 3);
@@ -94,7 +94,7 @@ test("编队规则", "技能分布严格为 攻击12/控场15/卖血7/被动4，
     assert(isValidFourStats(h.stats), `${h.name} 四维必须合法`);
     counts[h.skill.type] += 1;
   }
-  assertDeepEqual(counts, { attack: 13, control: 18, counter: 7, passive: 5 }, "43 武将类型分布必须为 13/18/7/5");
+  assertDeepEqual(counts, { attack: 16, control: 20, counter: 10, passive: 6 }, "52 武将类型分布必须为 16/20/10/6");
 
   assert(
     validateFormation(DEFAULT_PLAYER_FORMATION, HERO_MAP, { requireAtLeastOneStarter: true }).ok,

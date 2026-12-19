@@ -331,6 +331,7 @@ export function createBattlefieldView(stageEl, options = {}) {
     if (unit.nextDealBonus > 0) {
       chips.push(`<span class="status-chip status-chip-bonus">↑+${unit.nextDealBonus}</span>`);
     }
+    if (unit.sealLabel) chips.push(`<span class="status-chip status-chip-penalty">${unit.sealLabel}</span>`);
     if (unit.skipTurns) chips.push(`<span class="status-chip status-chip-penalty">国色×${unit.skipTurns}</span>`);
     if (unit.fragrant) chips.push('<span class="status-chip status-chip-penalty">易伤35%</span>');
     if (unit.confused) chips.push('<span class="status-chip status-chip-penalty">混乱</span>');
@@ -794,6 +795,18 @@ export function createBattlefieldView(stageEl, options = {}) {
         break;
       }
 
+      case "skill_seal": {
+        const unit = unitById.get(ev.targetId);
+        if (unit) {
+          if (ev.active) {
+            for (const key of ["might","command","intellect","hp","maxHp"]) unit[key]=ev[key];
+          }
+          unit.sealLabel = !ev.active ? "" : ev.all ? "永久全封" : ev.permanent ? "永久封技" : "封技";
+          updateUnitDom(ev.targetId);
+          spawnFloat(ev.targetId,unit.sealLabel || "解封","passive");
+        }
+        break;
+      }
       case "stat_change": {
         const unit = unitById.get(ev.targetId);
         if (unit) {

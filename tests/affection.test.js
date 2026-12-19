@@ -4,7 +4,7 @@ import { normalizeTraining } from "../src/core/training.js";
 import { profiles } from "../src/storage/profiles.js";
 import { TRAINING_KEY, loadTraining, saveTraining } from "../src/storage/training.js";
 import { getPortraitUrl, renderPortraitMarkup, setAffectionPortraitTiers } from "../src/ui/portraits.js";
-import { DATE_STORIES } from "../src/core/affection-stories.js";
+import { BOND_CHAPTERS, DATE_STORIES } from "../src/core/affection-stories.js";
 import {
   AFFECTION_HERO_IDS,
   AFFECTION_TIERS,
@@ -156,7 +156,7 @@ test("好感礼物", "购买扣对应货币，心仪礼物加五成，满级不�
 });
 
 test("好感约会", "每日三次、每人一次，跨日重置，三选一按 60 / 40 / 25 加好感", () => {
-  assertEqual(DATE_STORIES.length, 18);
+  assertEqual(DATE_STORIES.length, 27);
   for (const id of AFFECTION_HERO_IDS) {
     const stories = DATE_STORIES.filter(item => item.heroId === id);
     assertEqual(stories.length, 3, id);
@@ -221,7 +221,7 @@ test("好感约会", "每日三次、每人一次，跨日重置，三选一按 
   assertEqual(completeDate(capped.next, "xiaoqiao", 0, "2026-12-20", "xiaoqiao_2").message, "好感已满（至死不渝）");
 });
 
-test("好感立绘", "可选已解锁档位，24 张路径独立，敌方镜像保持原画", () => {
+test("好感立绘", "可选已解锁档位，36 张路径独立，敌方镜像保持原画", () => {
   const data = save();
   assert(!selectPortraitTier(data, "diaochan", 1).ok);
   const raised = {
@@ -263,7 +263,7 @@ test("好感立绘", "可选已解锁档位，24 张路径独立，敌方镜像�
   assertEqual(getPortraitUrl("diaochan"), "./assets/portraits/diaochan.png");
 });
 
-test("好感立绘", "24 张新立绘文件均可读取", async () => {
+test("好感立绘", "36 张好感立绘文件均可读取", async () => {
   for (const id of AFFECTION_HERO_IDS) {
     for (let tier = 1; tier <= 4; tier += 1) {
       const url = getPortraitUrl(id, "../", tier);
@@ -271,6 +271,9 @@ test("好感立绘", "24 张新立绘文件均可读取", async () => {
       assert(response.ok, url + " HTTP " + response.status);
       const blob = await response.blob();
       assert(blob.size > 1000, url + " 体积异常");
+      const image = await createImageBitmap(blob);
+      assert(image.width >= 512 && image.height===image.width,url);
+      image.close();
     }
   }
 });
@@ -294,4 +297,22 @@ test("好感存档", "三档读写与 JSON 导入导出保留好感进度", () =
   assertEqual(loaded.silver, data.silver);
   const raw = JSON.parse(storage.getItem(TRAINING_KEY));
   assertEqual(raw.affection.gifts.tea_cake, 2);
+});
+
+test("红颜阁","三位新增红颜各有三次独立约会和四段阶级剧情",()=>{
+  for(const id of ["huangyueying","caiwenji","lvlingqi"]){
+    const chapters=BOND_CHAPTERS[id];
+    assertEqual(chapters.length,4);
+    assertEqual(new Set(chapters.map(([title])=>title)).size,4);
+    const day="2026-12-19";
+    let data=save();
+    for(let n=1;n<=3;n++){
+      const visit=completeDate(data,id,0,day.slice(0,8)+(18+n),id+"_"+n);
+      assert(visit.ok && visit.gained===60);
+      data=visit.next;
+    }
+    assertEqual(data.affection.heroes[id].xp,180);
+    assertEqual(data.affection.heroes[id].selectedTier,1);
+    assert(!selectPortraitTier(data,id,2).ok);
+  }
 });

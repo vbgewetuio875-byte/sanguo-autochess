@@ -219,7 +219,7 @@
       const isBoost = mode === "default" || mode === "tier3";
       return {
         bonusActive: hero.skill.id === "wu_sheng" && isBoost,
-        isDeathTrigger: hero.skill.id === "yi_ji" && isBoost,
+        isDeathTrigger: hero.skill.id === "duan_chang" || (hero.skill.id === "yi_ji" && isBoost),
         triggerIndex: hero.skill.id === "ku_rou" ? (mode === "tier3" ? 3 : mode === "tier2" ? 2 : mode === "normal" ? 1 : 2) : 1,
         actualHits: hero.skill.id === "pao_xiao" ? (mode === "normal" ? 1 : mode === "tier2" ? 2 : 3) : 1
       };
@@ -302,7 +302,7 @@
         skillName: hero.skill.name,
         skillType: hero.skill.type,
         bonusActive: extra.bonusActive,
-        targetIds: hero.skill.id === "tu_xi" ? [0,1].map(i=>`${enemySide}-starter-${i}`) : undefined,
+        targetIds: hero.skill.id === "tu_xi" || (hero.skill.id === "fang_zhu" && selSpecial.value !== "normal") ? [0,1].map(i=>`${enemySide}-starter-${i}`) : undefined,
         isAoe: ["huo_ji","qi_cai"].includes(hero.skill.kind),
         isDeathTrigger: extra.isDeathTrigger,
         triggerIndex: extra.triggerIndex,

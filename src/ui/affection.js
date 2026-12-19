@@ -1,3 +1,4 @@
+import { BOND_CHAPTERS } from "../core/affection-stories.js";
 import { HERO_MAP } from "../core/heroes.js";
 import { getPortraitUrl } from "./portraits.js";
 import {
@@ -65,7 +66,7 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
     }
     banner = result.breakthrough?.text || "";
     flash(result.message);
-    if (!keepStory) story = null;
+    if (!keepStory) story = result.tierUp && BOND_CHAPTERS[heroId] ? {memory:result.tier} : null;
     refresh();
     draw();
   }
@@ -128,7 +129,14 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
         !known ? "尚未结识" : progress.maxed ? "好感已满（至死不渝）" : visit.dated ? "今日已赴约" : global.remaining < 1 ? "今日次数已用完" : "开始今日约会"
       }</button>
     </section>`;
+    const chapters = BOND_CHAPTERS[heroId];
+    const memories = chapters?.map(([title],i)=>`
+      <button type="button" data-chapter="${i}" ${known && unlocked>i ? "" : "disabled"}>
+        <small>${TIER_NAMES[i+1]}</small>　${escapeHtml(title)} ${known && unlocked>i ? "›" : "· 待解锁"}
+      </button>`).join("");
     const veil = story ? renderStory(story) : "";
+    const oldRail = dialog.querySelector(".heroine-rail");
+    const scroll = [oldRail?.scrollLeft || 0, oldRail?.scrollTop || 0];
     dialog.innerHTML = `<header>
       <div><small>红尘相逢</small><h2>红颜阁</h2></div>
       <span class="affection-purse">银两 <b>${record.silver}</b>　元宝 <b>${record.yuanbao}</b></span>
@@ -138,7 +146,7 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
     <div class="affection-layout" style="--accent:${escapeHtml(hero.color)}">
       <nav class="heroine-rail" aria-label="红颜">${rail}</nav>
       <section class="affection-stage">
-        <img class="affection-portrait" alt="${escapeHtml(hero.name)}" src="${escapeHtml(portrait)}" draggable="false">
+        <button type="button" data-enlarge aria-label="查看大图"><img class="affection-portrait" alt="${escapeHtml(hero.name)}" src="${escapeHtml(portrait)}" draggable="false"></button>
         <div class="affection-name"><b>${escapeHtml(HEROINE_NAMES[heroId])}</b><span>${escapeHtml(hero.faction)} · ${escapeHtml(hero.roleTag)} · ${hero.stars}星</span></div>
         <p class="affection-level">${escapeHtml(progress.name)} · ${escapeHtml(progress.theme)}${progress.maxed ? "" : ` · ${progress.xp} / ${progress.ceil}`}</p>
         <div class="affection-meter" role="meter" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="${progress.xp}" aria-label="好感 ${progress.xp}">
@@ -150,15 +158,26 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
         <nav class="affection-tabs">
           <button type="button" data-tab="date" aria-pressed="${tab === "date"}">每日约会</button>
           <button type="button" data-tab="gift" aria-pressed="${tab === "gift"}">赠送礼物</button>
+          ${chapters ? `<button type="button" data-tab="memory" aria-pressed="${tab === "memory"}">好感剧情</button>` : ""}
         </nav>
-        ${tab === "date" ? datePanel : `<div class="gift-list">${gifts}</div>`}
+        ${tab === "memory" && chapters ? `<section class="date-panel bond-memories">${memories}</section>` : tab === "date" ? datePanel : `<div class="gift-list">${gifts}</div>`}
       </section>
     </div>
     <p class="affection-toast" role="status">${escapeHtml(toast)}</p>
     ${veil}`;
+    dialog.querySelector(".heroine-rail").scrollTo(...scroll);
   }
 
   function renderStory(session) {
+    if (session.memory) {
+      const [title,body] = BOND_CHAPTERS[heroId][session.memory-1];
+      return `<div class="date-veil" role="dialog" aria-label="${escapeHtml(title)}"><article>
+        <img class="memory-art" alt="" src="${escapeHtml(getPortraitUrl(heroId,"./",session.memory))}">
+        <small>${HEROINE_NAMES[heroId]} · ${TIER_NAMES[session.memory]}</small>
+        <h3>${escapeHtml(title)}</h3><p>${escapeHtml(body)}</p>
+        <button type="button" data-story-close>收起回忆</button>
+      </article></div>`;
+    }
     const item = session.story;
     if (session.result) {
       return `<div class="date-veil" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title)}">
@@ -191,12 +210,35 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
       dialog.close();
       return;
     }
+    if (button.dataset.enlarge != null) {
+      const viewer = document.createElement("dialog");
+      viewer.className = "bond-viewer";
+      const close = document.createElement("button");
+      close.setAttribute("aria-label","关闭大图");
+      close.append(dialog.querySelector(".affection-portrait").cloneNode(true));
+      viewer.append(close);
+      viewer.addEventListener("click",()=>viewer.close());
+      viewer.addEventListener("close",()=>viewer.remove(),{once:true});
+      dialog.append(viewer);
+      viewer.showModal();
+      return;
+    }
     if (button.dataset.hero) {
       heroId = button.dataset.hero;
+      if (tab === "memory" && !BOND_CHAPTERS[heroId]) tab="date";
       story = null;
       banner = "";
       toast = "";
       draw();
+      return;
+    }
+    if (button.dataset.chapter != null) {
+      const memory = Number(button.dataset.chapter)+1;
+      if (BOND_CHAPTERS[heroId]?.[memory-1] && purse().owned.includes(heroId) &&
+          memory<=affectionTier(purse().affection.heroes[heroId].xp)) {
+        story = {memory};
+        draw();
+      }
       return;
     }
     if (button.dataset.tab) {
@@ -243,7 +285,7 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
       dialog.querySelector("[data-choice]")?.focus();
       return;
     }
-    if (button.dataset.choice != null && story && !story.result) {
+    if (button.dataset.choice != null && story?.story && !story.result) {
       const result = completeDate(purse(), heroId, Number(button.dataset.choice), today(), story.story.id);
       if (!result.ok) {
         story = null;
@@ -264,7 +306,8 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
       return;
     }
     if (button.dataset.storyClose != null) {
-      story = null;
+      const level = story?.result?.tierUp && story.result.tier;
+      story = level && BOND_CHAPTERS[heroId] ? {memory:level} : null;
       draw();
     }
   });

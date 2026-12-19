@@ -3,10 +3,11 @@
 import { DATE_STORIES, GIFT_LINES, storiesFor } from "./affection-stories.js";
 
 export const AFFECTION_HERO_IDS = Object.freeze([
-  "dongbai", "hetaihou", "diaochan", "zhenji", "daqiao", "xiaoqiao"
+  "dongbai", "hetaihou", "diaochan", "zhenji", "daqiao", "xiaoqiao", "huangyueying", "caiwenji", "lvlingqi"
 ]);
 
 export const HEROINE_NAMES = Object.freeze({
+  huangyueying: "黄月英", caiwenji: "蔡文姬", lvlingqi: "吕玲绮",
   dongbai: "董白",
   hetaihou: "何太后",
   diaochan: "貂蝉",
@@ -31,6 +32,9 @@ export const GIFTS = Object.freeze([
 ]);
 
 export const FAVORITE_GIFTS = Object.freeze({
+  huangyueying: Object.freeze(["tea_cake","silk_fan"]),
+  caiwenji: Object.freeze(["jade_hairpin","tea_cake"]),
+  lvlingqi: Object.freeze(["west_perfume","eternal_ring"]),
   dongbai: Object.freeze(["west_perfume", "jade_hairpin"]),
   hetaihou: Object.freeze(["phoenix_brooch", "west_perfume"]),
   diaochan: Object.freeze(["silk_fan", "eternal_ring"]),

@@ -578,6 +578,60 @@ export const HEROES = Object.freeze([
       bonusRatio:0.15,
       description:"每次行动结束时回复最大兵力的 15%。" })
   }),
+  Object.freeze({
+    id:"guanping", name:"关平", stars:4, faction:"蜀", emblem:"龙", roleTag:"蜀·龙吟", color:"#43b878",
+    stats:Object.freeze({ might:91, intellect:66, command:82, troops:1060 }),
+    skill:Object.freeze({ id:"long_yin", name:"龙吟", type:"attack", kind:"single_strike", stat:"might",
+      chance:0.32, multiplier:1.6, description:"32% 概率替代普攻，对单体造成武力×160%伤害。" })
+  }),
+  Object.freeze({
+    id:"lvlingqi", name:"吕玲绮", stars:4, faction:"群", emblem:"无", roleTag:"群·无双", color:"#db4257",
+    stats:Object.freeze({ might:96, intellect:57, command:78, troops:1080 }),
+    skill:Object.freeze({ id:"wu_shuang", name:"无双", type:"attack", kind:"single_strike", stat:"might",
+      chance:0.30, multiplier:1.6, description:"30% 概率替代普攻，对武力最高的敌人造成武力×160%伤害。" })
+  }),
+  Object.freeze({
+    id:"zhugezhan", name:"诸葛瞻", stars:4, faction:"蜀", emblem:"守", roleTag:"蜀·守绵", color:"#5cbbba",
+    stats:Object.freeze({ might:65, intellect:91, command:86, troops:1040 }),
+    skill:Object.freeze({ id:"shou_mian", name:"守绵", type:"control", kind:"di_fu", stat:"intellect",
+      timing:"before", chance:0.32, dealPenaltyRatio:0.43, description:"攻击前 32% 概率使武力最高的两名敌人下次伤害降低智力×43%。" })
+  }),
+  Object.freeze({
+    id:"liushan", name:"刘禅", stars:4, faction:"蜀", emblem:"安", roleTag:"蜀·安乐", color:"#daa733",
+    stats:Object.freeze({ might:53, intellect:85, command:87, troops:1090 }),
+    skill:Object.freeze({ id:"an_le", name:"安乐", type:"control", kind:"feng_yi", stat:"intellect",
+      timing:"before", chance:0.32, healRatio:0.44, description:"攻击前 32% 概率为兵力比例最低的友军回复智力×44%兵力。" })
+  }),
+  Object.freeze({
+    id:"shuchief", name:"蜀军统领", stars:3, faction:"蜀", emblem:"固", roleTag:"蜀·固守", color:"#50ae65",
+    stats:Object.freeze({ might:77, intellect:56, command:78, troops:970 }),
+    skill:Object.freeze({ id:"gu_shou", name:"固守", type:"passive", kind:"gu_shou", stat:"command_might",
+      bonusRatio:0.08, description:"入场时武力和统率提高 8%。" })
+  }),
+  Object.freeze({
+    id:"wuchief", name:"吴军统领", stars:3, faction:"吴", emblem:"破", roleTag:"吴·破浪", color:"#cd5045",
+    stats:Object.freeze({ might:81, intellect:55, command:72, troops:930 }),
+    skill:Object.freeze({ id:"po_lang", name:"破浪", type:"attack", kind:"single_strike", stat:"might",
+      chance:0.25, multiplier:1.4, description:"25% 概率替代普攻，对单体造成武力×140%伤害。" })
+  }),
+  Object.freeze({
+    id:"weichief", name:"魏军统领", stars:3, faction:"魏", emblem:"拒", roleTag:"魏·拒锋", color:"#5487d8",
+    stats:Object.freeze({ might:76, intellect:58, command:82, troops:955 }),
+    skill:Object.freeze({ id:"ju_feng", name:"拒锋", type:"counter", kind:"gang_lie", stat:"command",
+      chance:0.25, damageMultiplier:0.34, description:"受伤存活后 25% 概率对来源造成统率×34%伤害。" })
+  }),
+  Object.freeze({
+    id:"caopi", name:"曹丕", stars:5, faction:"魏", emblem:"放", roleTag:"魏·放逐", color:"#9767d2",
+    stats:Object.freeze({ might:80, intellect:91, command:98, troops:1190 }),
+    skill:Object.freeze({ id:"fang_zhu", name:"放逐", type:"counter", kind:"fang_zhu", stat:"command",
+      chance:0.4, damageMultiplier:1.05, description:"受伤存活后 40% 概率对伤害来源造成统率×105%伤害，封印非被动技能至其下次行动结束。" })
+  }),
+  Object.freeze({
+    id:"caiwenji", name:"蔡文姬", stars:5, faction:"群", emblem:"断", roleTag:"群·断肠", color:"#58c9bb",
+    stats:Object.freeze({ might:52, intellect:99, command:86, troops:1110 }),
+    skill:Object.freeze({ id:"duan_chang", name:"断肠", type:"counter", kind:"duan_chang", stat:"intellect",
+      triggerOnDeath:true, damageMultiplier:1.1, description:"阵亡时必定对击杀者造成智力×110%伤害，永久封印其非被动技能。击杀者不在场则改选一名敌人。" })
+  }),
 ]);
 
 export const HERO_MAP = Object.freeze(

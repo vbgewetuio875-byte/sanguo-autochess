@@ -392,6 +392,10 @@ export function createVfxEngine(options = {}) {
     const dir = t0.x >= from.x ? 1 : -1;
 
     switch (eff.preset.renderer) {
+      case "exile_chain":
+      case "broken_strings":
+        for (const t of targets) drawRing(c,t.x,t.y,35*scale,eff.preset.primary,3,fade);
+        break;
       case "crescent_slash":
         drawAzureDragonBlade(c, { x: t0.x - dir * 24, y: t0.y, angle: 0.45, scale: scale * 0.85, dir, alpha: fade, glow: 0.5, smearStrength: 0, bonusActive: Boolean(eff.extra?.bonusActive) }, eff.preset);
         drawRing(c, t0.x, t0.y, 32, eff.preset.secondary, 2.5, fade * 0.8);
@@ -471,6 +475,71 @@ export function createVfxEngine(options = {}) {
     const fadeOut = clamp01(1 - (p - 0.78) / 0.22);
 
     switch (preset.renderer) {
+      case "exile_chain":
+      case "broken_strings": {
+        const exile = preset.renderer === "exile_chain";
+        const impact = getSkillTimeline(preset.id).phases.impact;
+        const flight = easeOutCubic(clamp01(p/impact));
+        const burst = clamp01((p-impact)/(1-impact));
+        c.save();
+        c.globalAlpha = fadeOut * clamp01(p*10);
+        c.shadowBlur = 9*scale;
+        c.shadowColor = primary;
+        for (const target of targets) {
+          const x = lerp(safeFrom.x,target.x,flight);
+          const y = lerp(safeFrom.y,target.y,flight);
+          if (exile) {
+            // 两条锁链向目标收紧，印章在命中拍落下。
+            c.save();
+            c.translate(x,y);
+            c.scale(scale,scale);
+            for (const sign of [-1,1]) {
+              c.save();
+              c.rotate(sign*Math.PI/4);
+              for (let j=-5; j<=5; j++) {
+                c.strokeStyle = j%2 ? secondary : primary;
+                c.lineWidth = 3;
+                c.strokeRect(j*11-7,sign*50*(1-flight)-(j%2?2:5),14,j%2?4:10);
+              }
+              c.restore();
+            }
+            if (p>=impact) {
+              const size=22+18*(1-burst)**5;
+              c.fillStyle="#35184e";
+              c.fillRect(-size,-size,size*2,size*2);
+              c.strokeStyle=secondary;
+              c.strokeRect(-size,-size,size*2,size*2);
+              c.fillStyle=secondary;
+              c.font="bold "+Math.round(size*1.55)+"px KaiTi,serif";
+              c.textAlign="center";
+              c.textBaseline="middle";
+              c.fillText("封",0,0);
+            }
+            c.restore();
+          } else {
+            // 七根琴弦沿施术者与目标的连线振动，命中后从中间断开。
+            for (let j=-3;j<=3;j++) {
+              const offset=j*7*scale;
+              const gap=0.5*burst;
+              c.strokeStyle=j%2 ? secondary : primary;
+              c.lineWidth=1.8*scale;
+              for (const side of [0,1]) {
+                const end=0.5+(side?gap:-gap);
+                c.beginPath();
+                c.moveTo(side?x:safeFrom.x,(side?y:safeFrom.y)+offset);
+                c.lineTo(lerp(safeFrom.x,x,end),lerp(safeFrom.y,y,end)+offset*(1+burst*3)+Math.sin(j+p*52)*6);
+                c.stroke();
+              }
+            }
+          }
+          if (p>=impact) {
+            drawRing(c,target.x,target.y,(22+burst*64)*scale,primary,4,fadeOut);
+            drawRing(c,target.x,target.y,(15+burst*45)*scale,secondary,2,fadeOut);
+          }
+        }
+        c.restore();
+        break;
+      }
       // ============================================================
       // 01. 关羽·武圣（P0 样板）：动态冲锋 + 雕花青龙偃月刀召唤/上举/重劈 + 青龙俯冲 + 裂地
       // ============================================================

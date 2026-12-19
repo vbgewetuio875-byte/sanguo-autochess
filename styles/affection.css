@@ -173,13 +173,17 @@ dialog.affection-hall::backdrop { background: #070910cc; }
   color: #fff8ef;
 }
 .date-veil {
-  position: sticky;
-  bottom: 0;
-  margin-top: 12px;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  padding: 12px;
+  background: #090613b8;
+  overflow: auto;
   display: grid;
   place-items: center;
 }
 .date-veil article {
+  box-sizing: border-box;
   width: min(640px, 100%);
   padding: 16px;
   border-radius: 16px;
@@ -214,3 +218,23 @@ dialog.affection-hall::backdrop { background: #070910cc; }
 @media (prefers-reduced-motion: reduce) {
   .affection-banner.bridal { animation: none; }
 }
+
+.bond-memories { display:grid; gap:10px; }
+.bond-memories button { text-align:left; padding:12px; }
+.bond-memories small { color:#ffe3aa; }
+.affection-tabs button { min-width:0; padding-inline:4px; }
+@media (min-width: 861px) and (min-height: 621px) {
+  .heroine-rail { max-height:65vh; overflow-y:auto; }
+  .heroine-rail button { flex-shrink:0; }
+}
+
+.affection-stage [data-enlarge], .bond-viewer, .bond-viewer button {
+  display:block; background:transparent; border:0; padding:0; margin:auto; color:inherit;
+}
+.bond-viewer:not([open]) { display:none; }
+.affection-stage [data-enlarge] { cursor:zoom-in; max-width:100%; }
+.bond-viewer button { cursor:zoom-out; }
+.bond-viewer::backdrop { background:#080312ed; }
+.bond-viewer .affection-portrait { display:block; width:min(92vw,92dvh,900px); max-width:none; height:auto; }
+.memory-art { float:left; width:min(32%,180px); border-radius:10px; margin:0 16px 10px 0; }
+.date-veil [data-story-close] { clear:both; }

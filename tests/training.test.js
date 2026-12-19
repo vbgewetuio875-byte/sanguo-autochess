@@ -58,8 +58,8 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   assert(enemy.skills.control.description.includes("60%"));
 });
 
-test("品质", "二十四将五星，新武将可上阵且战斗保留品质与技能", () => {
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 24);
+test("品质", "二十六将五星，新武将可上阵且战斗保留品质与技能", () => {
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 26);
   assertEqual(HERO_MAP.yellowchief.stars, 3);
   assertEqual(HERO_MAP.luzhi.stars, 4);
   const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
@@ -93,6 +93,7 @@ test("星级区间", "所有可养成武将的成长、概率、初始倍率与�
     check("peak", Math.max(...stats));
     check("troops", growth[3]);
     if (skill.type === "passive") assert(!("chance" in skill));
+    else if (skill.kind==="duan_chang") assert(skill.triggerOnDeath && skill.chance == null);
     else check("chance", Math.round(skill.chance * 100));
     const keys = Object.keys(skill).filter(k => /[Mm]ultiplier$|Ratio$/.test(k) && k !== "selfCostRatio");
     assert(keys.length > 0);
@@ -255,7 +256,8 @@ test("觉醒","全武将逐阶扣费、成长追溯、概率与被动倍率、�
       for (const k of Object.keys(STATS)) assert(h.stats[k]>old.stats[k],id+k);
       if (h.skill.type==="passive") assert(h.skill.bonusRatio>old.skill.bonusRatio);
       else {
-        assertEqual(Math.round(h.skill.chance*100),Math.round(HERO_MAP[id].skill.chance*100)+(h.tier>=3?10:0));
+        if (h.skill.triggerOnDeath && h.skill.chance == null) assertEqual(h.skill.kind,"duan_chang");
+        else assertEqual(Math.round(h.skill.chance*100),Math.round(HERO_MAP[id].skill.chance*100)+(h.tier>=3?10:0));
         if(h.tier<=2) for(const k of Object.keys(h.skill).filter(k=>/[Mm]ultiplier$|Ratio$/.test(k)&&k!=="selfCostRatio"))
           assert(h.skill[k]>old.skill[k],id+k);
       }
@@ -296,6 +298,7 @@ for(const {id,name,stars} of HEROES){
       skill:{...HERO_MAP.luzhi.skill,chance:0}};
     if(id==="guanyu" || id==="simayi") foe.stats.troops=1;
     if(id==="dongzhuo") Object.assign(foe.stats,{command:200,might:1250});
+    if(id==="caiwenji") hero.stats.troops=1;
     if(id==="huanggai") hero.skill.chainChance=0;
     const {events}=runBattle({playerFormation:squadOf(id,"huangfusong"),enemyFormation:squadOf("luzhi","sunquan"),
       heroMap:{...HERO_MAP,[id]:hero},enemyHeroMap:{...HERO_MAP,luzhi:foe},maxRounds:1});
@@ -308,6 +311,8 @@ for(const {id,name,stars} of HEROES){
       zhangliao:()=>count("status_apply","nextDealPenalty")===2 && count("status_apply","nextDealBonus")===1 &&
         events.filter(e=>e.stat==="might" && e.delta<0).length===2,
       simayi:()=>events.some(e=>e.stat==="intellect" && e.delta>0 && e.skillName==="天命"),
+      caopi:()=>count("damage")===2 && events.filter(e=>e.type==="skill_seal" && e.active).length===2,
+      caiwenji:()=>count("damage")===1 && events.some(e=>e.type==="skill_seal" && e.all && e.permanent),
       zhenji:()=>own.some(e=>e.type==="status_apply" && e.targetId==="player-starter-1"),
       daqiao:()=>events.some(e=>e.type==="seal" && e.remaining===2),
       xiaoqiao:()=>own.some(e=>e.prevented) && events.some(e=>e.type==="fragrance" && e.active),
@@ -398,14 +403,14 @@ test("天香","拦截国色且不被封锁，反击后只消耗一次易伤",()=
   assert(events.some(e=>e.type==="fragrance" && !e.active));
   assert(events.some(e=>e.actorName==="小乔" && e.type==="attack_action"));
 });
-test("天香","首回合逐段免疫咆哮，不引发递归",()=>{
+test("天香","首回合只免疫咆哮的一段，不引发递归",()=>{
   const events=queensBattle("xiaoqiao","zhangfei",4);
-  assertEqual(events.filter(e=>e.prevented).length,3);
-  assert(!events.some(e=>e.type==="damage" && e.targetName==="小乔"));
+  assertEqual(events.filter(e=>e.prevented).length,1);
+  assertEqual(events.filter(e=>e.type==="damage" && e.targetName==="小乔").length,2);
 });
 
 test("缘分","全图鉴星级数量、目标和预留项",()=>{
-  const future = new Set(["严颜","庞统","许褚","曹昂","荀彧","夏侯渊","孙策","孙坚","吕布","曹植","曹丕","黄忠","马超"]);
+  const future = new Set(["严颜","庞统","许褚","曹昂","荀彧","夏侯渊","孙策","孙坚","吕布","曹植","黄忠","马超"]);
   for(const {id,stars} of HEROES){
     const bonds = BONDS[id] || [];
     assertEqual(bonds.length, stars===5?6:stars===4?4:3);
@@ -509,4 +514,57 @@ test("天命", "行动后治疗不溢出，双方阵亡均叠加智力", () => {
   assertEqual(boosts[1].value, fate.stats.intellect + 2*Math.round(fate.stats.intellect*0.1));
   const heals = events.filter(e=>e.type==="heal" && e.skillName==="天命");
   assert(heals.length>0 && heals.every(e=>e.hp<=e.maxHp && e.amount<=Math.round(e.maxHp*fate.skill.bonusRatio)));
+});
+
+test("多段伤害","奇才每名受击者最多卖血一次，连营只触发一次刚烈",()=>{
+  for (const id of ["huangyueying","luxun"]) {
+    const hero=trainedHero(id,{level:1,skill:1,tier:5});
+    const map={...HERO_MAP,[id]:hero,xiahoudun:forceSkill("xiahoudun"),weichief:forceSkill("weichief")};
+    const {events}=runBattle({playerFormation:squadOf(id),enemyFormation:squadOf("xiahoudun","weichief"),
+      heroMap:map,maxRounds:1});
+    const hits=events.filter(e=>e.type==="damage" && e.skillName===hero.skill.name);
+    assert(hits.length>=5);
+    const last=events.indexOf(hits.at(-1));
+    const responses=events.slice(0,last+1).filter(e=>e.type==="skill_trigger" && e.skillType==="counter");
+    assertEqual(responses.length,id==="luxun"?1:2);
+    assertEqual(new Set(responses.map(e=>e.actorId)).size,responses.length);
+  }
+});
+
+test("放逐","连营触发放逐，余段继续，下一次行动只能普攻，再下一次恢复技能",()=>{
+  const luxun=forceSkill("luxun");
+  const {events}=runBattle({playerFormation:squadOf("luxun"),enemyFormation:squadOf("caopi"),maxRounds:3,
+    heroMap:{...HERO_MAP,luxun,caopi:forceSkill("caopi",0)}});
+  // 无封印对照组的三次攻击均为连营。
+  assertEqual(events.filter(e=>e.skillId==="lian_ying").length,3);
+  const caopi=trainedHero("caopi",{level:1,skill:1,tier:4});
+  caopi.skill.chance=0;
+  const battle=runBattle({playerFormation:squadOf("luxun"),enemyFormation:squadOf("caopi"),maxRounds:3,
+    heroMap:{...HERO_MAP,luxun,caopi}});
+  const casts=battle.events.filter(e=>e.skillId==="lian_ying");
+  assertEqual(casts.length,2);
+  assertEqual(casts[1].round,3);
+  assertEqual(battle.events.filter(e=>e.skillId==="fang_zhu").length,1);
+  assertEqual(battle.events.filter(e=>e.round===1 && e.type==="damage" && e.skillName==="连营").length,casts[0].totalHits);
+  assert(battle.events.some(e=>e.round===2 && e.actorName==="陆逊" && e.source==="normal"));
+  assert(battle.events.some(e=>e.round===2 && e.type==="skill_seal" && !e.active));
+});
+
+test("断肠","阵亡反击优先击杀者，封印副将，五阶额外移除入场被动",()=>{
+  for(const tier of [0,5]){
+    const cai=trainedHero("caiwenji",{level:1,skill:1,tier});
+    cai.stats.troops=1;
+    const playerFormation=squadOf("sunquan");
+    playerFormation.starters[0].deputyIds=["guanping"];
+    const result=runBattle({playerFormation,enemyFormation:squadOf("caiwenji","shuchief"),
+      heroMap:{...HERO_MAP,caiwenji:cai,guanping:forceSkill("guanping")},maxRounds:3});
+    const seals=result.events.filter(e=>e.type==="skill_seal");
+    assertEqual(seals.length,1);
+    assert(seals[0].permanent && seals[0].targetId==="player-starter-0");
+    assertEqual(seals[0].all,tier===5);
+    assertEqual(result.events.filter(e=>e.skillId==="long_yin").length,1);
+    const unit=result.finalUnits.find(u=>u.heroId==="sunquan");
+    assertEqual(unit.command===unit.baseStats.command,tier===5);
+    assert(result.events.some(e=>e.type==="damage" && e.skillName==="断肠" && e.powerType==="intellect"));
+  }
 });

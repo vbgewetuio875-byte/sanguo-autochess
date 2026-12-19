@@ -160,7 +160,7 @@ export function analyzeBattleEvents(events) {
       if (plan.selfCostIndex !== null) stepWaitRatios.set(plan.selfCostIndex, { skillId, ratio: 0.15 });
       if (plan.attackActionIndex !== null) stepWaitRatios.set(plan.attackActionIndex, { skillId, ratio: 0.30 });
       stepWaitRatios.set(dIdx, { skillId, ratio: 0.40 });
-    } else if (["qi_cai","lian_ying","qi_xi"].includes(skillId) && plan.damageIndexes.length) {
+    } else if (["qi_cai","lian_ying","qi_xi","fang_zhu","duan_chang"].includes(skillId) && plan.damageIndexes.length) {
       // 首击对齐爆发拍。后续段只按真实伤害推进，避免阵亡后继续预播。
       const windup = plan.attackActionIndex !== null ? 0.18 : 0;
       stepWaitRatios.set(i, {skillId,ratio:phases.impact-windup});
@@ -702,7 +702,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
             // 已经播放过，绝不重复
           } else if (st && st.state === "scheduled") {
             st.state = "played";
-            if (["huo_ji","qi_cai","lian_ying","qi_xi"].includes(owner?.skillId) && owner.hitOrder > 1) {
+            if (["huo_ji","qi_cai","lian_ying","qi_xi","fang_zhu"].includes(owner?.skillId) && owner.hitOrder > 1) {
               // 若火计多目标中间插入了阵亡/遗计，给后续真实目标补一次同步轻脆冲击
               sfx?.playCommon?.(owner.afterNested ? "hit" : "hit_crisp");
             }

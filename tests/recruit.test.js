@@ -85,8 +85,8 @@ test("招募", "十连中途五星后继续累计", () => {
 
 test("招募", "双池四星同概率，张曼成首次获得、重复分解及保底", () => {
   const d = normalizeTraining({owned:["luzhi"], gear:{}, yuanbao:100});
-  assertEqual(HEROES.filter(h => h.stars === 4).length, 16);
-  const pick = () => { const rolls = [0.9,1.5/16]; return { next: () => rolls.shift() }; };
+  assertEqual(HEROES.filter(h => h.stars === 4).length, 20);
+  const pick = () => { const rolls = [0.9,1.5/20]; return { next: () => rolls.shift() }; };
   for (const method of ["silver","yuanbao"]) {
     const result = recruit(d,method,1,0,pick());
     assertEqual(result.draws[0].id,"zhangmancheng");
@@ -96,7 +96,7 @@ test("招募", "双池四星同概率，张曼成首次获得、重复分解及�
     const repeat = recruit(saved,"silver",1,0,pick());
     assertEqual(repeat.state.shards.zhangmancheng,10);
   }
-  assertEqual(recruit({...d,pity4:9},"yuanbao",1,0,fixed(1.5/16)).draws[0].id,"zhangmancheng");
+  assertEqual(recruit({...d,pity4:9},"yuanbao",1,0,fixed(1.5/20)).draws[0].id,"zhangmancheng");
 });
 
 test("招募", "四位新四星双池可得，张角可由元宝五星保底抽出", () => {
@@ -134,7 +134,24 @@ function fiveStarPick(id) {
 
 test("招募", "新增五星均进入元宝保底池", () => {
   const d = normalizeTraining({owned:[],gear:{},yuanbao:100});
-  for (const id of ["huangyueying","ganning","luxun","zhangliao","simayi"]) {
+  for (const id of ["huangyueying","ganning","luxun","zhangliao","simayi","caopi","caiwenji"]) {
     assertEqual(recruit({...d,pity5:79},"yuanbao",1,0,fiveStarPick(id)).draws[0].id,id);
+  }
+});
+
+test("招募","新三四星武将可由银两及元宝招募，重复时分解",()=>{
+  const state = normalizeTraining({owned:[],gear:{},silver:5000,yuanbao:500});
+  for(const id of ["guanping","lvlingqi","zhugezhan","liushan","shuchief","wuchief","weichief"]){
+    const stars=HERO_MAP[id].stars;
+    const pool=HEROES.filter(h=>h.stars===stars);
+    const pick=()=>{
+      const values=[stars===4?0.9:0.1,(pool.findIndex(h=>h.id===id)+0.5)/pool.length];
+      return {next:()=>values.shift()};
+    };
+    const first=recruit(state,"silver",1,0,pick());
+    assertEqual(first.draws[0].id,id);
+    const second=recruit(first.state,"yuanbao",1,0,pick());
+    assert(second.draws[0].duplicate);
+    assertEqual(second.state.shards[id],10);
   }
 });

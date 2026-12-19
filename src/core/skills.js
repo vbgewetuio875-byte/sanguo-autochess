@@ -23,7 +23,33 @@ export function changeStat(target, stat, delta, skillName, events, round) {
     skillName, stat, delta, value:target[stat] });
 }
 
+// 临时封印按实际行动计数。施术时若目标正在行动，不把本次行动算作下一次。
+export function sealSkills(unit, skill, events, round) {
+  if (!unit.alive || unit.silence?.all) return;
+  const permanent = skill.kind === "duan_chang";
+  if (unit.silence?.permanent && !permanent) return;
+  const all = permanent && skill.tier === 5;
+  const original = unit.silence?.original || unit.skills;
+  unit.silence = {original, permanent, all, remaining:unit.acting ? 2 : 1};
+  unit.skills = all ? {} : {passive:original.passive};
+  if (all && unit.passiveGain) {
+    for (const [key,gain] of Object.entries(unit.passiveGain)) {
+      unit[key] = Math.max(1,unit[key]-gain);
+    }
+    unit.hp = Math.min(unit.hp,unit.maxHp);
+  }
+  events.push({type:"skill_seal", round, targetId:unit.id, targetName:unit.name, active:true,
+    permanent, all, skillName:skill.name, might:unit.might, command:unit.command,
+    intellect:unit.intellect, hp:unit.hp, maxHp:unit.maxHp});
+}
+
 export function endAction(actor, events, round) {
+  actor.acting = false;
+  if (actor.alive && actor.silence && !actor.silence.permanent && --actor.silence.remaining === 0) {
+    actor.skills = actor.silence.original;
+    actor.silence = null;
+    events.push({type:"skill_seal",round,targetId:actor.id,targetName:actor.name,active:false});
+  }
   if (!actor.alive) return;
   if (actor.raidLoss) {
     changeStat(actor, "command", actor.raidLoss, "奇袭消退", events, round);
@@ -113,6 +139,7 @@ export function applyPassiveSkill(unit, _rng, events, round = 0) {
   unit.passiveEvaluated = true;
   const { skill, hero } = entry;
   unit.passiveApplied = true;
+  const before = {might:unit.might,intellect:unit.intellect,command:unit.command,maxHp:unit.maxHp};
   let detail = "";
   if (skill.kind === "tian_ming") {
     detail = skill.description;
@@ -133,6 +160,7 @@ export function applyPassiveSkill(unit, _rng, events, round = 0) {
     detail = `统率 ${prevCmd} → ${unit.command}，智力 ${prevInt} → ${unit.intellect}`;
   }
 
+  unit.passiveGain = Object.fromEntries(Object.keys(before).map(key=>[key,unit[key]-before[key]]));
   events.push({
     type: "passive_apply",
     round,
@@ -272,12 +300,13 @@ export function executePreAttackControl({
         skillName:skill.name,events,round});
       return true;
     }
+    const counterWindow = new Map();
     for (let hitIndex=1; hitIndex<=totalHits && actor.alive; hitIndex++) {
       for (const victim of victims) {
         if (!actor.alive) break;
         if (!victim.alive) continue;
         const dealt = applyDamage({attacker:actor,target:victim,multiplier:skill.damageMultiplier,
-          statKey:skill.stat,source:"control",skillName:skill.name,round,hitIndex,totalHits,
+          statKey:skill.stat,source:"control",skillName:skill.name,round,hitIndex,totalHits,counterWindow,
           defenseDivisor:skill.kind==="qi_cai" ? 3.5 : 1});
         if (skill.kind==="qi_xi" && dealt && victim.alive && !victim.raidLoss) {
           victim.raidLoss = Math.round(victim.command*0.25);
@@ -628,10 +657,31 @@ export function tryTriggerCounterOnDamaged({
   if (!defender.alive) return false;
 
   const entry = defender.skills[SKILL_TYPES.COUNTER];
-  if (!entry || ["lei_ji","tian_xiang"].includes(entry.skill.kind)) return false;
+  if (!entry || ["lei_ji","tian_xiang","duan_chang"].includes(entry.skill.kind)) return false;
   if (!triggers(entry.skill, rng, round)) return false;
 
   const { skill, hero } = entry;
+
+  if (skill.kind === "fang_zhu") {
+    const pool = units.filter(u=>u.alive && u.side!==defender.side);
+    const targets = [];
+    if (skill.tier === 5) {
+      while (targets.length<2 && pool.length) {
+        const index = pool.length===1 ? 0 : Math.floor(rng.next()*pool.length);
+        targets.push(pool.splice(index,1)[0]);
+      }
+    } else if (attacker?.alive) targets.push(attacker);
+    if (!targets.length) return false;
+    events.push({type:"skill_trigger",round,actorId:defender.id,actorName:defender.name,
+      targetId:targets[0].id,targetName:targets.map(t=>t.name).join("、"),targetIds:targets.map(t=>t.id),
+      skillId:skill.id,skillName:skill.name,skillType:skill.type,sourceHeroName:hero.name});
+    for (const victim of targets) {
+      applyDamage({attacker:defender,target:victim,multiplier:skill.damageMultiplier,
+        statKey:"command",source:"counter",skillName:skill.name,round});
+      sealSkills(victim,skill,events,round);
+    }
+    return true;
+  }
 
   if (skill.kind === "yi_ji") {
     return executeYiJi({
@@ -725,8 +775,21 @@ export function tryTriggerCounterOnDamaged({
 /**
  * 阵亡独立必发卖血（仅郭嘉·遗计，含被刚烈击杀；不消耗概率、不产生反击递归）。
  */
-export function triggerDeathCounterIfApplicable({ defender, units, events, round }) {
+export function triggerDeathCounterIfApplicable({ defender, units, events, round, attacker, applyDamage }) {
   const entry = defender?.skills?.[SKILL_TYPES.COUNTER];
+  if (entry?.skill.kind === "duan_chang") {
+    const {skill,hero} = entry;
+    const target = attacker?.alive && attacker.side!==defender.side ? attacker :
+      units.find(u=>u.alive && u.side!==defender.side);
+    if (!target) return false;
+    events.push({type:"skill_trigger",round,actorId:defender.id,actorName:defender.name,
+      targetId:target.id,targetName:target.name,skillId:skill.id,skillName:skill.name,
+      skillType:skill.type,sourceHeroName:hero.name,isDeathTrigger:true});
+    applyDamage({attacker:defender,target,multiplier:skill.damageMultiplier,statKey:"intellect",
+      source:"counter",skillName:skill.name,round,ignoreGuard:true});
+    sealSkills(target,skill,events,round);
+    return true;
+  }
   if (!entry || !entry.skill.triggerOnDeath || entry.skill.kind !== "yi_ji") {
     return false;
   }

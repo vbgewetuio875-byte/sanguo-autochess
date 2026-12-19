@@ -1095,8 +1095,8 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
   });
   assertEqual(first.seed, 20261212);
   assertEqual(first.winner, "enemy", "MVP-1.4 默认 3+2 实测基准胜者");
-  assertEqual(first.rounds, 13, "MVP-1.4 默认 3+2 实测基准回合数");
-  assertEqual(first.events.length, 431, "MVP-1.4 默认 3+2 实测基准事件总数");
+  assertEqual(first.rounds, 15, "MVP-1.4 默认 3+2 实测基准回合数");
+  assertEqual(first.events.length, 461, "MVP-1.4 默认 3+2 实测基准事件总数");
   assertEqual(first.remainingReserves.player.length, 0, "我方后备已全部上阵");
   assertEqual(first.remainingReserves.enemy.length, 0, "敌方后备已全部上阵");
 
@@ -1104,10 +1104,10 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
   assertDeepEqual(
     reserveEnters.map((e) => `${e.round}:${e.defeatedUnitId}->${e.unit.id}@${e.slotIndex}`),
     [
-      "5:enemy-starter-0->enemy-reserve-0@0",
-      "7:player-starter-1->player-reserve-0@1",
-      "7:player-starter-2->player-reserve-1@2",
-      "11:enemy-starter-2->enemy-reserve-1@2"
+      "7:enemy-starter-0->enemy-reserve-0@0",
+      "7:player-starter-2->player-reserve-0@2",
+      "8:player-starter-1->player-reserve-1@1",
+      "10:enemy-starter-2->enemy-reserve-1@2"
     ],
     "MVP-1.4 实测后备 FIFO 补位序列与 defeatedUnitId 基准"
   );
@@ -1133,9 +1133,9 @@ test("MVP-1.4 3v3 专项", "[专项#14] 默认 3+2 阵容固定种子 #20261212 
   assertEqual(hpMap["player-starter-0"], "0/1050");
   assertEqual(hpMap["player-reserve-1"], "0/1300");
   assertEqual(hpMap["player-reserve-0"], "0/1150");
-  assertEqual(hpMap["enemy-reserve-1"], "1111/1150");
-  assertEqual(hpMap["enemy-starter-1"], "222/950");
-  assertEqual(hpMap["enemy-reserve-0"], "0/850");
+  assertEqual(hpMap["enemy-reserve-1"], "871/1150");
+  assertEqual(hpMap["enemy-starter-1"], "13/950");
+  assertEqual(hpMap["enemy-reserve-0"], "68/850");
 
   for (let i = 0; i < 10; i += 1) {
     const again = runBattle({

@@ -65,7 +65,7 @@ function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
     originIndex,
     slotIndex,
     seatOrder: computeSeatOrder(side, slotIndex),
-    male: /^(panfeng|hanchief|yellowchief|yellow_a|yellow_b|yellow_mage|yellow_strong)(?:_b)?$/.test(mainHero.id),
+    male: /^(shuchief|wuchief|weichief|panfeng|hanchief|yellowchief|yellow_a|yellow_b|yellow_mage|yellow_strong)(?:_b)?$/.test(mainHero.id),
     heroId: mainHero.id,
     stars: mainHero.stars,
     name: mainHero.name,
@@ -357,14 +357,16 @@ export function runBattle({
    * → 己方后备 FIFO 补入原 slotIndex → reserve_enter → 入场被动判定 → 检查胜负
    */
   // 普通伤害和回合初灼烧共用阵亡结算。先处理场上被动和遗计，再让后备入场。
-  function onDefeat(defender, round) {
+  function onDefeat(defender, round, attacker, counterUsed) {
     for (const unit of activeUnits) {
       const fate = unit.skills[SKILL_TYPES.PASSIVE]?.skill;
       if (unit.alive && fate?.kind === "tian_ming" && fate.tier === 5) {
-        changeStat(unit, "intellect", Math.max(1, Math.round(unit.baseStats.intellect * 0.1)), fate.name, events, round);
+        const gain = Math.max(1, Math.round(unit.baseStats.intellect * 0.1));
+        unit.passiveGain.intellect += gain;
+        changeStat(unit, "intellect", gain, fate.name, events, round);
       }
     }
-    triggerDeathCounterIfApplicable({ defender, units:activeUnits, events, round });
+    if (!counterUsed) triggerDeathCounterIfApplicable({ defender, units:activeUnits, events, round, attacker, applyDamage });
     tryDeployReserve(defender, round);
   }
 
@@ -377,6 +379,7 @@ export function runBattle({
     source = "normal",
     skillName = "普攻",
     round,
+    counterWindow = null,
     hitIndex = null,
     totalHits = null,
     fixedDamage = null,
@@ -405,8 +408,12 @@ export function runBattle({
     }
 
     const guard = target.skills[SKILL_TYPES.COUNTER];
-    if (!ignoreGuard && guard?.skill.kind === "tian_xiang" && ["normal","attack","control"].includes(source)
+    // 每次施放按受击单位记录判定，闪避不占用，郭嘉未成功时仍可阵亡触发。
+    const canCounter = !counterWindow?.has(target);
+    if (canCounter && guard?.skill.kind === "tian_xiang") counterWindow?.set(target,false);
+    if (canCounter && !ignoreGuard && guard?.skill.kind === "tian_xiang" && ["normal","attack","control"].includes(source)
         && triggers(guard.skill,rng,round)) {
+      counterWindow?.set(target,true);
       const {skill,hero} = guard;
       events.push({type:"skill_trigger",round,actorId:target.id,actorName:target.name,
         targetId:attacker.id,targetName:attacker.name,skillId:skill.id,skillName:skill.name,
@@ -535,7 +542,7 @@ export function runBattle({
         source
       });
 
-      onDefeat(target, round);
+      onDefeat(target, round, attacker, counterWindow?.get(target));
 
       // 补位完成后再检查胜负（场上存活为 0 且后备剩余为 0 才判负）
       winner = getWinner(activeUnits, reserveQueues);
@@ -548,7 +555,7 @@ export function runBattle({
     afterHitControl({ attacker, target, rng, events, round, source });
 
     // 受击者存活：判定允许来源的卖血技
-    tryTriggerCounterOnDamaged({
+    const triggered = canCounter && tryTriggerCounterOnDamaged({
       defender: target,
       attacker,
       damageSource: source,
@@ -560,6 +567,7 @@ export function runBattle({
       applyDamage
     });
 
+    if (canCounter) counterWindow?.set(target,triggered);
     winner = getWinner(activeUnits, reserveQueues);
     return actualDamage;
   };
@@ -600,6 +608,7 @@ export function runBattle({
         events.push({type:"seal",round,targetId:actor.id,targetName:actor.name,remaining:actor.skipTurns,skipped:true});
         continue;
       }
+      actor.acting = true;
       takeAction(actor, target);
       endAction(actor, events, round);
       const passive = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
@@ -749,7 +758,7 @@ export function runBattle({
           multiplier:1.2, statKey:"might", source:"attack", skillName:skill.name, round });
         afterActionCombo({ actor, target, rng, events, round, applyDamage, source: "attack" });
       } else if (skill.kind === "lian_ying" || skill.kind === "pao_xiao" || skill.kind === "single_strike") {
-        const focus = { hu_zhao:"command", zhen_du:"intellect", man_chong:"hp" }[skill.id];
+        const focus = { wu_shuang:"might", hu_zhao:"command", zhen_du:"intellect", man_chong:"hp" }[skill.id];
         if (focus) {
           target = getLivingEnemiesSorted(actor, activeUnits).sort((a,b) => b[focus]-a[focus])[0];
         } else if (skill.id === "cheng_sheng") {
@@ -781,6 +790,7 @@ export function runBattle({
           actionName: skill.name
         });
         // 锁定原单位 target：原目标阵亡立即停段，不波及刚补位的新替补
+        const counterWindow = new Map();
         for (let hit = 1; hit <= totalHits; hit += 1) {
           if (!actor.alive || !target.alive || winner) break;
           applyDamage({
@@ -792,7 +802,7 @@ export function runBattle({
             skillName: skill.name,
             round,
             defenseDivisor: skill.kind === "lian_ying" ? 5 : 1,
-            hitIndex: hit,
+            counterWindow, hitIndex: hit,
             totalHits
           });
         }

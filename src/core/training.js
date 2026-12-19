@@ -39,6 +39,15 @@ const curves = {
   luxun: [[2,5,4,39], { multiplier:2 }],
   zhangliao: [[5,2,4,44], { dealPenaltyRatio:3, dealBonusRatio:4 }],
   simayi: [[2,5,4,41], { bonusRatio:1 }],
+  guanping: [[3,1,3,30], { multiplier:5 }],
+  lvlingqi: [[3,1,3,32], { multiplier:5 }],
+  zhugezhan: [[1,3,3,30], { dealPenaltyRatio:2 }],
+  liushan: [[1,3,3,31], { healRatio:2 }],
+  shuchief: [[2,1,2,23], { bonusRatio:1 }],
+  wuchief: [[2,1,2,22], { multiplier:4 }],
+  weichief: [[2,1,2,24], { damageMultiplier:1 }],
+  caopi: [[2,4,5,43], { damageMultiplier:5 }],
+  caiwenji: [[2,5,3,37], { damageMultiplier:6 }],
   xiaoqiao: [[2,5,2,37], { damageMultiplier:5 }],
   panfeng: [[2,1,1,24], { multiplier:4 }],
   hanchief: [[2,1,2,25], { bonusRatio:1 }],
@@ -79,6 +88,8 @@ const curves = {
 
 export const AWAKEN_COSTS = { 3:[40,60,80], 4:[20,30,50,60], 5:[10,20,30,40,50] };
 export const ULTIMATE = {
+  caopi:"逐臣 · 改为随机两名不同的敌人。",
+  caiwenji:"绝音 · 同时永久封印被动技能。",
   zhenji: "流光 · 每次发动均惠及全体在场友军，按施法者智力计算。",
   daqiao: "倾国 · 令目标跳过接下来两次行动，重复命中刷新。",
   huangyueying: "天工 · 改为 3～6 段，结束后自身下次伤害增加智力的 50%。",
@@ -160,7 +171,7 @@ export function trainedHero(id, { level, skill: rank, tier = 0 }) {
     skill.type === "passive" ? /\d+%/ : /×\d+%/g,
     match => (match.startsWith("×") ? "×" : "") + values.shift() + "%"
   );
-  if (tier >= 3 && skill.type !== "passive") {
+  if (tier >= 3 && skill.chance != null) {
     skill.chance = (Math.round(skill.chance * 100) + 10) / 100;
     skill.description = skill.description.replace(/\d+%/, Math.round(skill.chance * 100) + "%");
     if (tier >= 4) skill.description += " 首回合满足条件必发。";
@@ -171,6 +182,8 @@ export function trainedHero(id, { level, skill: rank, tier = 0 }) {
       [skill.minHits, skill.maxHits] = id === "luxun" ? [5,9] : [3,6];
       skill.description = skill.description.replace(range, skill.minHits + "～" + skill.maxHits);
     }
+    if (id === "caopi") skill.description = skill.description.replace("伤害来源","随机两名敌人");
+    if (id === "caiwenji") skill.description = skill.description.replace("非被动技能","全部技能");
     if (id === "ganning") skill.description = skill.description.replace("当前敌人","全体敌人");
     if (id === "zhangfei") {
       skill.hits = 4;

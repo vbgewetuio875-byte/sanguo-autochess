@@ -526,8 +526,8 @@ test("MVP-1.6 时间轴[B组]", "[TL-16] 完整黄金战斗事件流 #20261212 �
   const analysis = analyzeBattleEvents(r1.events);
   assert(analysis.plansByTrigger.size > 0);
   assertEqual(r1.winner, "enemy");
-  assertEqual(r1.rounds, 13);
-  assertEqual(r1.events.length, 431);
+  assertEqual(r1.rounds, 15);
+  assertEqual(r1.events.length, 461);
   assertEqual(JSON.stringify(r1.events), snapshotBefore, "只读事件关联绝不得篡改任何核心事件字段");
 });
 
@@ -923,7 +923,7 @@ test("MVP-1.6 音频[D组]", "[SFX-15] 无 Web Audio 环境整场自动战斗正
   const r = runBattle({ playerFormation: DEFAULT_PLAYER_FORMATION, enemyFormation: PRESET_ENEMY_FORMATION, seed: 20261212, heroMap: HERO_MAP });
   coord.prepareBattle(r.events);
   r.events.forEach((ev, idx) => coord.handleEvent(ev, 4, { eventIndex: idx }));
-  assertEqual(r.events.length, 431);
+  assertEqual(r.events.length, 461);
   sfx.destroy();
 });
 
