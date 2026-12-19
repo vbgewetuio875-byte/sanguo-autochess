@@ -3,6 +3,11 @@ import { getSkillTimeline } from "./skill-timeline.js";
 
 // 起势 / 引导 / 命中 / 尾韵。频率以 Hz 表示，琴、磬使用 D 宫五声音阶的音级序列。
 const score = {
+  tian_ming: ["星盘 · 暗流 · 古钟 · 星落","qin 520","wind 430","gong 123","chime 642"],
+  tu_xi: ["铁骑 · 戟风 · 突阵 · 铮鸣","drum 136","wind 1190","blade 395","gong 165"],
+  lian_ying: ["展卷 · 破空 · 火阵 · 燎原","silk 720","volley 740","drum 149","fire 810"],
+  qi_xi: ["锦铃 · 浪涌 · 刀落 · 飞沫","chime 531","water 940","blade 511","water 860"],
+  qi_cai: ["木鸢展翅 · 机簧 · 弩击 · 箭雨","wind 840","qin 314","wood 690","arrows 740"],
   wu_sheng: ["长刀破风 · 刀背金鸣 · 战鼓重斩 · 青铜余振", "wind 740", "blade 441", "drum 160", "gong 147"],
   pao_xiao: ["擂鼓 · 虎啸 · 地裂 · 低频震荡", "drum 128", "roar 380", "drum 149", "crunch 390"],
   huo_ji: ["羽扇 · 火球聚风 · 爆燃 · 余烬", "silk 880", "wind 470", "drum 132", "fire 680"],

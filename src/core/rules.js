@@ -100,7 +100,7 @@ export function calculateDamage(attackerStats, defenderStats, multiplier = 1, op
   const safeTakenReduction = Math.max(0, Math.round(takenReduction));
 
   const afterDealMods = Math.max(0, rawDamage + safeDealBonus - safeDealPenalty);
-  const defense = computeCommandDefense(defenderStats.command);
+  const defense = Math.floor(computeCommandDefense(defenderStats.command) / (options.defenseDivisor ?? 1));
   const afterCommand = Math.max(0, afterDealMods - defense);
   const damage = Math.max(1, afterCommand - safeTakenReduction);
 

@@ -160,6 +160,16 @@ export function analyzeBattleEvents(events) {
       if (plan.selfCostIndex !== null) stepWaitRatios.set(plan.selfCostIndex, { skillId, ratio: 0.15 });
       if (plan.attackActionIndex !== null) stepWaitRatios.set(plan.attackActionIndex, { skillId, ratio: 0.30 });
       stepWaitRatios.set(dIdx, { skillId, ratio: 0.40 });
+    } else if (["qi_cai","lian_ying","qi_xi"].includes(skillId) && plan.damageIndexes.length) {
+      // 首击对齐爆发拍。后续段只按真实伤害推进，避免阵亡后继续预播。
+      const windup = plan.attackActionIndex !== null ? 0.18 : 0;
+      stepWaitRatios.set(i, {skillId,ratio:phases.impact-windup});
+      if (windup) stepWaitRatios.set(plan.attackActionIndex, {skillId,ratio:windup});
+      for (const [index,dIdx] of plan.damageIndexes.entries()) {
+        const next = events[plan.damageIndexes[index+1]];
+        const ratio = !next ? 0.22 : next.hitIndex===events[dIdx].hitIndex ? 0.04 : 0.11;
+        stepWaitRatios.set(dIdx,{skillId,ratio});
+      }
     } else if (skillId === "pao_xiao" && plan.damageIndexes.length >= 1) {
       const hitPhases = getSkillHitPhases("pao_xiao", plan.damageIndexes.length);
       if (plan.attackActionIndex !== null) {
@@ -471,7 +481,9 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         const enemySide = actorSide === "player" ? "enemy" : "player";
         let targets = [];
 
-        if (skillId === "huo_ji" || ev.isAoe) {
+        if (ev.targetIds?.length) {
+          targets = ev.targetIds.map(id=>getPoint(id)).filter(Boolean);
+        } else if (skillId === "huo_ji" || ev.isAoe) {
           if (plan && plan.damageTargetIds.length > 0) {
             targets = plan.damageTargetIds.map((id) => getPoint(id)).filter(Boolean);
           }
@@ -660,9 +672,9 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
               targets: [to],
               extra: { hitIndex: ev.hitIndex || owner.hitOrder }
             });
-          } else if (owner?.skillId === "huo_ji" && owner.afterNested) {
+          } else if ((owner?.skillId === "huo_ji" && owner.afterNested) || (owner?.skillId === "lian_ying" && ev.hitIndex > 1)) {
             vfx?.playCommon?.("huo_ji_flare", { targets: [to] });
-          } else if (!owner || owner.skillId === "huo_ji" || owner.skillId === "pao_xiao" || owner.afterNested) {
+          } else if (!owner || owner.skillId === "qi_cai" || owner.skillId === "huo_ji" || owner.skillId === "pao_xiao" || owner.afterNested) {
             vfx?.playCommon?.("hit", { targets: [to] });
           }
         }
@@ -690,7 +702,7 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
             // 已经播放过，绝不重复
           } else if (st && st.state === "scheduled") {
             st.state = "played";
-            if (owner?.skillId === "huo_ji" && owner.hitOrder > 1) {
+            if (["huo_ji","qi_cai","lian_ying","qi_xi"].includes(owner?.skillId) && owner.hitOrder > 1) {
               // 若火计多目标中间插入了阵亡/遗计，给后续真实目标补一次同步轻脆冲击
               sfx?.playCommon?.(owner.afterNested ? "hit" : "hit_crisp");
             }

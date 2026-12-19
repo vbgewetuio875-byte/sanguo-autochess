@@ -794,6 +794,16 @@ export function createBattlefieldView(stageEl, options = {}) {
         break;
       }
 
+      case "stat_change": {
+        const unit = unitById.get(ev.targetId);
+        if (unit) {
+          unit[ev.stat] = ev.value;
+          updateUnitDom(ev.targetId);
+          const label = {might:"武力",intellect:"智力",command:"统率"}[ev.stat];
+          spawnFloat(ev.targetId, label + (ev.delta>0 ? "+" : "") + ev.delta, "passive");
+        }
+        break;
+      }
       case "passive_apply": {
         const u = unitById.get(ev.unitId);
         if (u) {

@@ -34,6 +34,11 @@ export function setHomeHero(data, heroId) {
 const curves = {
   zhenji: [[2,5,3,36], { dealBonusRatio:4 }],
   daqiao: [[2,5,3,38], { damageMultiplier:5 }],
+  huangyueying: [[2,5,3,38], { damageMultiplier:1 }],
+  ganning: [[5,2,3,45], { damageMultiplier:5 }],
+  luxun: [[2,5,4,39], { multiplier:2 }],
+  zhangliao: [[5,2,4,44], { dealPenaltyRatio:3, dealBonusRatio:4 }],
+  simayi: [[2,5,4,41], { bonusRatio:1 }],
   xiaoqiao: [[2,5,2,37], { damageMultiplier:5 }],
   panfeng: [[2,1,1,24], { multiplier:4 }],
   hanchief: [[2,1,2,25], { bonusRatio:1 }],
@@ -76,6 +81,11 @@ export const AWAKEN_COSTS = { 3:[40,60,80], 4:[20,30,50,60], 5:[10,20,30,40,50] 
 export const ULTIMATE = {
   zhenji: "流光 · 每次发动均惠及全体在场友军，按施法者智力计算。",
   daqiao: "倾国 · 令目标跳过接下来两次行动，重复命中刷新。",
+  huangyueying: "天工 · 改为 3～6 段，结束后自身下次伤害增加智力的 50%。",
+  ganning: "百骑 · 对全体敌人施放奇袭。",
+  luxun: "燎原 · 改为 5～9 段。",
+  zhangliao: "夺锋 · 永久偷取每个目标当前武力的 10%，可叠加，至少保留 1 点武力。",
+  simayi: "狼顾 · 在场时每阵亡一名敌我武将，智力增加基础智力的 10%，整场叠加。",
   xiaoqiao: "余香 · 反击后令来源下次所受伤害增加 35%。",
   yuanshao: "箭乱 · 每个存活目标独立有 40% 概率混乱，下次行动有 50% 概率改为普攻队友。",
   diaochan: "倾城 · 无性别限制，两人各有 50% 概率混乱，下次行动有 50% 概率改为普攻队友。",
@@ -156,6 +166,12 @@ export function trainedHero(id, { level, skill: rank, tier = 0 }) {
     if (tier >= 4) skill.description += " 首回合满足条件必发。";
   }
   if (tier === 5) {
+    if (skill.minHits) {
+      const range = skill.minHits + "～" + skill.maxHits;
+      [skill.minHits, skill.maxHits] = id === "luxun" ? [5,9] : [3,6];
+      skill.description = skill.description.replace(range, skill.minHits + "～" + skill.maxHits);
+    }
+    if (id === "ganning") skill.description = skill.description.replace("当前敌人","全体敌人");
     if (id === "zhangfei") {
       skill.hits = 4;
       skill.description = skill.description.replace("3 段", "4 段");

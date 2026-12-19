@@ -233,7 +233,7 @@
       const targetId = `${enemySide}-starter-${tgtIdx}`;
       const from = bf.getUnitBox(actorId);
       let targets = [];
-      if (hero.skill.kind === "huo_ji") {
+      if (["huo_ji","qi_cai"].includes(hero.skill.kind)) {
         targets = bf.getLivingSideCenters(enemySide);
       } else if (hero.skill.id === "ren_de") {
         const ally = bf.getUnitCenter(`${side}-starter-1`);
@@ -248,7 +248,7 @@
         const tp = bf.getUnitCenter(targetId);
         if (tp) targets = [tp];
       }
-      return { side, actorId, targetId, from, targets };
+      return { side, enemySide, actorId, targetId, from, targets };
     }
 
     function triggerHeroSkill(hero, sequence=false) {
@@ -266,7 +266,7 @@
       sfx.resume();
       rebuildStageForHero(hero, selSide.value);
 
-      const { actorId, targetId } = getActorAndTargets(hero);
+      const { actorId, targetId, enemySide } = getActorAndTargets(hero);
       const extra = getExtraForHero(hero);
       statusEl.textContent = `动态演示：${hero.name}·【${hero.skill.name}】(${spd}×)`;
 
@@ -302,7 +302,8 @@
         skillName: hero.skill.name,
         skillType: hero.skill.type,
         bonusActive: extra.bonusActive,
-        isAoe: hero.skill.kind === "huo_ji",
+        targetIds: hero.skill.id === "tu_xi" ? [0,1].map(i=>`${enemySide}-starter-${i}`) : undefined,
+        isAoe: ["huo_ji","qi_cai"].includes(hero.skill.kind),
         isDeathTrigger: extra.isDeathTrigger,
         triggerIndex: extra.triggerIndex,
         totalHits: extra.actualHits

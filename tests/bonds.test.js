@@ -156,8 +156,8 @@ test("缘分", "全量武将缘分数据完整且百分比加成在预览与战�
     assertEqual(unit.baseStats.troops, battleView.stats.troops);
     if (readyBond) assertEqual(battleView.bonds.find((bond) => bond.title === readyBond.title).active, true);
   }
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 19);
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 24);
   assertEqual(HEROES.filter(h => h.stars === 4).length, 16);
   assertEqual(HEROES.filter(h => h.stars === 3).length, 3);
-  assertEqual(bondCount, 19 * 6 + 16 * 4 + 3 * 3);
+  assertEqual(bondCount, 24 * 6 + 16 * 4 + 3 * 3);
 });

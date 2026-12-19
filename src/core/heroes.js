@@ -543,6 +543,41 @@ export const HEROES = Object.freeze([
       chance:0.35, damageMultiplier:0.95,
       description:"受到普攻、攻击技或控场技伤害前有 35% 概率免疫该次伤害，并对来源造成智力×95%伤害。" })
   }),
+  Object.freeze({
+    id:"huangyueying", name:"黄月英", stars:5, faction:"蜀", emblem:"巧", roleTag:"木鸢天工", color:"#dfaf41",
+    stats:Object.freeze({ might:53, intellect:99, command:89, troops:1140 }),
+    skill:Object.freeze({ id:"qi_cai", name:"奇才", type:"control", kind:"qi_cai", stat:"intellect",
+      timing:"before", chance:0.35, minHits:2, maxHits:5, damageMultiplier:0.30,
+      description:"攻击前有 35% 概率对全体敌军造成 2～5 段智力×30%伤害。" })
+  }),
+  Object.freeze({
+    id:"ganning", name:"甘宁", stars:5, faction:"吴", emblem:"锦", roleTag:"锦帆夜袭", color:"#309eb9",
+    stats:Object.freeze({ might:98, intellect:76, command:90, troops:1230 }),
+    skill:Object.freeze({ id:"qi_xi", name:"奇袭", type:"control", kind:"qi_xi", stat:"might",
+      timing:"before", chance:0.4, damageMultiplier:1.05,
+      description:"攻击前有 40% 概率对当前敌人造成武力×105%伤害，降低其当前统率的 25% 至其下次行动结束，不叠加。" })
+  }),
+  Object.freeze({
+    id:"luxun", name:"陆逊", stars:5, faction:"吴", emblem:"焰", roleTag:"火烧连营", color:"#ed6424",
+    stats:Object.freeze({ might:70, intellect:98, command:96, troops:1160 }),
+    skill:Object.freeze({ id:"lian_ying", name:"连营", type:"attack", kind:"lian_ying", stat:"intellect",
+      chance:0.35, minHits:2, maxHits:8, multiplier:0.44,
+      description:"35% 概率代替普攻，对当前敌人造成 2～8 段智力×44%伤害。" })
+  }),
+  Object.freeze({
+    id:"zhangliao", name:"张辽", stars:5, faction:"魏", emblem:"威", roleTag:"威震逍遥津", color:"#459984",
+    stats:Object.freeze({ might:98, intellect:81, command:95, troops:1220 }),
+    skill:Object.freeze({ id:"tu_xi", name:"突袭", type:"control", kind:"tu_xi", stat:"might",
+      timing:"before", chance:0.4, dealPenaltyRatio:0.55, dealBonusRatio:0.7,
+      description:"攻击前有 40% 概率使随机两名敌人下次伤害减少自身武力×55%，自己下次伤害增加武力×70%。" })
+  }),
+  Object.freeze({
+    id:"simayi", name:"司马懿", stars:5, faction:"魏", emblem:"命", roleTag:"鹰视狼顾", color:"#9762dd",
+    stats:Object.freeze({ might:60, intellect:99, command:95, troops:1180 }),
+    skill:Object.freeze({ id:"tian_ming", name:"天命", type:"passive", kind:"tian_ming", stat:"intellect",
+      bonusRatio:0.15,
+      description:"每次行动结束时回复最大兵力的 15%。" })
+  }),
 ]);
 
 export const HERO_MAP = Object.freeze(

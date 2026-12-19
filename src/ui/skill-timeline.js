@@ -287,6 +287,11 @@ const heroTimelines = {
   luan_ji: { ...SKILL_TIMELINES.huo_ji, id: "luan_ji", heroId: "yuanshao" },
   luo_shen: { ...SKILL_TIMELINES.long_dan, id: "luo_shen", heroId: "zhenji" },
   guo_se: { ...SKILL_TIMELINES.fan_jian, id: "guo_se", heroId: "daqiao" },
+  qi_cai: { ...SKILL_TIMELINES.huo_ji, id:"qi_cai", heroId:"huangyueying" },
+  qi_xi: { ...SKILL_TIMELINES.fan_jian, id:"qi_xi", heroId:"ganning" },
+  lian_ying: { ...SKILL_TIMELINES.huo_ji, id:"lian_ying", heroId:"luxun" },
+  tu_xi: { ...SKILL_TIMELINES.long_dan, id:"tu_xi", heroId:"zhangliao" },
+  tian_ming: { ...SKILL_TIMELINES.zhi_heng, id:"tian_ming", heroId:"simayi" },
   tian_xiang: { ...SKILL_TIMELINES.gang_lie, id: "tian_xiang", heroId: "xiaoqiao" },
   li_jian: { ...SKILL_TIMELINES.fan_jian, id: "li_jian", heroId: "diaochan" },
   beng_huai: { ...SKILL_TIMELINES.zhi_heng, id: "beng_huai", heroId: "dongzhuo" },
@@ -382,6 +387,7 @@ export function resolveMergedStepDelay(ev, speed = 1, planInfo = null) {
     case "round_end":
       base = 90;
       break;
+    case "stat_change":
     case "status_consume":
       base = 75;
       break;

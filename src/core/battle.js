@@ -36,6 +36,7 @@ import {
   executePreAttackControl,
   getStatusSnapshot,
   triggerDeathCounterIfApplicable,
+  rollHits, changeStat, endAction,
   tryRollAttackSkill,
   tryTriggerCounterOnDamaged
 } from "./skills.js?v=gear3";
@@ -355,6 +356,18 @@ export function runBattle({
    * 伤害结算 → 若致死：hp=0/alive=false/清状态 → unit_defeated → 郭嘉遗计必发(仅护当前场上队友，不含即将入场替补)
    * → 己方后备 FIFO 补入原 slotIndex → reserve_enter → 入场被动判定 → 检查胜负
    */
+  // 普通伤害和回合初灼烧共用阵亡结算。先处理场上被动和遗计，再让后备入场。
+  function onDefeat(defender, round) {
+    for (const unit of activeUnits) {
+      const fate = unit.skills[SKILL_TYPES.PASSIVE]?.skill;
+      if (unit.alive && fate?.kind === "tian_ming" && fate.tier === 5) {
+        changeStat(unit, "intellect", Math.max(1, Math.round(unit.baseStats.intellect * 0.1)), fate.name, events, round);
+      }
+    }
+    triggerDeathCounterIfApplicable({ defender, units:activeUnits, events, round });
+    tryDeployReserve(defender, round);
+  }
+
   const applyDamage = ({
     attacker,
     target,
@@ -370,6 +383,7 @@ export function runBattle({
     element = null,
     ignoreGuard = false,
     chaining = false,
+    defenseDivisor = 1,
     combo = false
   }) => {
     if (!attacker || !target || !target.alive) return 0;
@@ -417,6 +431,7 @@ export function runBattle({
     const calc = fixedDamage == null
       ? calculateDamage(intellectOverride == null ? attacker : {...attacker,intellect:intellectOverride}, target, multiplier, {
         statKey,
+        defenseDivisor,
         dealBonus: usedDealBonus,
         dealPenalty: usedDealPenalty,
         takenReduction: usedTakenReduction
@@ -520,18 +535,9 @@ export function runBattle({
         source
       });
 
-      // 1) 郭嘉遗计阵亡必发（只保护补位前当前场上其他存活队友，本次即将入场的替补不受益）
-      triggerDeathCounterIfApplicable({
-        defender: target,
-        units: activeUnits,
-        events,
-        round
-      });
+      onDefeat(target, round);
 
-      // 2) 若己方有后备，按 FIFO 顺序补入原 slotIndex 并判定入场被动
-      tryDeployReserve(target, round);
-
-      // 3) 补位完成后再检查胜负（场上存活为 0 且后备剩余为 0 才判负）
+      // 补位完成后再检查胜负（场上存活为 0 且后备剩余为 0 才判负）
       winner = getWinner(activeUnits, reserveQueues);
       afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining, element });
       afterHitControl({ attacker, target, rng, events, round, source });
@@ -566,10 +572,7 @@ export function runBattle({
     // 本回合中新入场的替补不在本次 turnOrder 快照内，下回合起参与排序。
     applyRoundGear({
       units: activeUnits, events, round, applyDamage, rng,
-      onDefeat: (unit, currentRound) => {
-        triggerDeathCounterIfApplicable({ defender: unit, units: activeUnits, events, round: currentRound });
-        tryDeployReserve(unit, currentRound);
-      }
+      onDefeat
     });
     winner = getWinner(activeUnits, reserveQueues);
     if (winner) break;
@@ -598,6 +601,7 @@ export function runBattle({
         continue;
       }
       takeAction(actor, target);
+      endAction(actor, events, round);
       const passive = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
       if (actor.alive && passive?.kind === "beng_huai" && !tyrant(actor, passive)) {
         applySelfCost(actor, passive.selfCostRatio, passive.name, events, round);
@@ -744,7 +748,7 @@ export function runBattle({
         if (second && !target.alive && actor.alive) applyDamage({ attacker:actor, target:second,
           multiplier:1.2, statKey:"might", source:"attack", skillName:skill.name, round });
         afterActionCombo({ actor, target, rng, events, round, applyDamage, source: "attack" });
-      } else if (skill.kind === "pao_xiao" || skill.kind === "single_strike") {
+      } else if (skill.kind === "lian_ying" || skill.kind === "pao_xiao" || skill.kind === "single_strike") {
         const focus = { hu_zhao:"command", zhen_du:"intellect", man_chong:"hp" }[skill.id];
         if (focus) {
           target = getLivingEnemiesSorted(actor, activeUnits).sort((a,b) => b[focus]-a[focus])[0];
@@ -752,7 +756,7 @@ export function runBattle({
           target = getLivingEnemiesSorted(actor, activeUnits)
             .sort((a,b) => a.hp * b.maxHp - b.hp * a.maxHp || a.slotIndex - b.slotIndex)[0];
         }
-        const totalHits = skill.kind === "single_strike" ? 1 : skill.hits || 3;
+        const totalHits = skill.minHits ? rollHits(skill,rng) : skill.kind === "single_strike" ? 1 : skill.hits || 3;
         events.push({
           type: "skill_trigger",
           round,
@@ -787,6 +791,7 @@ export function runBattle({
             source: "attack",
             skillName: skill.name,
             round,
+            defenseDivisor: skill.kind === "lian_ying" ? 5 : 1,
             hitIndex: hit,
             totalHits
           });

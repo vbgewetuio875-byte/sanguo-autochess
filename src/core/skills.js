@@ -13,6 +13,31 @@ export function triggers(skill, rng, round) {
   return (round === 1 && skill.tier >= 4) || rng.roll(skill.chance);
 }
 
+export function rollHits(skill, rng) {
+  return skill.minHits + Math.floor(rng.next() * (skill.maxHits - skill.minHits + 1));
+}
+
+export function changeStat(target, stat, delta, skillName, events, round) {
+  target[stat] += delta;
+  events.push({ type:"stat_change", round, targetId:target.id, targetName:target.name,
+    skillName, stat, delta, value:target[stat] });
+}
+
+export function endAction(actor, events, round) {
+  if (!actor.alive) return;
+  if (actor.raidLoss) {
+    changeStat(actor, "command", actor.raidLoss, "奇袭消退", events, round);
+    actor.raidLoss = 0;
+  }
+  const skill = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
+  if (skill?.kind !== "tian_ming") return;
+  const amount = Math.min(actor.maxHp - actor.hp, scaledHeal(actor, actor.maxHp * skill.bonusRatio));
+  if (amount <= 0) return;
+  actor.hp += amount;
+  events.push({type:"heal", round, actorId:actor.id, actorName:actor.name, targetId:actor.id,
+    targetName:actor.name, source:"passive", skillName:skill.name, amount, hp:actor.hp, maxHp:actor.maxHp});
+}
+
 export function getStatusSnapshot(unit) {
   return {
     nextDealBonus: unit.nextDealBonus,
@@ -89,7 +114,9 @@ export function applyPassiveSkill(unit, _rng, events, round = 0) {
   const { skill, hero } = entry;
   unit.passiveApplied = true;
   let detail = "";
-  if (skill.kind === "beng_huai") {
+  if (skill.kind === "tian_ming") {
+    detail = skill.description;
+  } else if (skill.kind === "beng_huai") {
     unit.command = roundScaled(unit.baseStats.command, 1 + skill.bonusRatio);
     unit.maxHp = roundScaled(unit.baseStats.troops, 1 + skill.bonusRatio);
     unit.hp = unit.maxHp;
@@ -212,6 +239,58 @@ export function executePreAttackControl({
   }
 
   if (!triggers(skill, rng, round)) return false;
+
+  if (["qi_cai","qi_xi","tu_xi"].includes(skill.kind)) {
+    // 只锁定施放时在场的目标，不追击替补。
+    const enemies = units.filter(u => u.alive && u.side !== actor.side);
+    let victims = enemies;
+    if (skill.kind === "qi_xi" && skill.tier !== 5) victims = [target];
+    if (skill.kind === "tu_xi") {
+      victims = [];
+      while (enemies.length && victims.length < 2) {
+        const i = enemies.length === 1 ? 0 : Math.floor(rng.next() * enemies.length);
+        victims.push(enemies.splice(i,1)[0]);
+      }
+    }
+    const totalHits = skill.minHits ? rollHits(skill,rng) : 1;
+    events.push({type:"skill_trigger", round, actorId:actor.id, actorName:actor.name,
+      targetId:victims[0].id, targetName:victims.map(v=>v.name).join("、"),
+      targetIds:victims.map(v=>v.id), isAoe:victims.length>1, totalHits,
+      skillId:skill.id, skillName:skill.name, skillType:skill.type, sourceHeroName:hero.name});
+    if (skill.kind === "tu_xi") {
+      const power = actor.might;
+      for (const victim of victims) {
+        addOneShotStatus({actor,target:victim,field:"nextDealPenalty",amount:power*skill.dealPenaltyRatio,
+          skillName:skill.name,events,round});
+        if (skill.tier === 5 && victim.might > 1) {
+          const stolen = Math.min(victim.might-1, Math.max(1,Math.round(victim.might*0.1)));
+          changeStat(victim,"might",-stolen,skill.name,events,round);
+          changeStat(actor,"might",stolen,skill.name,events,round);
+        }
+      }
+      addOneShotStatus({actor,target:actor,field:"nextDealBonus",amount:power*skill.dealBonusRatio,
+        skillName:skill.name,events,round});
+      return true;
+    }
+    for (let hitIndex=1; hitIndex<=totalHits && actor.alive; hitIndex++) {
+      for (const victim of victims) {
+        if (!actor.alive) break;
+        if (!victim.alive) continue;
+        const dealt = applyDamage({attacker:actor,target:victim,multiplier:skill.damageMultiplier,
+          statKey:skill.stat,source:"control",skillName:skill.name,round,hitIndex,totalHits,
+          defenseDivisor:skill.kind==="qi_cai" ? 3.5 : 1});
+        if (skill.kind==="qi_xi" && dealt && victim.alive && !victim.raidLoss) {
+          victim.raidLoss = Math.round(victim.command*0.25);
+          changeStat(victim,"command",-victim.raidLoss,skill.name,events,round);
+        }
+      }
+    }
+    if (actor.alive && skill.kind==="qi_cai" && skill.tier===5) {
+      addOneShotStatus({actor,target:actor,field:"nextDealBonus",amount:actor.intellect*0.5,
+        skillName:skill.name,events,round});
+    }
+    return true;
+  }
 
   if (skill.kind === "luo_shen" || skill.kind === "guo_se") {
     const cast = (victim, index) => events.push({ type:"skill_trigger", round,

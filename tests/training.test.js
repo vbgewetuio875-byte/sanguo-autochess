@@ -1,6 +1,6 @@
 import { BONDS, formationIds, resolveBonds } from "../src/core/bonds.js";
 import { equip } from "../src/core/equipment.js";
-import { executePreAttackControl } from "../src/core/skills.js";
+import { executePreAttackControl, rollHits } from "../src/core/skills.js";
 import { test, assert, assertEqual } from "./runner.js";
 import { HEROES, HERO_MAP, DEFAULT_PLAYER_FORMATION } from "../src/core/heroes.js";
 import { normalizeTraining, trainingMap, trainedHero, upgrade, STATS } from "../src/core/training.js";
@@ -58,8 +58,8 @@ test("武将养成", "同阵容仅我方主将四维与副将技能提升", () =
   assert(enemy.skills.control.description.includes("60%"));
 });
 
-test("品质", "十四将五星，新武将可上阵且战斗保留品质与技能", () => {
-  assertEqual(HEROES.filter(h => h.stars === 5).length, 19);
+test("品质", "二十四将五星，新武将可上阵且战斗保留品质与技能", () => {
+  assertEqual(HEROES.filter(h => h.stars === 5).length, 24);
   assertEqual(HERO_MAP.yellowchief.stars, 3);
   assertEqual(HERO_MAP.luzhi.stars, 4);
   const team = { starters: ["yellowchief", "luzhi", null].map(mainId => ({ mainId, deputyIds: [] })), reserves: [] };
@@ -99,7 +99,7 @@ test("星级区间", "所有可养成武将的成长、概率、初始倍率与�
     for (const k of keys) {
       const kind = skill.type === "attack" ? (skill.kind === "huo_ji" ? "area" : "single")
         : skill.type === "passive" ? "passive" : "effect";
-      const hits = skill.hits || 1;
+      const hits = skill.minHits ? (skill.minHits+skill.maxHits)/2 : skill.hits || 1;
       check(kind, Math.round(skill[k] * hits * 100));
       const step = Math.round((next[k] - skill[k]) * hits * 100);
       if (kind === "passive") assertEqual(step, 1);
@@ -294,7 +294,7 @@ for(const {id,name,stars} of HEROES){
     const hero=trainedHero(id,{level:1,skill:1,tier:5});
     const foe={...HERO_MAP.luzhi,stats:{might:90,intellect:50,command:10,troops:3000},
       skill:{...HERO_MAP.luzhi.skill,chance:0}};
-    if(id==="guanyu") foe.stats.troops=1;
+    if(id==="guanyu" || id==="simayi") foe.stats.troops=1;
     if(id==="dongzhuo") Object.assign(foe.stats,{command:200,might:1250});
     if(id==="huanggai") hero.skill.chainChance=0;
     const {events}=runBattle({playerFormation:squadOf(id,"huangfusong"),enemyFormation:squadOf("luzhi","sunquan"),
@@ -302,6 +302,12 @@ for(const {id,name,stars} of HEROES){
     const own=events.filter(e=>e.actorName===name && e.skillName===hero.skill.name);
     const count=(type,field)=>own.filter(e=>e.type===type && (!field || e.field===field)).length;
     const checks={
+      huangyueying:()=>count("damage")>=6 && count("status_apply","nextDealBonus")===1,
+      ganning:()=>count("damage")===2 && events.filter(e=>e.stat==="command" && e.delta<0).length===2,
+      luxun:()=>count("damage")>=5 && count("damage")<=9,
+      zhangliao:()=>count("status_apply","nextDealPenalty")===2 && count("status_apply","nextDealBonus")===1 &&
+        events.filter(e=>e.stat==="might" && e.delta<0).length===2,
+      simayi:()=>events.some(e=>e.stat==="intellect" && e.delta>0 && e.skillName==="天命"),
       zhenji:()=>own.some(e=>e.type==="status_apply" && e.targetId==="player-starter-1"),
       daqiao:()=>events.some(e=>e.type==="seal" && e.remaining===2),
       xiaoqiao:()=>own.some(e=>e.prevented) && events.some(e=>e.type==="fragrance" && e.active),
@@ -449,4 +455,58 @@ test("缘分","同阵副将和后备、同名装备、卸下与换人，战斗�
   const kept=trainingMap(worn);
   assertEqual(resolveBonds(kept.guanyu,formationIds(team)).totals.might, 15);
   assert(!resolveBonds(map.guanyu,new Set(["liubei"])).totals.troops);
+});
+
+test("奇才与连营", "基础和五阶段数上下界，奇才按波次命中全体，连营锁定一人", () => {
+  for (const [id,tier,min,max] of [["huangyueying",0,2,5],["huangyueying",5,3,6],["luxun",0,2,8],["luxun",5,5,9]]) {
+    const hero = trainedHero(id,{level:1,skill:1,tier});
+    hero.skill.chance = 1;
+    assertEqual(rollHits(hero.skill,{next:()=>0}),min);
+    assertEqual(rollHits(hero.skill,{next:()=>0.99999}),max);
+    const {events} = runBattle({playerFormation:squadOf(id),enemyFormation:squadOf("sunquan","huangfusong"),
+      heroMap:{...HERO_MAP,[id]:hero},maxRounds:1});
+    const cast = events.find(e=>e.type==="skill_trigger" && e.skillId===hero.skill.id);
+    const hits = events.filter(e=>e.type==="damage" && e.skillName===hero.skill.name);
+    const targets = new Set(hits.map(e=>e.targetId));
+    assertEqual(targets.size,id==="luxun"?1:2);
+    for (const target of targets) assertEqual(hits.filter(e=>e.targetId===target).length,cast.totalHits);
+    if (id==="huangyueying") {
+      const bonus = events.findIndex(e=>e.type==="status_apply" && e.skillName==="奇才");
+      assert(tier===5 ? bonus>events.indexOf(hits.at(-1)) : bonus===-1);
+    }
+  }
+});
+
+test("奇袭与突袭", "奇袭单体降统后恢复，突袭跨轮叠加且偷取总量守恒", () => {
+  for (const id of ["ganning","zhangliao"]) {
+    const hero = trainedHero(id,{level:1,skill:1,tier:id==="ganning"?0:5});
+    hero.skill.chance = 1;
+    const {events} = runBattle({playerFormation:squadOf(id),enemyFormation:squadOf("sunquan","huangfusong"),
+      heroMap:{...HERO_MAP,[id]:hero},maxRounds:2});
+    const changes = events.filter(e=>e.type==="stat_change");
+    assertEqual(changes.reduce((n,e)=>n+e.delta,0),0);
+    if (id==="ganning") {
+      // 孙权首轮先动，第二轮晚于甘宁。两次奇袭之间没有行动，降统不叠加。
+      assertEqual(events.filter(e=>e.type==="damage" && e.skillName==="奇袭").length,2);
+      assertEqual(changes.length,2);
+      assert(changes[0].delta<0 && changes[1].delta===-changes[0].delta);
+    } else {
+      const gains = changes.filter(e=>e.delta>0);
+      assertEqual(gains.length,4);
+      assertEqual(gains.at(-1).value, hero.stats.might + gains.reduce((n,e)=>n+e.delta,0));
+    }
+  }
+});
+
+test("天命", "行动后治疗不溢出，双方阵亡均叠加智力", () => {
+  const fate = trainedHero("simayi",{level:1,skill:1,tier:5});
+  const weak = {...HERO_MAP.luzhi,stats:{might:1,intellect:1,command:1,troops:1}};
+  const map = {...HERO_MAP,simayi:fate,luzhi:weak};
+  const {events} = runBattle({playerFormation:squadOf("simayi","luzhi"),enemyFormation:squadOf("luzhi","guanyu"),
+    heroMap:map,enemyHeroMap:map,maxRounds:5});
+  const boosts = events.filter(e=>e.stat==="intellect" && e.skillName==="天命");
+  assert(boosts.length>=2);
+  assertEqual(boosts[1].value, fate.stats.intellect + 2*Math.round(fate.stats.intellect*0.1));
+  const heals = events.filter(e=>e.type==="heal" && e.skillName==="天命");
+  assert(heals.length>0 && heals.every(e=>e.hp<=e.maxHp && e.amount<=Math.round(e.maxHp*fate.skill.bonusRatio)));
 });
