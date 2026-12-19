@@ -231,8 +231,24 @@ export function executePreAttackControl({
       const dealt = applyDamage({attacker:actor,target,multiplier:skill.damageMultiplier,
         statKey:"intellect",source:"control",skillName:skill.name,round});
       if (dealt && target.alive) {
-        target.skipTurns = Math.max(target.skipTurns || 0, skill.tier===5 ? 2 : 1);
-        events.push({type:"seal",round,targetId:target.id,targetName:target.name,remaining:target.skipTurns});
+        if (target.controlImmune) {
+          events.push({
+            type: "gear_trigger", round, actorId: target.id, actorName: target.name,
+            gearName: "玄武盾", detail: "免疫跳过行动", targetId: actor.id, targetName: actor.name
+          });
+          const heal = Math.min(Math.max(0, target.maxHp - target.hp), roundScaled(target.command, 0.18));
+          if (heal > 0) {
+            target.hp += heal;
+            events.push({
+              type: "heal", round, actorId: target.id, actorName: target.name,
+              targetId: target.id, targetName: target.name, source: "gear", skillName: "玄武盾",
+              amount: heal, hp: target.hp, maxHp: target.maxHp
+            });
+          }
+        } else {
+          target.skipTurns = Math.max(target.skipTurns || 0, skill.tier===5 ? 2 : 1);
+          events.push({type:"seal",round,targetId:target.id,targetName:target.name,remaining:target.skipTurns});
+        }
       }
     }
     return true;

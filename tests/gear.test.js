@@ -418,3 +418,259 @@ test("彩装特效", "朱雀冠抗火反灼、水淹七军洪流、青囊经回�
   assert(pouch.events.some((ev) => ev.gearName === "青囊经"));
   assert(pouch.events.some((ev) => ev.type === "heal" && ev.skillName === "青囊经" && ev.amount > 0));
 });
+
+const LEGACY_RAINBOW = [
+  "青龙偃月刀", "丈八蛇矛", "雌雄双股剑", "朱雀羽扇", "方天画戟", "倚天剑",
+  "青龙铠", "白虎胄", "仁王盾", "玄武盾", "八卦阵",
+  "的卢", "绝影", "赤兔", "爪黄飞电", "照夜玉狮",
+  "闪电", "决斗", "桃园结义", "顺手牵羊", "暗度陈仓"
+];
+
+test("彩装特效", "全部彩装都具备非空且合法的战斗特效定义", () => {
+  const rainbow = ITEMS.filter((item) => item.tier === 3);
+  assertEqual(rainbow.length, 42);
+  const texts = new Set();
+  for (const item of rainbow) {
+    assertEqual(item.quality, "彩");
+    assert(typeof item.effect === "string" && item.effect.trim().length >= 8, item.name);
+    assert(!item.effect.includes("无额外战斗特效"), item.name);
+    assert(EFFECTS[item.id] === item.effect, item.name);
+    assert(!texts.has(item.effect), item.name);
+    texts.add(item.effect);
+  }
+  for (const name of LEGACY_RAINBOW) {
+    const item = ITEMS.find((entry) => entry.name === name);
+    assert(item && item.effect === EFFECTS[item.id], name);
+  }
+});
+
+test("彩装特效", "原六件彩武在战斗中真实结算", () => {
+  const enemy = { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 900 } } };
+  const blade = fight(withGear("guanyu", ["weapon3"], { troops: 5000, stats: { might: 220 } }), enemy, 11, 3);
+  assert(blade.events.some((ev) => ev.gearName === "青龙偃月刀"));
+  assert(blade.events.some((ev) => ev.skillName === "青龙偃月刀" && ev.type === "damage"));
+
+  const snake = runBattle({
+    playerFormation: teamOf("guanyu"),
+    enemyFormation: teamOf("zhangfei", "liubei"),
+    heroMap: withGear("guanyu", ["weapon3_snake"], { troops: 5000 }),
+    enemyHeroMap: {
+      ...HERO_MAP,
+      zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } },
+      liubei: { ...HERO_MAP.liubei, stats: { ...HERO_MAP.liubei.stats, troops: 5000 } }
+    },
+    seed: 9, maxRounds: 2
+  });
+  assert(snake.events.some((ev) => ev.gearName === "丈八蛇矛"));
+  assert(snake.events.some((ev) => ev.skillName === "丈八蛇矛" && ev.type === "damage"));
+
+  const twin = fight(
+    withGear("guanyu", ["weapon3_twin"], { troops: 1800, stats: { command: 40 } }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000, might: 180 } } },
+    8, 3
+  );
+  assert(twin.events.some((ev) => ev.gearName === "雌雄双股剑"));
+  assert(twin.events.some((ev) => ev.skillName === "雌雄双股剑" && ev.type === "heal" && ev.amount > 0));
+
+  const fanEnemy = { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } };
+  const fanPlain = runBattle({
+    playerFormation: teamOf("zhugeliang"), enemyFormation: teamOf("zhangfei"),
+    heroMap: { ...HERO_MAP, zhugeliang: { ...HERO_MAP.zhugeliang, stats: { ...HERO_MAP.zhugeliang.stats, troops: 5000 } } },
+    enemyHeroMap: fanEnemy, seed: 11, maxRounds: 1
+  });
+  const fan = runBattle({
+    playerFormation: teamOf("zhugeliang"), enemyFormation: teamOf("zhangfei"),
+    heroMap: withGear("zhugeliang", ["weapon3_fan"], { troops: 5000 }),
+    enemyHeroMap: fanEnemy, seed: 11, maxRounds: 1
+  });
+  const fanHitA = fanPlain.events.find((ev) => ev.type === "damage" && ev.actorName === "诸葛亮");
+  const fanHitB = fan.events.find((ev) => ev.type === "damage" && ev.actorName === "诸葛亮");
+  assert(fan.events.some((ev) => ev.gearName === "朱雀羽扇"));
+  assert(fanHitA && fanHitB && fanHitB.amount > fanHitA.amount);
+
+  const skyPlain = fight({ ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 11, 1);
+  const sky = fight(withGear("guanyu", ["weapon3_sky"], { troops: 5000 }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 11, 1);
+  const skyA = skyPlain.events.find((ev) => ev.type === "damage" && ev.actorName === "关羽");
+  const skyB = sky.events.find((ev) => ev.type === "damage" && ev.actorName === "关羽");
+  assert(sky.events.some((ev) => ev.gearName === "方天画戟"));
+  assert(skyA && skyB && skyB.amount > skyA.amount);
+
+  const heaven = fight(withGear("guanyu", ["weapon3_heaven"], { troops: 5000 }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 11, 1);
+  assert(heaven.events.some((ev) => ev.gearName === "倚天剑"));
+  const heavenTarget = heaven.allFinalUnits.find((unit) => unit.heroId === "zhangfei");
+  assert(heavenTarget && heavenTarget.command <= HERO_MAP.zhangfei.stats.command - 12);
+});
+
+test("彩装特效", "原五件彩甲在战斗中真实结算", () => {
+  const attacker = { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000, might: 180 } } };
+  const plain = fight(attacker, { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 11, 1);
+  const armor = fight(attacker, withGear("zhangfei", ["armor3"], { troops: 5000 }), 11, 1);
+  const plainHit = plain.events.find((ev) => ev.type === "damage" && ev.targetName === "张飞");
+  const armorHit = armor.events.find((ev) => ev.type === "damage" && ev.targetName === "张飞");
+  assert(armor.events.some((ev) => ev.gearName === "青龙铠"));
+  assert(plainHit && armorHit && armorHit.amount < plainHit.amount);
+
+  const lastStand = fight(
+    { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000, might: 900 } } },
+    withGear("zhangfei", ["armor3"], { troops: 220 }),
+    11, 2
+  );
+  assert(lastStand.events.some((ev) => ev.gearName === "青龙铠" && String(ev.detail).includes("保留 1 点兵力")));
+  const saved = lastStand.events.find((ev) => ev.type === "damage" && ev.targetName === "张飞" && ev.hp === 1);
+  assert(saved);
+
+  const tiger = fight(
+    { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    withGear("zhangfei", ["armor3_tiger"], { troops: 5000, stats: { command: 160 } }),
+    11, 2
+  );
+  assert(tiger.events.some((ev) => ev.gearName === "白虎胄"));
+  assert(tiger.events.some((ev) => ev.skillName === "白虎胄" && ev.type === "damage"));
+
+  const king = runBattle({
+    playerFormation: teamOf("guanyu", "liubei"),
+    enemyFormation: teamOf("zhangfei"),
+    heroMap: {
+      ...withGear("guanyu", ["armor3_king"], { troops: 4000, stats: { command: 150 } }),
+      liubei: { ...HERO_MAP.liubei, stats: { ...HERO_MAP.liubei.stats, troops: 4000 } }
+    },
+    enemyHeroMap: { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } },
+    seed: 8, maxRounds: 1
+  });
+  assert(king.events.some((ev) => ev.gearName === "仁王盾"));
+  assert(king.initialUnits.find((unit) => unit.heroId === "liubei").gearShield > 0);
+
+  const skipSeed = findSeed((seed) => fight(
+    { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    withGear("zhangfei", ["pouch3_lebu"], { troops: 5000 }), seed, 4
+  ).events.some((ev) => ev.gearName === "乐不思蜀"));
+  assert(skipSeed > 0, "乐不思蜀未触发");
+  const tortoise = fight(
+    withGear("guanyu", ["armor3_tortoise"], { troops: 4000, stats: { command: 150 } }),
+    withGear("zhangfei", ["pouch3_lebu"], { troops: 5000 }),
+    skipSeed, 4
+  );
+  assert(tortoise.events.some((ev) => ev.gearName === "玄武盾"));
+  assert(!tortoise.events.some((ev) => ev.type === "seal" && ev.targetName === "关羽" && ev.skipped));
+
+  const intellectMap = { ...HERO_MAP, zhugeliang: { ...HERO_MAP.zhugeliang, stats: { ...HERO_MAP.zhugeliang.stats, troops: 5000, intellect: 180 } } };
+  const trigramPlain = fight(intellectMap, { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 11, 1);
+  const trigram = fight(intellectMap, withGear("zhangfei", ["armor3_trigrams"], { troops: 5000, stats: { command: 150 } }), 11, 1);
+  const tA = trigramPlain.events.find((ev) => ev.type === "damage" && ev.actorName === "诸葛亮");
+  const tB = trigram.events.find((ev) => ev.type === "damage" && ev.actorName === "诸葛亮");
+  assert(trigram.events.some((ev) => ev.gearName === "八卦阵"));
+  if (tA && tB) assert(tB.amount < tA.amount);
+});
+
+test("彩装特效", "原五匹彩骑在战斗中真实结算", () => {
+  const dilu = fight(
+    withGear("guanyu", ["mount3_dilu"], { troops: 900 }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000, might: 260 } } },
+    6, 4
+  );
+  assert(dilu.events.some((ev) => ev.gearName === "的卢"));
+  assert(dilu.events.some((ev) => ev.skillName === "的卢" && ev.type === "heal" && ev.amount > 0));
+
+  const dodgeSeed = findSeed((seed) => fight(
+    { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    withGear("zhangfei", ["mount3_jueying"], { troops: 5000 }), seed, 5
+  ).events.some((ev) => ev.gearName === "绝影" && ev.dodged));
+  assert(dodgeSeed > 0, "绝影未闪避");
+  const dodge = fight(
+    { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    withGear("zhangfei", ["mount3_jueying"], { troops: 5000 }),
+    dodgeSeed, 5
+  );
+  assert(dodge.events.some((ev) => ev.skillName === "绝影" && ev.type === "damage"));
+
+  const horse = fight(withGear("guanyu", ["mount3"], { troops: 5000 }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 8, 1);
+  assert(horse.events.some((ev) => ev.gearName === "赤兔"));
+  assert(horse.initialUnits.find((unit) => unit.heroId === "guanyu").might >= HERO_MAP.guanyu.stats.might + 12);
+  const horsePlain = fight({ ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 8, 1);
+  const horseA = horsePlain.events.find((ev) => ev.type === "damage" && ev.actorName === "关羽");
+  const horseB = horse.events.find((ev) => ev.type === "damage" && ev.actorName === "关羽");
+  assert(horseA && horseB && horseB.amount > horseA.amount);
+
+  const feidian = runBattle({
+    playerFormation: teamOf("guanyu", "liubei"),
+    enemyFormation: teamOf("zhangfei"),
+    heroMap: {
+      ...withGear("guanyu", ["mount3_feidian"], { troops: 2200, stats: { command: 150 } }),
+      liubei: { ...HERO_MAP.liubei, stats: { ...HERO_MAP.liubei.stats, troops: 1800 } }
+    },
+    enemyHeroMap: { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000, might: 200 } } },
+    seed: 6, maxRounds: 3
+  });
+  assert(feidian.events.some((ev) => ev.gearName === "爪黄飞电"));
+  assert(feidian.initialUnits.find((unit) => unit.heroId === "guanyu").gearShield > 0);
+
+  const lion = runBattle({
+    playerFormation: teamOf("zhaoyun"),
+    enemyFormation: teamOf("zhangfei", "liubei"),
+    heroMap: withGear("zhaoyun", ["mount3_lion"], { troops: 5000, stats: { might: 400 } }),
+    enemyHeroMap: {
+      ...HERO_MAP,
+      zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 180 } },
+      liubei: { ...HERO_MAP.liubei, stats: { ...HERO_MAP.liubei.stats, troops: 5000 } }
+    },
+    seed: 5, maxRounds: 3
+  });
+  assert(lion.events.some((ev) => ev.gearName === "照夜玉狮"));
+  assert(lion.events.some((ev) => ev.skillName === "照夜玉狮" && ev.type === "damage"));
+});
+
+test("彩装特效", "原五件彩囊在战斗中真实结算", () => {
+  const boltSeed = findSeed((seed) => fight(
+    withGear("guanyu", ["pouch3"], { troops: 5000, stats: { intellect: 180 } }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } },
+    seed, 4
+  ).events.some((ev) => ev.gearName === "闪电"));
+  assert(boltSeed > 0, "闪电未触发");
+  const bolt = fight(
+    withGear("guanyu", ["pouch3"], { troops: 5000, stats: { intellect: 180 } }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } },
+    boltSeed, 4
+  );
+  assert(bolt.events.some((ev) => ev.skillName === "闪电" && ev.type === "damage"));
+
+  const duel = fight(withGear("guanyu", ["pouch3_duel"], { troops: 5000 }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 8, 1);
+  assert(duel.events.some((ev) => ev.gearName === "决斗"));
+  assert(duel.events.filter((ev) => ev.skillName === "决斗" && ev.type === "damage").length >= 1);
+
+  const peach = runBattle({
+    playerFormation: teamOf("guanyu", "liubei"),
+    enemyFormation: teamOf("zhangfei"),
+    heroMap: {
+      ...withGear("guanyu", ["pouch3_peach"], { troops: 3000 }),
+      liubei: { ...HERO_MAP.liubei, stats: { ...HERO_MAP.liubei.stats, troops: 3000 } }
+    },
+    enemyHeroMap: { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } },
+    seed: 8, maxRounds: 1
+  });
+  assert(peach.events.some((ev) => ev.gearName === "桃园结义"));
+  const peachAlly = peach.initialUnits.find((unit) => unit.heroId === "liubei");
+  assert(peachAlly.maxHp >= Math.round(3000 * 1.08) - 1);
+
+  const steal = fight(withGear("guanyu", ["pouch3_steal"], { troops: 5000, stats: { intellect: 160 } }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } }, 6, 1);
+  assert(steal.events.some((ev) => ev.gearName === "顺手牵羊"));
+
+  const ambushSeed = findSeed((seed) => runBattle({
+    playerFormation: teamOf("guanyu"),
+    enemyFormation: teamOf("zhangfei", "liubei"),
+    heroMap: withGear("guanyu", ["pouch3_chencang"], { troops: 5000 }),
+    enemyHeroMap: {
+      ...HERO_MAP,
+      zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } },
+      liubei: { ...HERO_MAP.liubei, stats: { ...HERO_MAP.liubei.stats, troops: 1200 } }
+    },
+    seed, maxRounds: 3
+  }).events.some((ev) => ev.gearName === "暗度陈仓"));
+  assert(ambushSeed > 0, "暗度陈仓未触发");
+});

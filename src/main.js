@@ -33,10 +33,10 @@ import {
   swapReserveOrder,
   validateFormation
 } from "./core/rules.js";
-import { runBattle } from "./core/battle.js";
+import { runBattle } from "./core/battle.js?v=gear3";
 import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
-import { createFormationView } from "./ui/formation.js?v=bonds3";
-import { createBattlefieldView } from "./ui/battlefield.js";
+import { createFormationView } from "./ui/formation.js?v=gear3";
+import { createBattlefieldView } from "./ui/battlefield.js?v=gear3";
 import { createPlaybackController } from "./ui/playback.js?v=gear2";
 import { portraitTierMap } from "./core/affection.js";
 import { preloadPortraits, setAffectionPortraitTiers } from "./ui/portraits.js";
