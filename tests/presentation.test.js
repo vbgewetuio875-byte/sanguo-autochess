@@ -29,7 +29,7 @@ import {
 } from "../src/ui/sfx.js";
 import { createPresentationCoordinator } from "../src/ui/presentation.js";
 import { createPlaybackController } from "../src/ui/playback.js";
-import { createFormationView, campBondStrip } from "../src/ui/formation.js";
+import { createFormationView, campBondStrip, campBondDetail } from "../src/ui/formation.js";
 import { assert, assertDeepEqual, assertEqual, test } from "./runner.js";
 
 function createFakeCanvasContext() {
@@ -962,10 +962,12 @@ test("分层音效", "每位四五星武将的独立编排与视觉命中拍一�
   }
 });
 
-test("编队缘分", "底部缘分条覆盖空位、无缘分武将，并随席位与副将刷新激活高亮", () => {
+test("编队缘分", "底部只显示缘分名称，空位与无缘分武将保持隐藏，并随席位与副将刷新激活高亮", () => {
   if (typeof document === "undefined") return;
-  assert(campBondStrip(null).includes("上阵主将后显示缘分"));
-  assert(campBondStrip({ name: "黄巾统领", bonds: [] }).includes("黄巾统领暂无缘分"));
+  assert(campBondStrip(null).includes("is-empty"));
+  assert(!campBondStrip(null).includes("上阵主将后显示缘分"));
+  assert(campBondStrip({ name: "黄巾统领", bonds: [] }).includes("hidden"));
+  assertEqual(campBondDetail(null), "");
 
   const root = document.createElement("div");
   const view = createFormationView(
@@ -994,8 +996,10 @@ test("编队缘分", "底部缘分条覆盖空位、无缘分武将，并随席�
       reserves: []
     }
   });
-  assertEqual(strip().classList.contains("is-empty"), true, "空席应显示占位提示");
-  assertEqual(strip().textContent.trim(), "上阵主将后显示缘分");
+  assertEqual(strip().classList.contains("is-empty"), true, "空席应隐藏缘分区");
+  assertEqual(strip().hidden, true);
+  assertEqual(strip().textContent.trim(), "");
+  assertEqual(root.querySelector(".camp-bond-detail"), null);
 
   view.setState({
     formation: {
@@ -1007,7 +1011,9 @@ test("编队缘分", "底部缘分条覆盖空位、无缘分武将，并随席�
       reserves: []
     }
   });
-  assert(strip().textContent.includes("关羽 缘分"), "选中关羽时应显示其缘分标题");
+  assert(!strip().textContent.includes("关羽 缘分"), "缘分区不应再显示武将名与计数");
+  assert(!strip().textContent.includes("同阵"), "缘分区只显示名称，不展示条件");
+  assertEqual(bond("桃园同心").textContent.trim(), "桃园同心");
   assertEqual(bond("桃园同心").dataset.active, "0", "刘备未上阵时桃园同心应未激活");
   assert(!bond("桃园同心").classList.contains("is-on"));
   assertEqual(bond("冷艳锯").dataset.active, "0", "未穿戴青龙偃月刀时装备缘分应未激活");
@@ -1024,13 +1030,16 @@ test("编队缘分", "底部缘分条覆盖空位、无缘分武将，并随席�
   });
   assertEqual(bond("桃园同心").dataset.active, "1", "刘备作为副将上阵后桃园同心应激活");
   assert(bond("桃园同心").classList.contains("is-on"), "已激活缘分应带高亮样式");
-  assert(strip().textContent.includes("关羽 缘分 1/6"));
+  assert(!strip().textContent.includes("1/6"));
 
   root.querySelector('[data-seat="1"]').click();
   assertEqual(strip().getAttribute("aria-label"), "诸葛亮的缘分");
   assert(bond("隆中对"), "切换席位后应显示诸葛亮缘分");
+  assertEqual(bond("隆中对").textContent.trim(), "隆中对");
   assertEqual(bond("隆中对").dataset.active, "1", "刘备仍在全队中时，诸葛亮的隆中对应保持激活");
   assert(bond("隆中对").classList.contains("is-on"));
+  assertEqual(strip().querySelectorAll(".camp-bond").length, 6);
+  assertEqual(strip().dataset.cols, "3");
 
   view.setState({
     formation: {
@@ -1046,8 +1055,71 @@ test("编队缘分", "底部缘分条覆盖空位、无缘分武将，并随席�
   assert(!bond("隆中对").classList.contains("is-on"));
 
   root.querySelector('[data-seat="2"]').click();
-  assertEqual(strip().textContent.trim(), "黄巾统领暂无缘分");
+  assertEqual(strip().hidden, true, "无缘分武将应隐藏缘分区");
+  assertEqual(strip().textContent.trim(), "");
   assertEqual(strip().querySelectorAll(".camp-bond").length, 0);
+});
+
+test("编队缘分", "长按缘分区显示完整条件与加成，松开后关闭", async () => {
+  if (typeof document === "undefined") return;
+  const root = document.createElement("div");
+  document.body.append(root);
+  const view = createFormationView(
+    root,
+    {
+      onAssign() {},
+      onRemove() {},
+      onSwapReserves() {},
+      onSeedChange() {},
+      onResetDefault() {},
+      onClear() {},
+      onStartBattle() {}
+    },
+    { basePath: "../", getData: () => ({ playerXP: 1900 }) }
+  );
+  view.setState({
+    formation: {
+      starters: [
+        { mainId: "zhugeliang", deputyIds: ["liubei"] },
+        { mainId: null, deputyIds: [] },
+        { mainId: null, deputyIds: [] }
+      ],
+      reserves: []
+    }
+  });
+  const strip = root.querySelector(".camp-bonds");
+  const detail = () => root.querySelector(".camp-bond-detail");
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const pointer = (type) => strip.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, button: 0, pointerId: 7, pointerType: "touch"
+  }));
+
+  assertEqual(detail().hidden, true);
+  const menu = new Event("contextmenu", { bubbles: true, cancelable: true });
+  strip.dispatchEvent(menu);
+  assertEqual(menu.defaultPrevented, true, "长按缘分区应阻止系统菜单");
+
+  pointer("pointerdown");
+  await wait(180);
+  assertEqual(detail().hidden, true, "未达到长按时长时不应展开详情");
+  pointer("pointerup");
+  await wait(280);
+  assertEqual(detail().hidden, true, "短按松开后不应展开详情");
+
+  pointer("pointerdown");
+  await wait(460);
+  assertEqual(detail().hidden, false, "长按后应显示缘分详情");
+  assert(detail().textContent.includes("隆中对"));
+  assert(detail().textContent.includes("同阵 · 刘备"));
+  assert(detail().textContent.includes("智力 +5%"));
+  assert(detail().textContent.includes("已激活"));
+  assert(detail().textContent.includes("子龙听令"));
+  assert(detail().textContent.includes("未激活"));
+  assert(detail().textContent.includes("兵力 +5%"));
+  assertEqual((detail().textContent.match(/待实装/g) || []).length, 1, "待实装缘分只应标注一次状态");
+  pointer("pointerup");
+  assertEqual(detail().hidden, true, "松开后应关闭缘分详情");
+  root.remove();
 });
 
 test("分层音效", "满音量叠放雷击时，双声道都有输出并保留峰值余量", async () => {

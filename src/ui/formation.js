@@ -5,24 +5,42 @@ import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
 import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
 import { TYPES, equipped } from "../core/equipment.js";
 import { canAssignHeroToSlot, createEmptyFormation } from "../core/rules.js";
+import { STATS } from "../core/training.js";
 
-const STAT_SHORT = { might: "武", intellect: "智", command: "统", troops: "兵" };
+const BOND_HOLD_MS = 400;
+
+function bondCondition(bond) {
+  return (bond.equipment ? "穿戴" : "同阵") + " · " + bond.name;
+}
+
+function bondStatus(bond) {
+  return !bond.key ? "待实装" : bond.active ? "已激活" : "未激活";
+}
 
 export function campBondStrip(hero) {
-  if (!hero) {
-    return `<footer class="camp-bonds is-empty" aria-label="武将缘分">上阵主将后显示缘分</footer>`;
+  const bonds = hero?.bonds || [];
+  if (!hero || !bonds.length) {
+    return `<footer class="camp-bonds is-empty" hidden aria-hidden="true"></footer>`;
   }
-  const bonds = hero.bonds || [];
-  if (!bonds.length) {
-    return `<footer class="camp-bonds is-empty" aria-label="武将缘分">${hero.name}暂无缘分</footer>`;
-  }
-  const lit = bonds.filter((b) => b.active).length;
-  const items = bonds.map((b) => {
-    const cond = (b.equipment ? "穿戴" : "同阵") + "·" + b.name;
-    const bonus = b.key ? STAT_SHORT[b.stat] + "+" + b.percent + "%" : "待实装";
-    return `<span class="camp-bond${b.active ? " is-on" : ""}" data-bond="${b.title}" data-active="${b.active ? "1" : "0"}">${b.title}<small>${cond} ${bonus}</small></span>`;
-  }).join("");
-  return `<footer class="camp-bonds" aria-label="${hero.name}的缘分"><span class="camp-bonds-title">${hero.name} 缘分 ${lit}/${bonds.length}</span>${items}</footer>`;
+  const cols = bonds.length <= 4 ? 2 : 3;
+  const items = bonds.map((b) =>
+    `<span class="camp-bond${b.active ? " is-on" : ""}" data-bond="${b.title}" data-active="${b.active ? "1" : "0"}">${b.title}</span>`
+  ).join("");
+  return `<footer class="camp-bonds" data-cols="${cols}" aria-label="${hero.name}的缘分">${items}</footer>`;
+}
+
+export function campBondDetail(hero) {
+  const bonds = hero?.bonds || [];
+  if (!hero || !bonds.length) return "";
+  const rows = bonds.map((b) =>
+    `<div class="camp-bond-detail-row${b.active ? " is-on" : ""}" data-bond-detail="${b.title}" data-active="${b.active ? "1" : "0"}">
+      <b>${b.title}</b>
+      <span>${bondCondition(b)}</span>
+      <span>${STATS[b.stat]} +${b.percent}%</span>
+      <small>${bondStatus(b)}</small>
+    </div>`
+  ).join("");
+  return `<div class="camp-bond-detail" hidden role="dialog" aria-label="${hero.name}的缘分详情">${rows}</div>`;
 }
 
 function chains(level) {
@@ -47,6 +65,8 @@ export function createFormationView(root, actions, options = {}) {
   const { playerMap = HERO_MAP, basePath = "./", getData = () => ({playerXP:0}) } = options;
   const state = { formation: createEmptyFormation(), notice:"" };
   let index = 0;
+  let bondHoldTimer = 0;
+  let bondHoldPointer = null;
   const portrait = id => getPortraitUrl(id, basePath) || (basePath + "assets/portraits/" + id + ".png");
   const thumb = id => `<img src="${portrait(id)}" alt="${playerMap[id].name}" draggable="false">`;
   const section = () => index < 3 ? "starters" : "reserves";
@@ -134,6 +154,7 @@ export function createFormationView(root, actions, options = {}) {
       </section>
       <div class="camp-toast" role="status"></div>
       ${campBondStrip(main)}
+      ${campBondDetail(main)}
       <div class="camp-tools" hidden>
         ${main?.bonds.length ? `<button data-cmd="bonds">缘分 ${main.bonds.filter(b=>b.active).length}/${main.bonds.length}</button>` : ""}
         <button data-cmd="train">武将养成</button><button data-cmd="story">剧情模式</button><button data-cmd="recruit">武将招募</button>
@@ -165,7 +186,49 @@ export function createFormationView(root, actions, options = {}) {
     center.onclick = e => {
       if (!main || e.detail === 0) choose();
     };
+    bindBondInspect(main);
     root.querySelector("input").onchange = e => actions.onSeedChange(e.target.value);
+  }
+
+  function hideBondDetail() {
+    clearTimeout(bondHoldTimer);
+    bondHoldTimer = 0;
+    bondHoldPointer = null;
+    const detail = root.querySelector(".camp-bond-detail");
+    if (detail) detail.hidden = true;
+    root.querySelector(".camp-bonds")?.classList.remove("is-holding");
+  }
+
+  function showBondDetail() {
+    const strip = root.querySelector(".camp-bonds");
+    const detail = root.querySelector(".camp-bond-detail");
+    if (!strip || !detail || strip.hidden) return;
+    detail.hidden = false;
+    strip.classList.add("is-holding");
+  }
+
+  function bindBondInspect(main) {
+    hideBondDetail();
+    const strip = root.querySelector(".camp-bonds");
+    if (!strip || strip.hidden || !main?.bonds?.length) return;
+    strip.oncontextmenu = (e) => e.preventDefault();
+    strip.onpointerdown = (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      try { strip.setPointerCapture(e.pointerId); } catch { /* 测试节点可能尚未挂入文档 */ }
+      bondHoldPointer = e.pointerId;
+      clearTimeout(bondHoldTimer);
+      bondHoldTimer = setTimeout(() => {
+        if (root.querySelector(".camp-bonds") === strip) showBondDetail();
+      }, BOND_HOLD_MS);
+    };
+    const endHold = (e) => {
+      if (bondHoldPointer != null && e.pointerId !== bondHoldPointer) return;
+      hideBondDetail();
+    };
+    strip.onpointerup = endHold;
+    strip.onpointercancel = endHold;
+    strip.onlostpointercapture = endHold;
   }
 
   root.onclick = e => {
