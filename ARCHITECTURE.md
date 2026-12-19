@@ -84,6 +84,8 @@ sanguo-autochess/
 
 src/ui/home.js 通过回调使用当前档资料、养成数据和战斗音效实例。src/ui/viewport.js 读取 sanguo.layout，首次手动指定方向时通过 sessionStorage 一次性恢复当前档，并在同源 iframe 内运行游戏，使媒体查询、弹窗与 Canvas 共用方向。桌面横向窗口切换竖屏后居中显示，触屏设备方向不符时旋转游戏视口。
 
+主页中央立绘读取养成存档的 `homeHero`，缺省与非法值回退 `luzhi`。`src/core/training.js` 负责默认值、四星/五星已拥有筛选和切换校验。全身图沿用 `assets/story/<heroId>-full.png`；若 `getPortraitUrl` 因好感档位返回了非原立绘，则改显示该好感图。长按约 400 毫秒打开更换面板，结果经 `normalizeTraining` 写入本地存档和 JSON 导入导出。
+
 ## 好感系统
 
 `src/core/affection.js` 负责五档阈值、礼物购买与赠送、每日约会次数和立绘档位，不读取 DOM、本地存储、系统时间或 `Math.random`。18 段剧情与礼物台词在 `src/core/affection-stories.js`。日期字符串由界面传入，规则与 `src/core/checkin.js` 的自然日相同。

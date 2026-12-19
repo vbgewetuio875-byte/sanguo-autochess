@@ -29,11 +29,31 @@
 .purse span+span:before { background:radial-gradient(ellipse at 45% 30%,#fffb9a,#ffa520 55%,#c26c06); border-radius:20% 20% 60% 60%; height:.85em; width:1.3em }
 .purse b { color:white; font-variant-numeric:tabular-nums }
 .purse span+span b { color:var(--gold) }
+#capital header, #capital footer, #capital aside, #capital .home-rail { position:relative; z-index:3 }
 #capital .home-rail {
-  position:absolute; left:var(--pad); top:30%; z-index:2;
+  position:absolute; left:var(--pad); top:30%; z-index:3;
   display:flex; flex-direction:column; align-items:stretch;
   gap:clamp(8px,1.6dvh,14px); width:max-content;
 }
+#capital .home-showcase {
+  position:absolute; left:50%; top:48%; z-index:1;
+  transform:translate(-50%,-50%);
+  width:min(34vw, 300px); height:min(58dvh, 540px);
+  padding:0; border:0; background:none; box-shadow:none;
+  display:flex; align-items:flex-end; justify-content:center;
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  touch-action:manipulation;
+}
+#capital .home-showcase:hover, #capital .home-showcase:active {
+  filter:none; transform:translate(-50%,-50%);
+}
+#capital .home-showcase img {
+  max-width:100%; max-height:100%; width:auto; height:100%;
+  object-fit:contain; object-position:center bottom;
+  pointer-events:none; -webkit-user-drag:none;
+  filter:drop-shadow(0 10px 18px #031022aa);
+}
+#capital .home-showcase img.bust { height:86%; mask-image:linear-gradient(#000 78%, transparent) }
 #capital .home-rail > button {
   position:relative; inset:auto; flex:none;
   width:4.8em; min-width:58px; height:4.75em; min-height:52px;
@@ -52,6 +72,7 @@
   #capital header { align-items:flex-start }
   .purse { flex-direction:column; gap:5px; align-items:flex-end }
   #capital nav button { width:min(28vw,7em) }
+  #capital .home-showcase { top:43%; width:min(58vw, 280px); height:min(44dvh, 420px) }
 }
 @media(max-height:560px) {
   #capital { padding-block:12px }
@@ -66,6 +87,7 @@
   #capital nav button { height:70px; width:92px; font-size:14px; gap:4px }
   #capital nav svg { width:26px; height:26px }
   #capital [data-go=story] { padding:8px 20px }
+  #capital .home-showcase { top:46%; width:min(22vw, 176px); height:min(54dvh, 214px) }
 }
 @media(max-width:520px) {
   #capital header img { width:44px }
@@ -119,3 +141,13 @@ body:has(#game-viewport) { overflow:hidden; background:#081522 }
 .shelves .recipe.rainbow { background:linear-gradient(135deg,#482655,#15363d); border-color:#b49de8; color:#ffdcff }
 .court button[data-craft] { width:100%; border-radius:6px; background:#f1c378; color:#331e14; font-size:14px }
 .court button[data-craft]:disabled { background:#ffffff13; color:#d8d2c9 }
+.home-hero-hint, .home-hero-empty { margin:8px 0 12px; color:#ffdc94; font-size:14px }
+.home-hero-pick { display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)) }
+.home-hero-pick button {
+  min-height:44px; padding:8px 6px; border-radius:10px; flex-direction:column; gap:4px;
+  background:#0a1627a8; color:#fff4db;
+}
+.home-hero-pick img { width:64px; height:64px; object-fit:cover; object-position:top; border-radius:50% }
+.home-hero-pick small { color:#ead9c4; font-size:12px }
+.home-hero-pick button[aria-pressed=true] { background:#ffd493; color:#422314; border-color:#fff4d0 }
+.home-hero-pick button[aria-pressed=true] small { color:#5a3118 }

@@ -9,7 +9,7 @@ import { playerProgress } from "../core/player.js";
 import { layout, setLayout } from "./viewport.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
 import { ITEMS, TYPES, RECIPES, bonus, inventory, gearItem, CAPACITY, bagFull, salvageQuote } from "../core/equipment.js";
-import { STATS } from "../core/training.js";
+import { STATS, homeHeroChoices, resolveHomeHero, setHomeHero } from "../core/training.js";
 import { BONDS } from "../core/bonds.js";
 import { atlasBondText } from "./bonds.js";
 
@@ -26,6 +26,22 @@ const icons = {
 };
 const action = (key, title) => `<button data-go="${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${title}</button>`;
 const image = id => id ? (getPortraitUrl(id) || "./assets/portraits/" + id + ".png") : "./assets/story/lin.png";
+const HOME_HOLD_MS = 400;
+
+export function homePortraitArt(heroId) {
+  const id = resolveHomeHero({ homeHero: heroId });
+  const hero = HERO_MAP[id];
+  const shown = getPortraitUrl(id) || "./assets/portraits/" + id + ".png";
+  const plain = getPortraitUrl(id, "./", 0) || shown;
+  const full = shown === plain && (hero?.stars || 0) >= 3;
+  return {
+    id,
+    name: hero?.name || "卢植",
+    src: full ? "./assets/story/" + id + "-full.png" : shown,
+    fallback: shown,
+    full
+  };
+}
 
 function modal(title) {
   const d = document.createElement("dialog");
@@ -201,6 +217,9 @@ export function createHome(options) {
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span>${meter}</div></header>
     <div class="home-rail">${action("activity","活动")}${action("affection","红颜阁")}</div>
+    <button type="button" class="home-showcase" data-home-hero aria-label="主页武将立绘，长按更换">
+      <img alt="" draggable="false">
+    </button>
     <aside>${action("atlas","图鉴")}${action("bag","背包")}${action("settings","设置")}</aside>
     <footer>${action("story","剧情模式")}
     <nav>${action("formation","武将编队")}${action("train","武将养成")}${action("recruit","武将招募")}</nav></footer>`;
@@ -209,7 +228,8 @@ export function createHome(options) {
   function refresh() {
     root.querySelector("strong").textContent = name;
     root.querySelector("header small").textContent = playerProgress(data()).label;
-    root.querySelector("img").src = image(avatar);
+    root.querySelector("[data-go=profile] img").src = image(avatar);
+    refreshShowcase();
     const [silver, gold] = root.querySelectorAll(".purse b");
     silver.textContent = data().silver;
     gold.textContent = data().yuanbao;
@@ -217,6 +237,98 @@ export function createHome(options) {
     refreshActivity();
     refreshAffection();
   }
+  const showcase = root.querySelector("[data-home-hero]");
+  const showcaseImg = showcase.querySelector("img");
+  function refreshShowcase() {
+    const art = homePortraitArt(resolveHomeHero(data()));
+    showcase.dataset.hero = art.id;
+    showcase.setAttribute("aria-label", art.name + "，长按更换主页武将");
+    showcaseImg.alt = art.name;
+    showcaseImg.className = art.full ? "full" : "bust";
+    showcaseImg.src = art.src;
+    const fallback = () => {
+      if (showcaseImg.dataset.fallback === "1") return;
+      showcaseImg.dataset.fallback = "1";
+      showcaseImg.className = "bust";
+      showcaseImg.src = art.fallback;
+    };
+    showcaseImg.dataset.fallback = "";
+    showcaseImg.onerror = fallback;
+    if (showcaseImg.complete && showcaseImg.getAttribute("src") && !showcaseImg.naturalWidth) fallback();
+  }
+  function chooseHomeHero() {
+    const current = resolveHomeHero(data());
+    const choices = homeHeroChoices(data());
+    const d = modal("更换主页武将");
+    const main = d.querySelector("main");
+    if (!choices.length) {
+      main.innerHTML = `<p class="home-hero-empty" role="status">尚未拥有四星或五星武将，暂无法更换主页立绘。</p>`;
+      return;
+    }
+    main.innerHTML = `<p class="home-hero-hint">仅可选择已拥有的四星或五星武将</p>
+      <div class="home-hero-pick">${choices.map(hero => `<button type="button" data-pick="${hero.id}" aria-pressed="${hero.id === current}">
+        <img alt="" src="${image(hero.id)}"><b>${hero.name}</b><small>${hero.stars}星${hero.id === current ? " · 展示中" : ""}</small>
+      </button>`).join("")}</div>
+      <p role="alert"></p>`;
+    main.onclick = event => {
+      const button = event.target.closest("[data-pick]");
+      if (!button) return;
+      const next = setHomeHero(data(), button.dataset.pick);
+      if (next === data()) {
+        d.close();
+        return;
+      }
+      if (!options.commit?.(next)) {
+        main.querySelector("[role=alert]").textContent = "存档失败，主页武将未更换。";
+        return;
+      }
+      d.close();
+      refresh();
+    };
+  }
+  let holdTimer = 0;
+  let holdPointer = null;
+  let holdOrigin = null;
+  let held = false;
+  const stopHold = () => {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    holdPointer = null;
+    holdOrigin = null;
+  };
+  showcase.oncontextmenu = event => event.preventDefault();
+  showcase.ondragstart = event => event.preventDefault();
+  showcase.onpointerdown = event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    held = false;
+    stopHold();
+    holdPointer = event.pointerId;
+    holdOrigin = { x: event.clientX, y: event.clientY };
+    try { showcase.setPointerCapture(event.pointerId); } catch { /* 测试节点可能尚未挂入文档 */ }
+    holdTimer = setTimeout(() => {
+      if (!showcase.isConnected) return;
+      held = true;
+      chooseHomeHero();
+    }, HOME_HOLD_MS);
+  };
+  showcase.onpointermove = event => {
+    if (holdPointer == null || event.pointerId !== holdPointer || !holdOrigin) return;
+    if (Math.hypot(event.clientX - holdOrigin.x, event.clientY - holdOrigin.y) > 12) stopHold();
+  };
+  const endHold = event => {
+    if (holdPointer != null && event.pointerId !== holdPointer) return;
+    stopHold();
+  };
+  showcase.onpointerup = endHold;
+  showcase.onpointercancel = endHold;
+  showcase.onlostpointercapture = endHold;
+  showcase.onclick = event => {
+    if (held) {
+      event.preventDefault();
+      held = false;
+    }
+  };
   const activity = root.querySelector("[data-go=activity]");
   function refreshActivity() {
     const {unlocked,ready} = checkinState(data(),options.today());
@@ -258,6 +370,7 @@ export function createHome(options) {
     const button = e.target.closest("[data-go]");
     if (button) actions[button.dataset.go]();
   };
+  refreshShowcase();
   return { refresh, hide, cleanup: () => collection(options, true, true), show() {
     refresh();
     shell.hidden = true;
