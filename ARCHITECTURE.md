@@ -94,4 +94,4 @@ src/ui/home.js 通过回调使用当前档资料、养成数据和战斗音效�
 
 ## 玩家经验与军帐
 
-src/core/player.js 管理累计 playerXP、解锁等级、阵容限制和奖励摘要。src/core/stages.js 在关卡胜利时发放经验。src/main.js 按存档过滤编队并校验上阵和开战，敌方不受玩家等级影响。编队仍采用三首发与有序后备数组，后备上限现为三人。src/ui/formation.js 和 styles/formation.css 渲染军帐，装备操作复用养成模块。
+src/core/player.js 管理累计 playerXP、解锁等级、阵容限制和奖励摘要。玩家等级上限为 60，经验仍按每 100 点升一级、满级经验 5900 封顶。src/core/assist.js 管理 8 个助战槽位、20 至 55 级解锁和与正式编队的唯一性。src/core/bonds.js 计算同阵缘分时同时计入正式编队与助战武将；助战武将不进入 `runBattle` 的参战单位。src/core/stages.js 在关卡胜利时发放经验。src/main.js 按存档过滤编队与助战并校验上阵和开战，敌方不受玩家等级影响。编队仍采用三首发与有序后备数组，后备上限现为三人。助战名单随编队存档写入 localStorage，并随 JSON 导入导出。src/ui/formation.js 和 styles/formation.css 渲染军帐与助战面板，装备操作复用养成模块。

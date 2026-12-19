@@ -1,8 +1,9 @@
+import { ASSIST_SLOTS, canAssignAssist, createEmptyAssist } from "../core/assist.js";
 import { formationIds, resolveBonds } from "../core/bonds.js";
 import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
 import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
-import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
+import { ASSIST_LEVELS, DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
 import { TYPES, equipped } from "../core/equipment.js";
 import { canAssignHeroToSlot, createEmptyFormation } from "../core/rules.js";
 import { STATS } from "../core/training.js";
@@ -63,17 +64,18 @@ function modal(title, body) {
 
 export function createFormationView(root, actions, options = {}) {
   const { playerMap = HERO_MAP, basePath = "./", getData = () => ({playerXP:0}) } = options;
-  const state = { formation: createEmptyFormation(), notice:"" };
+  const state = { formation: createEmptyFormation(), assist: createEmptyAssist(), notice:"" };
   let index = 0;
   let bondHoldTimer = 0;
   let bondHoldPointer = null;
+  let assistDialog = null;
   const portrait = id => getPortraitUrl(id, basePath) || (basePath + "assets/portraits/" + id + ".png");
   const thumb = id => `<img src="${portrait(id)}" alt="${playerMap[id].name}" draggable="false">`;
   const section = () => index < 3 ? "starters" : "reserves";
   const squad = () => state.formation[section()][index % 3];
   const hero = () => {
     const base = playerMap[squad()?.mainId];
-    return base && {...base,...resolveBonds(base,formationIds(state.formation))};
+    return base && {...base,...resolveBonds(base,formationIds(state.formation, state.assist))};
   };
   let noticeTimer;
   function message(text) {
@@ -91,7 +93,7 @@ export function createFormationView(root, actions, options = {}) {
     if (slot >= 0 && !hero()) return message("请先上阵主将");
     if (slot >= 0 && slot > squad().deputyIds.length) return message("请按顺序配置副将");
     const rows = Object.values(playerMap).map(h => {
-      const check = canAssignHeroToSlot(state.formation, section(), index % 3, role, pos, h.id, playerMap);
+      const check = canAssignHeroToSlot(state.formation, section(), index % 3, role, pos, h.id, playerMap, state.assist);
       return { h, check };
     }).sort((a,b) => Number(b.check.ok) - Number(a.check.ok));
     const d = modal(slot < 0 ? "选择主将" : "选择副将", `
@@ -116,6 +118,64 @@ export function createFormationView(root, actions, options = {}) {
     };
   }
 
+  function assistSlotsHtml() {
+    const { level } = playerProgress(getData());
+    return ASSIST_LEVELS.map((min, i) => {
+      const id = state.assist[i];
+      const locked = level < min;
+      const name = id && playerMap[id] ? playerMap[id].name : "";
+      const body = locked ? chains(min) : (id && playerMap[id] ? thumb(id) + "<span>" + name + "</span>" : "＋<span>助战" + (i + 1) + "</span>");
+      return `<button class="tile assist-slot${locked ? " is-locked" : ""}" data-assist="${i}" aria-label="${locked ? "助战" + (i + 1) + " · Lv." + min : name || "助战" + (i + 1)}" ${locked ? "aria-disabled=true" : ""}>${body}</button>`;
+    }).join("");
+  }
+
+  function fillAssistDialog(dialog) {
+    const grid = dialog.querySelector(".assist-grid");
+    if (grid) grid.innerHTML = assistSlotsHtml();
+  }
+
+  function chooseAssist(slot) {
+    const current = state.assist[slot];
+    const data = getData();
+    const rows = Object.values(playerMap).map(h => {
+      const check = canAssignAssist(state.assist, slot, h.id, { formation: state.formation, heroMap: playerMap, data });
+      return { h, check };
+    }).sort((a, b) => Number(b.check.ok) - Number(a.check.ok));
+    const d = modal("选择助战武将", `
+      ${current && playerMap[current] ? '<button data-remove>卸下' + playerMap[current].name + '</button>' : ""}
+      <div class="camp-pool">${rows.map(({h, check}) =>
+        `<button data-id="${h.id}" ${check.ok ? "" : "disabled"}>${thumb(h.id)}
+          <b>${h.name} · ${h.stars}星</b><small>${SKILL_TYPE_META[h.skill.type].short} · ${h.skill.name}</small>
+          ${check.ok ? "" : `<span>${check.reason}</span>`}</button>`).join("")}</div>`);
+    d.querySelector("[data-remove]")?.addEventListener("click", () => {
+      d.close();
+      actions.onAssistRemove?.(slot);
+    });
+    for (const b of d.querySelectorAll("[data-id]")) b.onclick = () => {
+      d.close();
+      actions.onAssistAssign?.(slot, b.dataset.id);
+    };
+  }
+
+  function openAssist() {
+    if (assistDialog?.isConnected) {
+      fillAssistDialog(assistDialog);
+      return;
+    }
+    const d = modal("助战", `<p class="assist-hint">助战武将只激活同阵缘分，不会进入战斗。</p><div class="assist-grid">${assistSlotsHtml()}</div>`);
+    d.classList.add("assist-modal");
+    assistDialog = d;
+    d.addEventListener("close", () => { if (assistDialog === d) assistDialog = null; });
+    d.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-assist]");
+      if (!button) return;
+      const slot = Number(button.dataset.assist);
+      const { level } = playerProgress(getData());
+      if (level < ASSIST_LEVELS[slot]) return message("玩家达到 " + ASSIST_LEVELS[slot] + " 级解锁该助战位");
+      chooseAssist(slot);
+    });
+  }
+
   function render() {
     const data = getData();
     const {level} = playerProgress(data);
@@ -138,7 +198,7 @@ export function createFormationView(root, actions, options = {}) {
         ${!main ? "" : item ? `${icon(item)}<b class="gear-rank">+${data.gear[item.id].level}</b><span>${item.name}</span>` : "＋<span>" + t.name + "</span>"}</button>`;
     }).join("");
     root.innerHTML = `<div class="camp">
-      <header><button data-cmd="home">主页</button><nav>${seats}</nav><button data-cmd="more">更多</button></header>
+      <header><button data-cmd="home">主页</button><nav>${seats}</nav><button data-cmd="assist">助战</button></header>
       <section class="camp-body">
         <aside><button class="tile" data-cmd="skill" aria-label="本命技能">${main ? icon(main.skill) + "<span>" + main.skill.name + "</span>" : ""}</button>${skills}</aside>
         <button class="commander" aria-label="${main ? "更换主将" : "上阵主将"}">
@@ -155,14 +215,7 @@ export function createFormationView(root, actions, options = {}) {
       <div class="camp-toast" role="status"></div>
       ${campBondStrip(main)}
       ${campBondDetail(main)}
-      <div class="camp-tools" hidden>
-        ${main?.bonds.length ? `<button data-cmd="bonds">缘分 ${main.bonds.filter(b=>b.active).length}/${main.bonds.length}</button>` : ""}
-        <button data-cmd="train">武将养成</button><button data-cmd="story">剧情模式</button><button data-cmd="recruit">武将招募</button>
-        <button data-cmd="swap">后备顺序</button><button data-cmd="reset">默认编队</button>
-        <button data-action="clear-formation" data-cmd="clear">清空编队</button>
-        <button data-cmd="level">解锁说明</button><button data-cmd="battle">自由战斗</button>
-        <label>战斗种子 <input type="number" min="1" max="2147483647" value="${state.seed}"></label>
-      </div></div>`;
+    </div>`;
     if (state.notice && ["warn", "error"].includes(state.noticeType)) message(state.notice);
     const center = root.querySelector(".commander");
     const art = center.querySelector("img.full");
@@ -187,7 +240,7 @@ export function createFormationView(root, actions, options = {}) {
       if (!main || e.detail === 0) choose();
     };
     bindBondInspect(main);
-    root.querySelector("input").onchange = e => actions.onSeedChange(e.target.value);
+    if (assistDialog?.isConnected) fillAssistDialog(assistDialog);
   }
 
   function hideBondDetail() {
@@ -248,41 +301,24 @@ export function createFormationView(root, actions, options = {}) {
       return choose(Number(deputy));
     }
     if (gearType) return main ? actions.onTrain(main.id, gearType) : message("请先上阵主将");
-    const tools = root.querySelector(".camp-tools");
-    if (cmd === "more") { tools.hidden = !tools.hidden; return; }
-    tools.hidden = true;
     switch (cmd) {
       case "skill":
         if (!main) return message("请先上阵主将");
         modal(main.name + " · " + main.skill.name, `<p>${icon(main.skill)} ${main.skill.description}</p>
           <p>武力 ${main.stats.might}　智力 ${main.stats.intellect}　统率 ${main.stats.command}　兵力 ${main.stats.troops}</p>`);
         break;
-      case "level":
-        modal("玩家等级 · " + level, "<p>关卡胜利获得 50 经验，每 100 经验升一级，最高 20 级。</p><p>副将位　5 / 10 / 15 级依次解锁</p><p>后备位　8 / 13 / 18 级依次解锁</p>");
-        break;
       case "home": actions.onHome(); break;
-      case "story": actions.onStory(); break;
-      case "bonds": actions.onTrain(main.id,"bonds"); break;
-      case "train": actions.onTrain(main?.id || "zhugeliang"); break;
-      case "recruit": actions.onRecruit(); break;
-      case "clear": actions.onClear(); break;
-      case "reset": actions.onResetDefault(); break;
-      case "battle": actions.onStartBattle(); break;
-      case "swap": {
-        const list = state.formation.reserves;
-        if (list.length < 2) return message("请先配置至少两名后备");
-        const d = modal("后备顺序", list.slice(1).map((s,i) =>
-          `<button data-move="${i}">将${playerMap[s.mainId].name}前移一位</button>`).join(""));
-        for (const b of d.querySelectorAll("[data-move]")) b.onclick = () => {
-          const i = Number(b.dataset.move);
-          d.close();
-          actions.onSwapReserves(i, i+1);
-        };
-      }
+      case "assist": openAssist(); break;
     }
   };
   return {
     first() { index = 0; state.notice = ""; render(); },
-    setState(patch) { Object.assign(state, patch); render(); }
+    setState(patch) {
+      Object.assign(state, patch);
+      if (!Array.isArray(state.assist) || state.assist.length !== ASSIST_SLOTS) {
+        state.assist = createEmptyAssist().map((_, i) => state.assist?.[i] || null);
+      }
+      render();
+    }
   };
 }

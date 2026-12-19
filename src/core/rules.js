@@ -389,11 +389,16 @@ export function canAssignHeroToSlot(
   role,
   slotIndex,
   heroId,
-  heroMap = HERO_MAP
+  heroMap = HERO_MAP,
+  assist = []
 ) {
   const hero = getHeroById(heroId, heroMap);
   if (!hero) return { ok: false, reason: "武将不存在" };
   if (!isValidFourStats(hero.stats)) return { ok: false, reason: "武将四维属性非法" };
+  const assistIndex = Array.isArray(assist) ? assist.indexOf(heroId) : -1;
+  if (assistIndex >= 0) {
+    return { ok: false, reason: `同队不可重复：${hero.name}已在助战第 ${assistIndex + 1} 位` };
+  }
   if (section !== "starters" && section !== "reserves") {
     return { ok: false, reason: "编队区域无效" };
   }
@@ -490,7 +495,8 @@ export function assignHeroToSlot(
   role,
   slotIndex,
   heroId,
-  heroMap = HERO_MAP
+  heroMap = HERO_MAP,
+  assist = []
 ) {
   const check = canAssignHeroToSlot(
     formation,
@@ -499,7 +505,8 @@ export function assignHeroToSlot(
     role,
     slotIndex,
     heroId,
-    heroMap
+    heroMap,
+    assist
   );
   if (!check.ok) {
     return {

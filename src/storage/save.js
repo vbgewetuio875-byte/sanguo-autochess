@@ -1,5 +1,6 @@
 // 版本化本地编队存档（v2：3 首发 + 0~2 后备；兼容旧 v1 2v2 存档自动迁移，损坏安全回退）
 
+import { cloneAssist, createEmptyAssist, normalizeAssist } from "../core/assist.js";
 import { DEFAULT_PLAYER_FORMATION, HERO_MAP } from "../core/heroes.js";
 import { DEFAULT_SEED, isValidSeedInt, sanitizeSeed } from "../core/rng.js";
 import { cloneFormation, createEmptySquad, validateFormation } from "../core/rules.js";
@@ -30,7 +31,8 @@ export function saveFormation(formation, options = {}) {
     storage: customStorage,
     key = STORAGE_KEY,
     seed = DEFAULT_SEED,
-    heroMap = HERO_MAP
+    heroMap = HERO_MAP,
+    assist = createEmptyAssist()
   } = options;
   const storage = resolveStorage(customStorage);
   if (!storage) {
@@ -63,7 +65,8 @@ export function saveFormation(formation, options = {}) {
   const payload = {
     version: SAVE_VERSION,
     seed: safeSeed,
-    formation: cloneFormation(formation)
+    formation: cloneFormation(formation),
+    assist: cloneAssist(normalizeAssist(assist, { formation, heroMap }))
   };
 
   try {
@@ -122,6 +125,7 @@ export function loadFormation(options = {}) {
   const fallback = (reason, saveStatus = SAVE_STATUS.UNSAVED) => ({
     formation: cloneFormation(DEFAULT_PLAYER_FORMATION),
     seed: DEFAULT_SEED,
+    assist: createEmptyAssist(),
     restored: false,
     migratedFromV1: false,
     fallbackReason: reason,
@@ -173,6 +177,7 @@ export function loadFormation(options = {}) {
       return {
         formation: cloneFormation(parsed.formation),
         seed: restoredSeed,
+        assist: normalizeAssist(parsed.assist, { formation: parsed.formation, heroMap }),
         restored: true,
         migratedFromV1: false,
         fallbackReason: null,
@@ -212,12 +217,14 @@ export function loadFormation(options = {}) {
       storage,
       key,
       seed: migrated.seed,
-      heroMap
+      heroMap,
+      assist: createEmptyAssist()
     });
 
     return {
       formation: migrated.formation,
       seed: migrated.seed,
+      assist: createEmptyAssist(),
       restored: true,
       migratedFromV1: true,
       fallbackReason: null,

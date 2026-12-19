@@ -713,10 +713,9 @@ test("MVP-1.5-R1 整改", "[P1-01] 后台切出统一暂停游标/VFX/SFX，且�
   sfx.destroy();
 });
 
-test("MVP-1.5-R1 整改", "[P1-02] 编队页点击「清空编队」按钮正确触发 onClear 回调且无异常", () => {
+test("MVP-1.5-R1 整改", "[P1-02] 编队页以「助战」替换「更多」，不再提供原更多入口", () => {
   if (typeof document === "undefined") return;
   const root = document.createElement("div");
-  let clearCalled = 0;
   const view = createFormationView(
     root,
     {
@@ -725,18 +724,18 @@ test("MVP-1.5-R1 整改", "[P1-02] 编队页点击「清空编队」按钮正确
       onSwapReserves() {},
       onSeedChange() {},
       onResetDefault() {},
-      onClear() {
-        clearCalled += 1;
-      },
+      onClear() {},
       onStartBattle() {}
     },
     { basePath: "../" }
   );
   view.setState({ formation: DEFAULT_PLAYER_FORMATION, seed: 20261212 });
-  const clearBtn = root.querySelector("[data-action='clear-formation']");
-  assert(Boolean(clearBtn), "应存在清空编队按钮");
-  clearBtn.click();
-  assertEqual(clearCalled, 1, "点击清空编队按钮必须准确触发 callbacks.onClear()");
+  assertEqual(root.querySelector("[data-cmd='more']"), null, "编队页不应再保留更多按钮");
+  assertEqual(root.querySelector("[data-action='clear-formation']"), null, "原更多中的清空入口应移除");
+  assertEqual(root.querySelector(".camp-tools"), null, "原更多弹层应移除");
+  const assistBtn = root.querySelector("[data-cmd='assist']");
+  assert(Boolean(assistBtn), "应存在助战按钮");
+  assertEqual(assistBtn.textContent.trim(), "助战");
 });
 
 test("MVP-1.5-R1 整改", "[P2-04] 同国籍多武将华丽 SVG 边框渐变 ID 严格全局唯一不冲突", () => {
