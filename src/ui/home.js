@@ -10,6 +10,8 @@ import { layout, setLayout } from "./viewport.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
 import { ITEMS, TYPES, RECIPES, bonus, inventory, gearItem, CAPACITY, bagFull, salvageQuote } from "../core/equipment.js";
 import { STATS } from "../core/training.js";
+import { BONDS } from "../core/bonds.js";
+import { atlasBondText } from "./bonds.js";
 
 const icons = {
   activity: "M3 9H21V13H3ZM5 13V21H19V13M12 9V21M12 9C1 9 4 -3 12 9C20 -3 23 9 12 9Z",
@@ -78,9 +80,14 @@ function collection(options, bag, cleanup = false) {
           <button data-craft="${kind}" ${amount < recipe.cost ? "disabled" : ""}>合成随机${recipe.name}</button></article>`;
       }).join("") + rows.map(([label,n]) => `<article><b>${label}</b><small>× ${n}</small></article>`).join("");
     } else {
-      shelves.innerHTML = ownedHeroes(data).map(h => `<article>
+      shelves.innerHTML = ownedHeroes(data).map(h => {
+        const bonds = BONDS[h.id] || [];
+        const bondLine = atlasBondText(h.id, bonds);
+        return `<article>
         <img alt="${h.name}" src="${image(h.id)}"><b>${h.name} · ${h.faction}</b>
-        <small>${icon(h.skill)}${h.stars}星 · ${h.skill.name}</small><span>${h.skill.description.replace("（占位）", "")}</span></article>`).join("");
+        <small>${icon(h.skill)}${h.stars}星 · ${h.skill.name}</small><span>${h.skill.description.replace("（占位）", "")}</span>
+        ${bondLine ? `<span class="atlas-bonds">${bondLine}</span>` : ""}</article>`;
+      }).join("");
     }
     if (!shelves.childElementCount) shelves.textContent = "尚未获得";
   }

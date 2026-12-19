@@ -21,7 +21,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
     const preview = onGuide ? trainLuzhi(data) : null;
     const base = trainingMap(data)[id];
     const ids = formationIds(formation, assist);
-    const result = resolveBonds(base, ids);
+    const result = resolveBonds(base, ids, assist);
     const h = {...base, stats:result.stats};
     const {bonds,totals} = result;
     const delta = (key, increase) => Math.round((base.stats[key]+increase)*(100+(totals[key]||0))/100)-h.stats[key];
@@ -83,7 +83,7 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
           ${button("skill", "研习技能", "兵书")}
         </section>
       </div>`}
-      <footer role="status">${message || (showingBonds ? "首发、后备、副将和助战均算同阵。装备须本人穿戴。缘分只提升本人属性，副将仅提供技能，助战不进入战斗。" : showingTiers ? "仅消耗本武将碎片。主将获得属性与技能提升，副将提供升阶后的技能。" : slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备与缘分加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
+      <footer role="status">${message || (showingBonds ? "首发、后备、副将和助战均算同阵，多人缘分须全部搭档同时在场。装备须本人穿戴。未实装目标只展示、不激活。缘分只提升本人属性，副将仅提供技能，助战不进入战斗。" : showingTiers ? "仅消耗本武将碎片。主将获得属性与技能提升，副将提供升阶后的技能。" : slot ? "仅主将四维参与战斗。换装保留等级，转入会卸下原主人的装备。" : "四维包含装备与缘分加成。战斗胜利可获得银两、经验卷、兵书和装备材料。")}</footer>`;
     if (preview) {
       panel.querySelector("select").disabled = true;
       panel.querySelectorAll("header button").forEach(b => b.hidden = true);

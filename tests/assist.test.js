@@ -79,26 +79,26 @@ test("助战", "上阵、替换、下阵，并与正式编队及助战内部互�
 });
 
 test("助战", "助战武将激活同阵缘分并提升战斗属性，且不会生成参战单位", () => {
-  const data = normalizeTraining({ owned: ["guanyu", "liubei"], playerXP: 1900 });
+  const data = normalizeTraining({ owned: ["guanyu", "liubei", "zhangfei"], playerXP: 1900 });
   const map = trainingMap(data);
   const formation = teamOf("guanyu");
   const enemy = teamOf("guanyu");
   assertEqual(resolveBonds(map.guanyu, formationIds(formation)).totals.command || 0, 0);
-  const ids = formationIds(formation, ["liubei"]);
-  const bonded = resolveBonds(map.guanyu, ids);
-  assertEqual(bonded.totals.command, 5);
-  assert(bonded.bonds.find(b => b.title === "桃园同心").active);
+  const ids = formationIds(formation, ["liubei", "zhangfei"]);
+  const bonded = resolveBonds(map.guanyu, ids, ["liubei", "zhangfei"]);
+  assertEqual(bonded.totals.troops, 15);
+  assert(bonded.bonds.find(b => b.title === "桃园结义").active);
   const plain = runBattle({
     playerFormation: formation, enemyFormation: enemy, heroMap: map, enemyHeroMap: HERO_MAP, maxRounds: 1
   });
   const helped = runBattle({
     playerFormation: formation, enemyFormation: enemy, heroMap: map, enemyHeroMap: HERO_MAP, maxRounds: 1,
-    assist: ["liubei"]
+    assist: ["liubei", "zhangfei"]
   });
   const guanPlain = plain.initialUnits.find(u => u.side === "player" && u.heroId === "guanyu");
   const guanHelp = helped.initialUnits.find(u => u.side === "player" && u.heroId === "guanyu");
-  assertEqual(guanHelp.command, bonded.stats.command);
-  assert(guanHelp.command > guanPlain.command);
+  assertEqual(guanHelp.maxHp, bonded.stats.troops);
+  assert(guanHelp.maxHp > guanPlain.maxHp);
   assertEqual(helped.initialUnits.filter(u => u.side === "player").length, 1);
   assert(!helped.initialUnits.some(u => u.side === "player" && u.heroId === "liubei"));
   assert(!helped.allFinalUnits.some(u => u.side === "player" && u.heroId === "liubei"));
@@ -167,14 +167,14 @@ test("助战", "编队页展示八个方块槽位，上阵后缘分立即高亮"
       onAssistRemove() {},
       onHome() {}
     },
-    { basePath: "../", getData: () => ({ playerXP: 1900, owned: ["guanyu", "liubei"] }) }
+    { basePath: "../", getData: () => ({ playerXP: 1900, owned: ["guanyu", "liubei", "zhangfei"] }) }
   );
   view.setState({
     formation: teamOf("guanyu"),
     assist: createEmptyAssist()
   });
   assertEqual(root.querySelector("[data-cmd=assist]").textContent.trim(), "助战");
-  assertEqual(root.querySelector("[data-bond='桃园同心']").dataset.active, "0");
+  assertEqual(root.querySelector("[data-bond='桃园结义']").dataset.active, "0");
   root.querySelector("[data-cmd=assist]").click();
   const dialog = document.querySelector(".assist-modal");
   assert(dialog, "点击助战后应打开助战面板");
@@ -188,8 +188,11 @@ test("助战", "编队页展示八个方块槽位，上阵后缘分立即高亮"
   const assist = createEmptyAssist();
   assist[0] = "liubei";
   view.setState({ formation: teamOf("guanyu"), assist });
-  assertEqual(root.querySelector("[data-bond='桃园同心']").dataset.active, "1");
-  assert(root.querySelector("[data-bond='桃园同心']").classList.contains("is-on"));
+  assertEqual(root.querySelector("[data-bond='桃园结义']").dataset.active, "0");
+  assist[1] = "zhangfei";
+  view.setState({ formation: teamOf("guanyu"), assist });
+  assertEqual(root.querySelector("[data-bond='桃园结义']").dataset.active, "1");
+  assert(root.querySelector("[data-bond='桃园结义']").classList.contains("is-on"));
   root.remove();
   document.querySelectorAll(".assist-modal").forEach(el => el.remove());
 });

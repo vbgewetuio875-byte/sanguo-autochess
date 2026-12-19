@@ -35,7 +35,7 @@ import {
 } from "./core/rules.js";
 import { runBattle } from "./core/battle.js";
 import { SAVE_STATUS, loadFormation, saveFormation } from "./storage/save.js";
-import { createFormationView } from "./ui/formation.js?v=assist1";
+import { createFormationView } from "./ui/formation.js?v=bonds3";
 import { createBattlefieldView } from "./ui/battlefield.js";
 import { createPlaybackController } from "./ui/playback.js?v=qiao3";
 import { portraitTierMap } from "./core/affection.js";

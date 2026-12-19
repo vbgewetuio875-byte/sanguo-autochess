@@ -1,5 +1,5 @@
 import { ASSIST_SLOTS, canAssignAssist, createEmptyAssist } from "../core/assist.js";
-import { formationIds, resolveBonds } from "../core/bonds.js";
+import { bondConditionText, bondMemberText, formationIds, resolveBonds } from "../core/bonds.js";
 import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
 import { HERO_MAP, SKILL_TYPE_META } from "../core/heroes.js";
@@ -10,12 +10,8 @@ import { STATS } from "../core/training.js";
 
 const BOND_HOLD_MS = 400;
 
-function bondCondition(bond) {
-  return (bond.equipment ? "穿戴" : "同阵") + " · " + bond.name;
-}
-
 function bondStatus(bond) {
-  return !bond.key ? "待实装" : bond.active ? "已激活" : "未激活";
+  return bond.pending ? "待实装" : bond.active ? "已激活" : "未激活";
 }
 
 export function campBondStrip(hero) {
@@ -23,7 +19,7 @@ export function campBondStrip(hero) {
   if (!hero || !bonds.length) {
     return `<footer class="camp-bonds is-empty" hidden aria-hidden="true"></footer>`;
   }
-  const cols = bonds.length <= 4 ? 2 : 3;
+  const cols = bonds.length <= 3 ? 2 : bonds.length <= 4 ? 2 : 3;
   const items = bonds.map((b) =>
     `<span class="camp-bond${b.active ? " is-on" : ""}" data-bond="${b.title}" data-active="${b.active ? "1" : "0"}">${b.title}</span>`
   ).join("");
@@ -35,10 +31,13 @@ export function campBondDetail(hero) {
   if (!hero || !bonds.length) return "";
   const rows = bonds.map((b) =>
     `<div class="camp-bond-detail-row${b.active ? " is-on" : ""}" data-bond-detail="${b.title}" data-active="${b.active ? "1" : "0"}">
-      <b>${b.title}</b>
-      <span>${bondCondition(b)}</span>
-      <span>${STATS[b.stat]} +${b.percent}%</span>
-      <small>${bondStatus(b)}</small>
+      <div class="camp-bond-detail-head">
+        <b>${b.title}</b>
+        <span>${STATS[b.stat]} +${b.percent}%</span>
+        <small>${bondStatus(b)}</small>
+      </div>
+      <span class="camp-bond-detail-cond">${bondConditionText(b)}</span>
+      <span class="camp-bond-detail-members">${bondMemberText(b)}</span>
     </div>`
   ).join("");
   return `<div class="camp-bond-detail" hidden role="dialog" aria-label="${hero.name}的缘分详情">${rows}</div>`;
@@ -75,7 +74,7 @@ export function createFormationView(root, actions, options = {}) {
   const squad = () => state.formation[section()][index % 3];
   const hero = () => {
     const base = playerMap[squad()?.mainId];
-    return base && {...base,...resolveBonds(base,formationIds(state.formation, state.assist))};
+    return base && {...base,...resolveBonds(base, formationIds(state.formation, state.assist), state.assist)};
   };
   let noticeTimer;
   function message(text) {
