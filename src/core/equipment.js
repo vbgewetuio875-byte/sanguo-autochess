@@ -5,11 +5,11 @@ export const TYPES = {
   weapon: { name: "武器", stat: "might", material: "锋芒石", names: ["青锋", "霜华", "赤霄"],
     gold: { qinggang: "青釭剑", shuangji: "双铁戟", qixing: "七星宝刀", guding: "古锭刀" },
     rainbow: { legacy: "青龙偃月刀", snake: "丈八蛇矛", twin: "雌雄双股剑", fan: "朱雀羽扇", sky: "方天画戟", heaven: "倚天剑",
-      liannu: "诸葛连弩", hanbing: "寒冰剑" } },
+      liannu: "诸葛连弩", hanbing: "寒冰剑", guanshi: "贯石斧", yuxi: "传国玉玺" } },
   armor: { name: "防具", stat: "command", material: "玄铁", names: ["行军袍", "银鳞甲", "金麟铠"],
     gold: { taiping: "太平要术", mingguang: "明光铠", yulin: "鱼鳞甲" },
     rainbow: { legacy: "青龙铠", tiger: "白虎胄", king: "仁王盾", tortoise: "玄武盾", trigrams: "八卦阵",
-      tengjia: "藤甲", taipingshu: "太平天书", baiyin: "白银狮子" } },
+      tengjia: "藤甲", taipingshu: "太平天书", baiyin: "白银狮子", zhuque: "朱雀冠" } },
   mount: { name: "坐骑", stat: "troops", material: "精饲料", names: ["青骢", "踏雪", "照夜白"],
     gold: { wuzhui: "乌骓", huangbiao: "黄骠马", baixue: "白雪" },
     rainbow: { dilu: "的卢", jueying: "绝影", legacy: "赤兔", feidian: "爪黄飞电", lion: "照夜玉狮",
@@ -17,7 +17,8 @@ export const TYPES = {
   pouch: { name: "锦囊", stat: "intellect", material: "灵绢", names: ["行策囊", "听风囊", "观星囊"],
     gold: { dunjia: "遁甲天书", liutao: "六韬", sanlue: "三略" },
     rainbow: { legacy: "闪电", duel: "决斗", peach: "桃园结义", steal: "顺手牵羊", chencang: "暗度陈仓",
-      tiesuo: "铁索连环", wugu: "五谷丰登", guohe: "过河拆桥", lebu: "乐不思蜀", bingliang: "兵粮寸断", huoshao: "火烧连营" } }
+      tiesuo: "铁索连环", wugu: "五谷丰登", guohe: "过河拆桥", lebu: "乐不思蜀", bingliang: "兵粮寸断", huoshao: "火烧连营",
+      shuiyan: "水淹七军", qingnang: "青囊经" } }
 };
 
 export const EFFECTS = {
@@ -53,7 +54,12 @@ export const EFFECTS = {
   pouch3_guohe: "攻击前驱散目标护盾与受击减免，并使其下次输出降低智力×30%。",
   pouch3_lebu: "攻击前有 35% 概率使目标跳过下次行动。",
   pouch3_bingliang: "敌方受到的治疗降低 50%，每回合开始降低敌方下次输出智力×18%。",
-  pouch3_huoshao: "每回合开始对敌方全体造成智力×35% 火攻并施加灼烧；对藤甲额外造成 40% 伤害。"
+  pouch3_huoshao: "每回合开始对敌方全体造成智力×35% 火攻并施加灼烧；对藤甲额外造成 40% 伤害。",
+  weapon3_guanshi: "攻击无视目标闪避，并无视目标 25% 统率，伤害提高 15%。",
+  weapon3_yuxi: "入场时己方全体武力、智力、统率提高 8%。",
+  armor3_zhuque: "受到火计、符火与灼烧等火攻伤害降低 40%；受到火攻并存活后对攻击者施加灼烧。",
+  pouch3_shuiyan: "每回合开始对敌方全体造成智力×32% 伤害，并降低其下次输出与 8 点统率。",
+  pouch3_qingnang: "每回合开始回复智力×28% 兵力并净化跳过、灼烧、混乱与输出降低；兵力低于 30% 时额外回复智力×40%。"
 };
 
 // 彩装以固定后缀区分款式，legacy 沿用旧档的类型 + 3，连字符只用于同款实例。

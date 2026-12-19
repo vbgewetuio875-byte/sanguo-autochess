@@ -27,7 +27,7 @@ test("装备", "旧档保留等级和零余额，修复越界等级、重复穿�
 });
 
 test("装备", "四品质四类型逐级提升，满级停止扣费", () => {
-  assertEqual(ITEMS.length, 62);
+  assertEqual(ITEMS.length, 67);
   for (const item of ITEMS) {
     let data = normalizeTraining({ gear: { [item.id]: {} }, silver: 100000, materials: { [item.type]: 500 } });
     for (let level = 1; level < 30; level++) {
@@ -144,15 +144,15 @@ test("分解", "四档品质的基础收益递增，每级强化消耗按六成�
   }
 });
 
-test("彩装", "四类共37款，各自支持重复、强化、穿戴、存档和图鉴", () => {
+test("彩装", "四类共42款，各自支持重复、强化、穿戴、存档和图鉴", () => {
   const rainbow = ITEMS.filter(item => item.tier === 3);
   assertDeepEqual(Object.keys(TYPES).map(key => rainbow.filter(i => i.type === key).map(i => i.name).join("、")),
-    ["青龙偃月刀、丈八蛇矛、雌雄双股剑、朱雀羽扇、方天画戟、倚天剑、诸葛连弩、寒冰剑","青龙铠、白虎胄、仁王盾、玄武盾、八卦阵、藤甲、太平天书、白银狮子","的卢、绝影、赤兔、爪黄飞电、照夜玉狮、白鹄、乌云踏雪、快航、紫骍、惊帆","闪电、决斗、桃园结义、顺手牵羊、暗度陈仓、铁索连环、五谷丰登、过河拆桥、乐不思蜀、兵粮寸断、火烧连营"]);
+    ["青龙偃月刀、丈八蛇矛、雌雄双股剑、朱雀羽扇、方天画戟、倚天剑、诸葛连弩、寒冰剑、贯石斧、传国玉玺","青龙铠、白虎胄、仁王盾、玄武盾、八卦阵、藤甲、太平天书、白银狮子、朱雀冠","的卢、绝影、赤兔、爪黄飞电、照夜玉狮、白鹄、乌云踏雪、快航、紫骍、惊帆","闪电、决斗、桃园结义、顺手牵羊、暗度陈仓、铁索连环、五谷丰登、过河拆桥、乐不思蜀、兵粮寸断、火烧连营、水淹七军、青囊经"]);
   let gear = {};
   for (const item of rainbow) gear = addGear(gear, item.id);
   const d = normalizeTraining({gear,owned:["luzhi"]});
-  assertEqual(inventory(d).length,37);
-  assertEqual(ownedItems(d).length,37);
+  assertEqual(inventory(d).length,42);
+  assertEqual(ownedItems(d).length,42);
   for (const item of rainbow) {
     let one = normalizeTraining({ gear: addGear(addGear({}, item.id), item.id), owned:["luzhi"] });
     const copy = item.id + "-2";

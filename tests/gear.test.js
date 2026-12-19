@@ -14,6 +14,7 @@ const NEW_RAINBOW = [
   "白鹄", "乌云踏雪", "快航", "紫骍", "惊帆",
   "铁索连环", "五谷丰登", "过河拆桥", "乐不思蜀", "兵粮寸断", "火烧连营"
 ];
+const EXTRA_RAINBOW = ["贯石斧", "传国玉玺", "朱雀冠", "水淹七军", "青囊经"];
 
 const teamOf = (...ids) => {
   const formation = createEmptyFormation();
@@ -119,7 +120,7 @@ test("新装备", "穿戴新装备后属性与待实装缘分可激活", () => {
 test("新装备", "旧档不会自动发放新金装或新彩装", () => {
   const legacy = normalizeTraining({ owned: ["luzhi"] });
   const names = Object.keys(legacy.gear).map((id) => legacy.gear[id] && id);
-  assert(!names.some((id) => String(id).includes("_qinggang") || String(id).includes("_liannu")));
+  assert(!names.some((id) => String(id).includes("_qinggang") || String(id).includes("_liannu") || String(id).includes("_guanshi") || String(id).includes("_qingnang")));
   const saved = normalizeTraining({
     owned: ["luzhi"],
     gear: { weapon3: { level: 4, owner: "luzhi" }, weapon2_qinggang: { level: 2 } }
@@ -275,4 +276,145 @@ test("金装特效", "新金装战斗特效可触发且旧黄金基准不受无�
     maxRounds: 1
   });
   assert(!baseline.events.some((ev) => ev.type === "gear_trigger"));
+});
+
+test("新装备", "五件新彩装数据完整且进入合成池与图鉴", () => {
+  const names = new Set(ITEMS.map((item) => item.name));
+  const slots = { weapon: 0, armor: 0, mount: 0, pouch: 0 };
+  for (const name of EXTRA_RAINBOW) {
+    assert(names.has(name), name);
+    const item = ITEMS.find((entry) => entry.name === name);
+    assert(item && item.tier === 3 && item.quality === "彩", name);
+    assert(item.effect && item.effect.length > 8, name);
+    slots[item.type] += 1;
+    assert(bonus(item, 2) > bonus(item, 1));
+    assert(ITEMS.filter((entry) => entry.tier === 3).some((entry) => entry.id === item.id));
+  }
+  assertEqual(slots.weapon, 2);
+  assertEqual(slots.armor, 1);
+  assertEqual(slots.mount, 0);
+  assertEqual(slots.pouch, 2);
+  assertEqual(ITEMS.filter((item) => item.tier === 3).length, 42);
+});
+
+test("新装备", "穿戴五件新彩装后属性生效，缘分表无待实装装备", () => {
+  const data = normalizeTraining({
+    owned: HEROES.map((hero) => hero.id),
+    gear: {
+      weapon3_guanshi: { level: 1 },
+      weapon3_yuxi: { level: 1 },
+      armor3_zhuque: { level: 1 },
+      pouch3_shuiyan: { level: 1 },
+      pouch3_qingnang: { level: 1 }
+    }
+  });
+  let worn = equip(data, "guanyu", "weapon3_guanshi");
+  worn = equip(worn, "zhangfei", "weapon3_yuxi");
+  worn = equip(worn, "liubei", "armor3_zhuque");
+  worn = equip(worn, "zhugeliang", "pouch3_shuiyan");
+  worn = equip(worn, "zhaoyun", "pouch3_qingnang");
+  const map = trainingMap(worn);
+  assertEqual(map.guanyu.stats.might, HERO_MAP.guanyu.stats.might + 15);
+  assertEqual(map.zhangfei.stats.might, HERO_MAP.zhangfei.stats.might + 15);
+  assertEqual(map.liubei.stats.command, HERO_MAP.liubei.stats.command + 15);
+  assertEqual(map.zhugeliang.stats.intellect, HERO_MAP.zhugeliang.stats.intellect + 15);
+  assertEqual(map.zhaoyun.stats.intellect, HERO_MAP.zhaoyun.stats.intellect + 15);
+  const pendingGear = Object.values(BONDS).flat().filter((bond) => bond.equipment && bond.pending);
+  assertEqual(pendingGear.length, 0);
+  const referenced = Object.values(BONDS).flat().filter((bond) => EXTRA_RAINBOW.includes(bond.gear?.name));
+  for (const bond of referenced) {
+    assertEqual(bond.pending, false);
+    assert(bond.gear.ready);
+  }
+});
+
+test("彩装特效", "贯石斧破防无视闪避、传国玉玺全队增益", () => {
+  const enemy = { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } };
+  const plain = fight({ ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } }, enemy, 11, 1);
+  const axe = fight(withGear("guanyu", ["weapon3_guanshi"], { troops: 5000 }), enemy, 11, 1);
+  const plainHit = plain.events.find((ev) => ev.type === "damage" && ev.actorName === "关羽");
+  const axeHit = axe.events.find((ev) => ev.type === "damage" && ev.actorName === "关羽");
+  assert(axe.events.some((ev) => ev.gearName === "贯石斧"));
+  assert(plainHit && axeHit && axeHit.amount > plainHit.amount);
+
+  const dodgeSeed = findSeed((seed) => fight(
+    { ...HERO_MAP, guanyu: { ...HERO_MAP.guanyu, stats: { ...HERO_MAP.guanyu.stats, troops: 5000 } } },
+    withGear("zhangfei", ["mount3_kuaihang"], { troops: 5000 }), seed, 4
+  ).events.some((ev) => ev.gearName === "快航" && ev.dodged));
+  assert(dodgeSeed > 0, "快航未闪避");
+  const pierced = fight(
+    withGear("guanyu", ["weapon3_guanshi"], { troops: 5000 }),
+    withGear("zhangfei", ["mount3_kuaihang"], { troops: 5000 }),
+    dodgeSeed, 4
+  );
+  assert(!pierced.events.some((ev) => ev.gearName === "快航" && ev.dodged));
+  assert(pierced.events.some((ev) => ev.gearName === "贯石斧"));
+
+  const seal = fight(withGear("guanyu", ["weapon3_yuxi"], { troops: 4000 }), enemy, 8, 1);
+  assert(seal.events.some((ev) => ev.gearName === "传国玉玺"));
+  const blessed = seal.initialUnits.find((u) => u.heroId === "guanyu");
+  assertEqual(blessed.might, Math.round((HERO_MAP.guanyu.stats.might) * 1.08));
+  assertEqual(blessed.intellect, Math.round(HERO_MAP.guanyu.stats.intellect * 1.08));
+  assertEqual(blessed.command, Math.round(HERO_MAP.guanyu.stats.command * 1.08));
+});
+
+test("彩装特效", "朱雀冠抗火反灼、水淹七军洪流、青囊经回复净化", () => {
+  const fireMap = {
+    ...HERO_MAP,
+    zhugeliang: { ...HERO_MAP.zhugeliang, stats: { ...HERO_MAP.zhugeliang.stats, troops: 5000, intellect: 200 } }
+  };
+  const firePlain = runBattle({
+    playerFormation: teamOf("zhugeliang"), enemyFormation: teamOf("zhangfei"),
+    heroMap: fireMap, enemyHeroMap: { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } } },
+    seed: 3, maxRounds: 6
+  });
+  const fireCrown = runBattle({
+    playerFormation: teamOf("zhugeliang"), enemyFormation: teamOf("zhangfei"),
+    heroMap: fireMap, enemyHeroMap: withGear("zhangfei", ["armor3_zhuque"], { troops: 5000, stats: { intellect: 160 } }),
+    seed: 3, maxRounds: 6
+  });
+  const fireA = firePlain.events.find((ev) => ev.skillName === "火计" && ev.type === "damage");
+  const fireB = fireCrown.events.find((ev) => ev.skillName === "火计" && ev.type === "damage");
+  if (fireA && fireB) assert(fireB.amount < fireA.amount);
+  assert(fireCrown.events.some((ev) => ev.gearName === "朱雀冠"));
+  const charm = runBattle({
+    playerFormation: teamOf("zhangfei"),
+    enemyFormation: teamOf("zhangfei"),
+    heroMap: withGear("zhangfei", ["armor3_zhuque"], { troops: 5000, stats: { intellect: 160 } }),
+    enemyHeroMap: {
+      ...HERO_MAP,
+      zhangfei: {
+        ...HERO_MAP.zhangfei,
+        stats: { ...HERO_MAP.zhangfei.stats, troops: 5000, intellect: 180 },
+        skill: { ...HERO_MAP.zhangfei.skill, name: "符火", kind: "single_strike", type: "attack", chance: 1, multiplier: 1.2, stat: "intellect" }
+      }
+    },
+    seed: 4, maxRounds: 4
+  });
+  assert(charm.events.some((ev) => ev.skillName === "符火" && ev.type === "damage"));
+  assert(charm.events.some((ev) => ev.gearName === "朱雀冠"));
+
+  const flood = runBattle({
+    playerFormation: teamOf("guanyu", "liubei"),
+    enemyFormation: teamOf("zhangfei", "xiahoudun"),
+    heroMap: withGear("guanyu", ["pouch3_shuiyan"], { troops: 5000, stats: { intellect: 180 } }),
+    enemyHeroMap: {
+      ...HERO_MAP,
+      zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000 } },
+      xiahoudun: { ...HERO_MAP.xiahoudun, stats: { ...HERO_MAP.xiahoudun.stats, troops: 5000 } }
+    },
+    seed: 6, maxRounds: 2
+  });
+  assert(flood.events.some((ev) => ev.gearName === "水淹七军"));
+  const floodHits = flood.events.filter((ev) => ev.skillName === "水淹七军" && ev.type === "damage");
+  assert(floodHits.length >= 2);
+  assert(flood.events.some((ev) => ev.skillName === "水淹七军" && ev.type === "status_apply"));
+
+  const pouch = fight(
+    withGear("guanyu", ["pouch3_qingnang"], { troops: 2200, stats: { intellect: 170 } }),
+    { ...HERO_MAP, zhangfei: { ...HERO_MAP.zhangfei, stats: { ...HERO_MAP.zhangfei.stats, troops: 5000, might: 220 } } },
+    5, 3
+  );
+  assert(pouch.events.some((ev) => ev.gearName === "青囊经"));
+  assert(pouch.events.some((ev) => ev.type === "heal" && ev.skillName === "青囊经" && ev.amount > 0));
 });

@@ -103,6 +103,10 @@ export function applyOpeningGear(unit, events, round) {
 export function applyRoundGear({ units, events, round, applyDamage, onDefeat }) {
   for (const unit of units.filter((item) => item.alive)) {
     unit.healFactor = 1;
+    if (unit.floodSlow) {
+      unit.command += unit.floodSlow;
+      unit.floodSlow = 0;
+    }
   }
   const cutters = units.filter((unit) => unit.alive && hasGear(unit, "pouch3_bingliang"));
   for (const cutter of cutters) {
@@ -170,6 +174,40 @@ export function applyRoundGear({ units, events, round, applyDamage, onDefeat }) 
         if (enemy.alive) enemy.burn = Math.max(enemy.burn || 0, roundScaled(unit.intellect, 0.12));
       }
     }
+    if (hasGear(unit, "pouch3_qingnang")) {
+      unit.skipTurns = 0;
+      unit.burn = 0;
+      unit.nextDealPenalty = 0;
+      unit.confused = false;
+      healUnit(unit, roundScaled(unit.intellect, 0.28), events, round, unit, "青囊经");
+      if (unit.alive && unit.hp * 10 < unit.maxHp * 3) {
+        healUnit(unit, roundScaled(unit.intellect, 0.4), events, round, unit, "青囊经");
+        log(events, round, unit, "青囊经", "濒危急救并净化负面状态");
+      } else {
+        log(events, round, unit, "青囊经", "回复兵力并净化负面状态");
+      }
+    }
+    if (hasGear(unit, "pouch3_shuiyan")) {
+      const enemies = living(units, unit.side === "player" ? "enemy" : "player");
+      log(events, round, unit, "水淹七军", "洪流冲击敌阵", { targetName: enemies.map((e) => e.name).join("、") });
+      for (const enemy of enemies) {
+        if (!unit.alive || !enemy.alive) break;
+        applyDamage({
+          attacker: unit, target: enemy, multiplier: 0.32, statKey: "intellect",
+          source: "gear", skillName: "水淹七军", round
+        });
+        if (!enemy.alive) continue;
+        addOneShotStatus({
+          actor: unit, target: enemy, field: "nextDealPenalty",
+          amount: roundScaled(unit.intellect, 0.2), skillName: "水淹七军", events, round
+        });
+        const slow = Math.min(8, Math.max(0, enemy.command - 1));
+        if (slow > 0) {
+          enemy.command -= slow;
+          enemy.floodSlow = (enemy.floodSlow || 0) + slow;
+        }
+      }
+    }
   }
 }
 
@@ -200,6 +238,10 @@ export function applyPreActionGear({ actor, target, rng, events, round }) {
   return target;
 }
 
+export function gearIgnoresDodge(attacker) {
+  return hasGear(attacker, "weapon3_guanshi");
+}
+
 export function gearDodge(target, source, rng) {
   if (!target?.alive) return null;
   if (hasGear(target, "mount3_kuaihang") && ["normal", "attack", "control"].includes(source) && rng.roll(0.22)) {
@@ -211,6 +253,23 @@ export function gearDodge(target, source, rng) {
   return null;
 }
 
+export function applyTeamOpeningGear(units, events, round) {
+  for (const side of ["player", "enemy"]) {
+    const wearer = units.find((unit) => unit.alive && unit.side === side && hasGear(unit, "weapon3_yuxi"));
+    if (!wearer) continue;
+    let blessed = 0;
+    for (const ally of units.filter((unit) => unit.alive && unit.side === side)) {
+      if (ally.yuxiBlessed) continue;
+      ally.might = Math.round(ally.might * 1.08);
+      ally.intellect = Math.round(ally.intellect * 1.08);
+      ally.command = Math.round(ally.command * 1.08);
+      ally.yuxiBlessed = true;
+      blessed += 1;
+    }
+    if (blessed > 0) log(events, round, wearer, "传国玉玺", "全队武力、智力、统率提高 8%");
+  }
+}
+
 export function modifyDamage({ attacker, target, source, skillName, calc, rng, element }) {
   let damage = calc.damage;
   let command = target.command;
@@ -220,6 +279,10 @@ export function modifyDamage({ attacker, target, source, skillName, calc, rng, e
   if (hasGear(attacker, "mount3_zixing")) {
     command = Math.round(target.command * 0.7);
     damage = Math.max(1, Math.round(damage * 1.12) + Math.floor((target.command - command) * 0.3));
+  }
+  if (hasGear(attacker, "weapon3_guanshi")) {
+    command = Math.round(command * 0.75);
+    damage = Math.max(1, Math.round(damage * 1.15) + Math.floor((target.command - command) * 0.3));
   }
   if (hasGear(attacker, "weapon2_guding") && ["normal", "attack"].includes(source)) {
     damage = Math.max(1, Math.round(damage * 1.12));
@@ -239,6 +302,9 @@ export function modifyDamage({ attacker, target, source, skillName, calc, rng, e
     if (physical) damage = Math.max(1, Math.round(damage * 0.65));
     if (fire) damage = Math.max(1, Math.round(damage * 1.4));
   }
+  if (hasGear(target, "armor3_zhuque") && (fire || skillName === "符火")) {
+    damage = Math.max(1, Math.round(damage * 0.6));
+  }
   if (target.firstHitGuard) {
     damage = Math.max(1, Math.round(damage * 0.8));
     target.firstHitGuard = false;
@@ -255,10 +321,20 @@ export function modifyDamage({ attacker, target, source, skillName, calc, rng, e
   return { damage: Math.max(0, damage), fire, physical };
 }
 
-export function afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units, chaining }) {
+export function afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units, chaining, element }) {
   if (actualDamage > 0 && attacker?._critGear) {
     log(events, round, attacker, attacker._critGear, "触发暴击", { targetId: target.id, targetName: target.name });
     attacker._critGear = null;
+  }
+  if (actualDamage > 0 && attacker?.alive && hasGear(attacker, "weapon3_guanshi") && ["normal", "attack", "control"].includes(source)) {
+    log(events, round, attacker, "贯石斧", "破防强击，无视闪避", { targetId: target.id, targetName: target.name });
+  }
+  const fire = element === "fire" || skillName === "火计" || skillName === "火烧连营" || skillName === "灼烧" || skillName === "符火";
+  if (fire && actualDamage > 0 && target?.alive && hasGear(target, "armor3_zhuque")) {
+    log(events, round, target, "朱雀冠", "火德护佑并反灼来袭者", { targetId: attacker?.id, targetName: attacker?.name });
+    if (attacker?.alive && attacker.id !== target.id) {
+      attacker.burn = Math.max(attacker.burn || 0, roundScaled(target.intellect, 0.22));
+    }
   }
   if (hasGear(target, "armor3_baiyin") && actualDamage > 0 && target.alive) {
     healUnit(target, Math.max(1, Math.round(actualDamage * 0.25)), events, round, target, "白银狮子");
