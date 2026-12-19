@@ -1,4 +1,16 @@
 import { battleRoster } from "./bonds.js";
+import {
+  afterActionCombo,
+  afterDamage,
+  afterHitControl,
+  applyOpeningGear,
+  applyPreActionGear,
+  applyRoundGear,
+  attachGear,
+  gearDodge,
+  modifyDamage,
+  sortTurnOrder
+} from "./gear-effects.js";
 // 最多 3v3 回合制自动战斗核心引擎（含后备 FIFO 顺序补位、独立 unitId 与确定性事件流）
 
 import { HERO_MAP, SKILL_TYPES, getHeroById } from "./heroes.js";
@@ -41,7 +53,7 @@ function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
     .map((id) => getHeroById(id, heroMap))
     .filter(Boolean);
 
-  return {
+  const unit = {
     id: `${side}-${origin}-${originIndex}`,
     side,
     origin,
@@ -70,6 +82,8 @@ function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
     passiveApplied: false,
     skills
   };
+  attachGear(unit, mainHero);
+  return unit;
 }
 
 function snapshotUnit(unit) {
@@ -100,6 +114,9 @@ function snapshotUnit(unit) {
     nextDealBonus: unit.nextDealBonus,
     nextDealPenalty: unit.nextDealPenalty,
     nextTakenReduction: unit.nextTakenReduction,
+    gearShield: unit.gearShield || 0,
+    gearNames: [...(unit.gearNames || [])],
+    skipTurns: unit.skipTurns || 0,
     skills: {
       [SKILL_TYPES.ATTACK]: unit.skills[SKILL_TYPES.ATTACK]
         ? {
@@ -269,6 +286,7 @@ export function runBattle({
   const initOrder = [...activeUnits].sort((a, b) => a.seatOrder - b.seatOrder);
   for (const unit of initOrder) {
     applyPassiveSkill(unit, rng, events, 0);
+    applyOpeningGear(unit, events, 0);
   }
 
   const initialUnits = activeUnits.map(snapshotUnit);
@@ -319,6 +337,7 @@ export function runBattle({
 
     // 替补入场时独立判定一次被动技（如孙权·制衡）
     applyPassiveSkill(enteringUnit, rng, events, round);
+    applyOpeningGear(enteringUnit, events, round);
 
     return enteringUnit;
   };
@@ -338,12 +357,27 @@ export function runBattle({
     skillName = "普攻",
     round,
     hitIndex = null,
-    totalHits = null
+    totalHits = null,
+    fixedDamage = null,
+    element = null,
+    ignoreGuard = false,
+    chaining = false,
+    combo = false
   }) => {
     if (!attacker || !target || !target.alive) return 0;
 
+    const dodgeGear = !ignoreGuard && gearDodge(target, source, rng);
+    if (dodgeGear) {
+      events.push({
+        type: "gear_trigger", round, actorId: target.id, actorName: target.name,
+        targetId: attacker.id, targetName: attacker.name, gearName: dodgeGear,
+        detail: "闪避本次攻击", dodged: true
+      });
+      return 0;
+    }
+
     const guard = target.skills[SKILL_TYPES.COUNTER];
-    if (guard?.skill.kind === "tian_xiang" && ["normal","attack","control"].includes(source)
+    if (!ignoreGuard && guard?.skill.kind === "tian_xiang" && ["normal","attack","control"].includes(source)
         && triggers(guard.skill,rng,round)) {
       const {skill,hero} = guard;
       events.push({type:"skill_trigger",round,actorId:target.id,actorName:target.name,
@@ -366,12 +400,20 @@ export function runBattle({
       if (tyrant(attacker, passive)) multiplier *= 1.2;
       multiplier *= 1 + passive.rage * (1 - attacker.hp / attacker.maxHp);
     }
-    const calc = calculateDamage(intellectOverride == null ? attacker : {...attacker,intellect:intellectOverride}, target, multiplier, {
-      statKey,
-      dealBonus: usedDealBonus,
-      dealPenalty: usedDealPenalty,
-      takenReduction: usedTakenReduction
-    });
+    const calc = fixedDamage == null
+      ? calculateDamage(intellectOverride == null ? attacker : {...attacker,intellect:intellectOverride}, target, multiplier, {
+        statKey,
+        dealBonus: usedDealBonus,
+        dealPenalty: usedDealPenalty,
+        takenReduction: usedTakenReduction
+      })
+      : {
+        effectivePower: attacker.might, powerType: "might", powerLabel: "武力",
+        rawDamage: fixedDamage, dealBonus: 0, dealPenalty: 0, command: target.command,
+        commandReduction: 0, takenReduction: 0, reduction: 0, damage: Math.max(1, Math.round(fixedDamage))
+      };
+    const geared = modifyDamage({ attacker, target, source, skillName, calc, rng, element });
+    calc.damage = geared.damage;
 
     if (usedDealBonus > 0 || usedDealPenalty > 0) {
       attacker.nextDealBonus = 0;
@@ -406,6 +448,13 @@ export function runBattle({
     }
 
     const damage = target.fragrant ? Math.round(calc.damage * 1.35) : calc.damage;
+    if (damage <= 0) {
+      events.push({
+        type: "gear_trigger", round, actorId: target.id, actorName: target.name,
+        gearName: "护盾", detail: "护盾完全抵消本次伤害", targetId: attacker.id, targetName: attacker.name
+      });
+      return 0;
+    }
     if (target.fragrant) {
       target.fragrant = false;
       events.push({type:"fragrance",round,targetId:target.id,targetName:target.name,active:false});
@@ -469,8 +518,13 @@ export function runBattle({
 
       // 3) 补位完成后再检查胜负（场上存活为 0 且后备剩余为 0 才判负）
       winner = getWinner(activeUnits, reserveQueues);
+      afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining });
+      afterHitControl({ attacker, target, rng, events, round, source });
       return actualDamage;
     }
+
+    afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining });
+    afterHitControl({ attacker, target, rng, events, round, source });
 
     // 受击者存活：判定允许来源的卖血技
     tryTriggerCounterOnDamaged({
@@ -495,12 +549,17 @@ export function runBattle({
 
     // 回合初快照当前场上存活单位，按生效统率降序，同统率按六席固定顺序；
     // 本回合中新入场的替补不在本次 turnOrder 快照内，下回合起参与排序。
-    const turnOrder = activeUnits
-      .filter((u) => u.alive)
-      .sort((a, b) => {
-        if (b.command !== a.command) return b.command - a.command;
-        return a.seatOrder - b.seatOrder;
-      });
+    applyRoundGear({
+      units: activeUnits, events, round, applyDamage,
+      onDefeat: (unit, currentRound) => {
+        triggerDeathCounterIfApplicable({ defender: unit, units: activeUnits, events, round: currentRound });
+        tryDeployReserve(unit, currentRound);
+      }
+    });
+    winner = getWinner(activeUnits, reserveQueues);
+    if (winner) break;
+
+    const turnOrder = sortTurnOrder(activeUnits.filter((u) => u.alive), round);
 
     for (const actor of turnOrder) {
       const skill = actor.skills[SKILL_TYPES.PASSIVE]?.skill;
@@ -549,6 +608,15 @@ export function runBattle({
           return basicAttack(actor,target);
         }
       }
+      applyPreActionGear({ actor, target, rng, events, round });
+      if (!target.alive) {
+        target = selectTarget(actor, activeUnits);
+        if (!target) {
+          winner = getWinner(activeUnits, reserveQueues);
+          return;
+        }
+      }
+
       // 1. 攻击前控场技
       executePreAttackControl({
         actor,
@@ -615,6 +683,7 @@ export function runBattle({
           skillName: "普攻",
           round
         });
+        afterActionCombo({ actor, target, rng, events, round, applyDamage, source: "normal" });
         return;
       }
 
@@ -658,6 +727,7 @@ export function runBattle({
         });
         if (second && !target.alive && actor.alive) applyDamage({ attacker:actor, target:second,
           multiplier:1.2, statKey:"might", source:"attack", skillName:skill.name, round });
+        afterActionCombo({ actor, target, rng, events, round, applyDamage, source: "attack" });
       } else if (skill.kind === "pao_xiao" || skill.kind === "single_strike") {
         const focus = { hu_zhao:"command", zhen_du:"intellect", man_chong:"hp" }[skill.id];
         if (focus) {
@@ -705,6 +775,7 @@ export function runBattle({
             totalHits
           });
         }
+        afterActionCombo({ actor, target, rng, events, round, applyDamage, source: "attack" });
       } else if (skill.kind === "huo_ji") {
         // 施放瞬间快照当前场上存活敌将，逐个结算，途中补位的新替补不受本次火计影响
         const enemySnapshot = getLivingEnemiesSorted(actor, activeUnits);
@@ -740,12 +811,14 @@ export function runBattle({
             statKey: "intellect",
             source: "attack",
             skillName: skill.name,
-            round
+            round,
+            element: skill.kind === "huo_ji" ? "fire" : null
           });
           if (skill.id === "luan_ji") confuse(actor,enemyTarget,skill,0.4);
           else if (skill.tier === 5 && actor.alive) addOneShotStatus({ actor, target:enemyTarget,
             field:"nextDealPenalty", amount:actor.intellect * 0.4, skillName:skill.name, events, round });
         }
+        afterActionCombo({ actor, target: enemySnapshot.find(u => u.alive) || target, rng, events, round, applyDamage, source: "attack" });
       } else if (skill.kind === "qiang_xi") {
         events.push({
           type: "skill_trigger",
@@ -781,6 +854,7 @@ export function runBattle({
           skillName: skill.name,
           round
         });
+        afterActionCombo({ actor, target, rng, events, round, applyDamage, source: "attack" });
       }
     }
 

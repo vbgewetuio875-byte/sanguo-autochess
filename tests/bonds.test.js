@@ -86,8 +86,9 @@ test("缘分", "未实装武将与装备安全判定且详情标出待实装", (
   const pang = resolveBonds({ ...HERO_MAP.zhugeliang, worn: [] }, new Set(["zhugeliang"]));
   const futureGear = resolveBonds({ ...HERO_MAP.zhaoyun, worn: [] }, new Set(["zhaoyun"]));
   assertEqual(pang.bonds.find((b) => b.title === "卧龙凤雏").pending, true);
-  assertEqual(futureGear.bonds.find((b) => b.title === "青釭剑").pending, true);
+  assertEqual(futureGear.bonds.find((b) => b.title === "青釭剑").pending, false);
   assertEqual(futureGear.bonds.find((b) => b.title === "青釭剑").active, false);
+  assertEqual(futureGear.bonds.find((b) => b.title === "青釭剑").gear.key, "weapon2_qinggang");
   const detail = campBondDetail({ name: "关羽", bonds: view.bonds });
   assert(detail.includes("五虎上将"));
   assert(detail.includes("黄忠"));

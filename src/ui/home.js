@@ -82,7 +82,8 @@ function collection(options, bag, cleanup = false) {
       shelves.innerHTML = (bag ? inventory(data) : ownedItems(data)).map(item => {
         const { owner, level } = data.gear[item.id] || {};
         return `<article>${icon(item)}<small>${item.quality} · ${TYPES[item.type].name}</small>
-          <b>${item.name}${bag ? " · #" + item.serial : ""}</b><span>${STATS[item.stat]} +${bonus(item, bag ? level : 1)}</span>
+          <b>${item.name}${bag ? " · #" + item.serial : ""}</b>          <span>${STATS[item.stat]} +${bonus(item, bag ? level : 1)}</span>
+          ${item.effect ? `<span class="gear-effect">${item.effect}</span>` : ""}
           <span>${bag ? "Lv." + level + " · " + (HERO_MAP[owner]?.name ?? "未穿戴") : "强化材料 · " + TYPES[item.type].material}</span>
           ${bag ? `<button data-salvage="${item.id}" ${owner ? "disabled" : ""}>${owner ? "已穿戴" : "分解"}</button>` : ""}</article>`;
       }).join("");

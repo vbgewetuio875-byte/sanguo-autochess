@@ -27,7 +27,7 @@ test("装备", "旧档保留等级和零余额，修复越界等级、重复穿�
 });
 
 test("装备", "四品质四类型逐级提升，满级停止扣费", () => {
-  assertEqual(ITEMS.length, 33);
+  assertEqual(ITEMS.length, 62);
   for (const item of ITEMS) {
     let data = normalizeTraining({ gear: { [item.id]: {} }, silver: 100000, materials: { [item.type]: 500 } });
     for (let level = 1; level < 30; level++) {
@@ -46,7 +46,7 @@ test("装备", "四品质四类型逐级提升，满级停止扣费", () => {
 });
 
 test("装备", "同槽替换、转移、卸下保留强化等级", () => {
-  let d = enhance(normalizeTraining({ owned: HEROES.map(h => h.id), gear: Object.fromEntries(ITEMS.map(item => [item.id, {}])) }), "weapon1");
+  let d = enhance(normalizeTraining({ owned: HEROES.map(h => h.id), gear: { weapon0:{}, weapon1:{}, armor0:{}, mount0:{}, pouch0:{} } }), "weapon1");
   d = equip(equip(d, "luzhi", "weapon0"), "luzhi", "weapon1");
   assertEqual(d.gear.weapon0.owner, null);
   d = equip(d, "guanyu", "weapon1");
@@ -58,7 +58,7 @@ test("装备", "同槽替换、转移、卸下保留强化等级", () => {
 });
 
 test("装备", "四槽加成进入战斗，敌方同名将不受影响", () => {
-  let data = normalizeTraining({ owned: HEROES.map(h => h.id), gear: Object.fromEntries(ITEMS.map(item => [item.id, {}])) });
+  let data = normalizeTraining({ owned: HEROES.map(h => h.id), gear: { weapon3:{}, armor3:{}, mount3:{}, pouch3:{} } });
   for (const type of Object.keys(TYPES)) data = equip(data, "guanyu", type + "3");
   const battle = runBattle({ playerFormation: DEFAULT_PLAYER_FORMATION, enemyFormation: DEFAULT_PLAYER_FORMATION,
     heroMap: trainingMap(data), enemyHeroMap: HERO_MAP, seed: 7 });
@@ -144,23 +144,24 @@ test("分解", "四档品质的基础收益递增，每级强化消耗按六成�
   }
 });
 
-test("彩装", "四类共21款，各自支持重复、强化、穿戴、存档和图鉴", () => {
+test("彩装", "四类共37款，各自支持重复、强化、穿戴、存档和图鉴", () => {
   const rainbow = ITEMS.filter(item => item.tier === 3);
   assertDeepEqual(Object.keys(TYPES).map(key => rainbow.filter(i => i.type === key).map(i => i.name).join("、")),
-    ["青龙偃月刀、丈八蛇矛、雌雄双股剑、朱雀羽扇、方天画戟、倚天剑","青龙铠、白虎胄、仁王盾、玄武盾、八卦阵","的卢、绝影、赤兔、爪黄飞电、照夜玉狮","闪电、决斗、桃园结义、顺手牵羊、暗度陈仓"]);
+    ["青龙偃月刀、丈八蛇矛、雌雄双股剑、朱雀羽扇、方天画戟、倚天剑、诸葛连弩、寒冰剑","青龙铠、白虎胄、仁王盾、玄武盾、八卦阵、藤甲、太平天书、白银狮子","的卢、绝影、赤兔、爪黄飞电、照夜玉狮、白鹄、乌云踏雪、快航、紫骍、惊帆","闪电、决斗、桃园结义、顺手牵羊、暗度陈仓、铁索连环、五谷丰登、过河拆桥、乐不思蜀、兵粮寸断、火烧连营"]);
   let gear = {};
-  for (const item of rainbow) gear = addGear(addGear(gear,item.id),item.id);
+  for (const item of rainbow) gear = addGear(gear, item.id);
   const d = normalizeTraining({gear,owned:["luzhi"]});
-  assertEqual(inventory(d).length,42);
-  assertEqual(ownedItems(d).length,21);
+  assertEqual(inventory(d).length,37);
+  assertEqual(ownedItems(d).length,37);
   for (const item of rainbow) {
+    let one = normalizeTraining({ gear: addGear(addGear({}, item.id), item.id), owned:["luzhi"] });
     const copy = item.id + "-2";
-    const saved = normalizeTraining(JSON.parse(JSON.stringify(equip(enhance(d,copy),"luzhi",copy))));
+    const saved = normalizeTraining(JSON.parse(JSON.stringify(equip(enhance(one,copy),"luzhi",copy))));
     assertEqual(saved.gear[copy].owner,"luzhi");
     assertEqual(saved.gear[copy].level,2);
     assertEqual(saved.gear[item.id].level,1);
     assertEqual(trainingMap(saved).luzhi.stats[item.stat], HERO_MAP.luzhi.stats[item.stat] + bonus(item,2));
-    assertEqual(ownedItems(salvage(saved,item.id)).length,21);
+    assertEqual(ownedItems(salvage(saved,item.id)).length,1);
   }
 });
 

@@ -707,6 +707,13 @@ export function createPresentationCoordinator({ battlefieldView, vfx, sfx }) {
         break;
       }
 
+      case "gear_trigger": {
+        const to = getPoint(ev.targetId || ev.actorId);
+        if (enabledVfx && to) vfx?.playCommon?.(ev.dodged ? "buff" : "buff", { targets: [to] });
+        if (enabledSfx) sfx?.playCommon?.(ev.dodged ? "buff" : "buff");
+        break;
+      }
+
       case "heal": {
         const to = getPoint(ev.targetId);
         if (enabledVfx && to) vfx?.playCommon?.("heal", { targets: [to] });

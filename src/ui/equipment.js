@@ -22,6 +22,7 @@ export function equipmentView(data, hero, selected) {
       <h3>${icon(item)}<b>${quality}</b> ${name} · #${item.serial}</h3>
       <small>Lv.${level} / ${MAX_GEAR} · ${owner ? HERO_MAP[owner].name : "闲置"}</small>
       <strong>${STATS[item.stat]} +${bonus(item, level)}${max ? "" : " → +" + bonus(item, level + 1)}</strong>
+      ${item.effect ? `<em class="gear-effect">${item.effect}</em>` : ""}
       <button data-up="equip" data-item="${id}">${label}</button>
       <button data-up="enhance" data-item="${id}" ${available ? "" : "disabled"}>
         ${max ? "已满级" : (available ? "升级" : "不足") + " · " + silver + " 银两<br>" + type.material + " ×" + cost}
