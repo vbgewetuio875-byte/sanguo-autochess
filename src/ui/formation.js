@@ -6,6 +6,25 @@ import { DEPUTY_LEVELS, MAIN_LEVELS, playerProgress } from "../core/player.js";
 import { TYPES, equipped } from "../core/equipment.js";
 import { canAssignHeroToSlot, createEmptyFormation } from "../core/rules.js";
 
+const STAT_SHORT = { might: "武", intellect: "智", command: "统", troops: "兵" };
+
+export function campBondStrip(hero) {
+  if (!hero) {
+    return `<footer class="camp-bonds is-empty" aria-label="武将缘分">上阵主将后显示缘分</footer>`;
+  }
+  const bonds = hero.bonds || [];
+  if (!bonds.length) {
+    return `<footer class="camp-bonds is-empty" aria-label="武将缘分">${hero.name}暂无缘分</footer>`;
+  }
+  const lit = bonds.filter((b) => b.active).length;
+  const items = bonds.map((b) => {
+    const cond = (b.equipment ? "穿戴" : "同阵") + "·" + b.name;
+    const bonus = b.key ? STAT_SHORT[b.stat] + "+" + b.percent + "%" : "待实装";
+    return `<span class="camp-bond${b.active ? " is-on" : ""}" data-bond="${b.title}" data-active="${b.active ? "1" : "0"}">${b.title}<small>${cond} ${bonus}</small></span>`;
+  }).join("");
+  return `<footer class="camp-bonds" aria-label="${hero.name}的缘分"><span class="camp-bonds-title">${hero.name} 缘分 ${lit}/${bonds.length}</span>${items}</footer>`;
+}
+
 function chains(level) {
   const links = Array.from({length: 8}, (_, i) =>
     `<rect x="${i*18-21}" y="44" width="25" height="12" rx="6" fill="none" stroke="${i%2 ? "#8493a5" : "#d5dde4"}" stroke-width="4"/>`).join("");
@@ -114,6 +133,7 @@ export function createFormationView(root, actions, options = {}) {
         <aside>${gear}</aside>
       </section>
       <div class="camp-toast" role="status"></div>
+      ${campBondStrip(main)}
       <div class="camp-tools" hidden>
         ${main?.bonds.length ? `<button data-cmd="bonds">缘分 ${main.bonds.filter(b=>b.active).length}/${main.bonds.length}</button>` : ""}
         <button data-cmd="train">武将养成</button><button data-cmd="story">剧情模式</button><button data-cmd="recruit">武将招募</button>
