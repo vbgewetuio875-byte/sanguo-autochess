@@ -7,7 +7,9 @@ import {
   applyPreActionGear,
   applyRoundGear,
   attachGear,
+  applyTeamOpeningGear,
   gearDodge,
+  gearIgnoresDodge,
   modifyDamage,
   sortTurnOrder
 } from "./gear-effects.js";
@@ -78,6 +80,7 @@ function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
     nextDealBonus: 0,
     nextDealPenalty: 0,
     nextTakenReduction: 0,
+    skipTurns: 0,
     passiveEvaluated: false,
     passiveApplied: false,
     skills
@@ -288,6 +291,7 @@ export function runBattle({
     applyPassiveSkill(unit, rng, events, 0);
     applyOpeningGear(unit, events, 0);
   }
+  applyTeamOpeningGear(activeUnits, events, 0);
 
   const initialUnits = activeUnits.map(snapshotUnit);
 
@@ -338,6 +342,7 @@ export function runBattle({
     // 替补入场时独立判定一次被动技（如孙权·制衡）
     applyPassiveSkill(enteringUnit, rng, events, round);
     applyOpeningGear(enteringUnit, events, round);
+    applyTeamOpeningGear(activeUnits, events, round);
 
     return enteringUnit;
   };
@@ -366,7 +371,7 @@ export function runBattle({
   }) => {
     if (!attacker || !target || !target.alive) return 0;
 
-    const dodgeGear = !ignoreGuard && gearDodge(target, source, rng);
+    const dodgeGear = !ignoreGuard && !gearIgnoresDodge(attacker) && gearDodge(target, source, rng);
     if (dodgeGear) {
       events.push({
         type: "gear_trigger", round, actorId: target.id, actorName: target.name,
@@ -518,12 +523,12 @@ export function runBattle({
 
       // 3) 补位完成后再检查胜负（场上存活为 0 且后备剩余为 0 才判负）
       winner = getWinner(activeUnits, reserveQueues);
-      afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining });
+      afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining, element });
       afterHitControl({ attacker, target, rng, events, round, source });
       return actualDamage;
     }
 
-    afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining });
+    afterDamage({ attacker, target, actualDamage, source, skillName, events, round, applyDamage, units: activeUnits, chaining, element });
     afterHitControl({ attacker, target, rng, events, round, source });
 
     // 受击者存活：判定允许来源的卖血技
