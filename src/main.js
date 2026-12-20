@@ -48,7 +48,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   const profilesButton = document.getElementById("profiles-entry");
   let home;
   profilesButton.onclick = () => home.show();
-  document.querySelector(".app-header h1").textContent = "三国主副将 · " + name;
+  document.querySelector(".app-header h1").textContent = "三国红颜录 · " + name;
   const formationRoot = document.getElementById("formation-view");
   const battleRoot = document.getElementById("battle-view");
   const battleControlsEl = document.getElementById("battle-controls");
@@ -563,7 +563,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     },
     save(input, portrait) {
       name = storage.editProfile(input, portrait);
-      heading.textContent = originalTitle = "三国主副将 · " + name;
+      heading.textContent = originalTitle = "三国红颜录 · " + name;
       return name;
     },
     soundChanged: () => playback.syncAudioUi(),

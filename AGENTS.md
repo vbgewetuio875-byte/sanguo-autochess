@@ -1,6 +1,6 @@
-# AGENTS.md — 双 Agent 协同开发规范
+# AGENTS.md — 《三国红颜录》双 Agent 协同开发规范
 
-本文件为 `sanguo-autochess` 项目的唯一协作总规范，由 **OpenAI Codex CLI** 与 **Google Antigravity** 共同读取并严格遵守。
+本文件为 **三国红颜录**（仓库 `sanguo-autochess`）项目的唯一协作总规范，由 **OpenAI Codex CLI** 与 **Google Antigravity** 共同读取并严格遵守。
 
 ---
 

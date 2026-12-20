@@ -54,7 +54,7 @@ export function selectProfile(start, resume) {
       const link = document.createElement("a");
       link.href = url;
       const stamp = new Date().toISOString().replace(/\D/g,"").slice(0,14);
-      link.download = "三国-" + slot.name.replace(/[^\p{L}\p{N}_-]/gu,"_") + "-" + stamp + ".json";
+      link.download = "三国红颜录-" + slot.name.replace(/[^\p{L}\p{N}_-]/gu,"_") + "-" + stamp + ".json";
       d.append(link);
       link.click();
       link.remove();
@@ -97,7 +97,7 @@ export function selectProfile(start, resume) {
   }
 
   function list() {
-    d.innerHTML = `<header><h2>三国主副将</h2><span>本地存档</span></header>
+    d.innerHTML = `<header><h2>三国红颜录</h2><span>本地存档</span></header>
       <div class="slots"></div><footer></footer><p role="alert"></p>`;
     try {
       saves = profiles(localStorage);

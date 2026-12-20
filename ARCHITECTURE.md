@@ -1,4 +1,4 @@
-# ARCHITECTURE.md — 轻量级 Web 分层架构（MVP 阶段一）
+# ARCHITECTURE.md — 《三国红颜录》轻量级 Web 分层架构
 
 ## 1. 设计原则
 

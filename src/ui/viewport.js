@@ -31,7 +31,7 @@ export function startViewport(select) {
   if (!gameFrame() && direction !== "auto") {
     const frame = document.createElement("iframe");
     frame.id = "game-viewport";
-    frame.title = "三国主副将";
+    frame.title = "三国红颜录";
     frame.dataset.layout = direction;
     const url = new URL(location.href);
     url.searchParams.set("viewport", "1");
