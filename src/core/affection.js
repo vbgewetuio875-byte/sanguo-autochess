@@ -1,6 +1,7 @@
 // 好感纯逻辑：等级、礼物、每日约会与立绘档位。禁止 DOM、localStorage、Date 与 Math.random。
 
 import { DATE_STORIES, GIFT_LINES, storiesFor } from "./affection-stories.js";
+import { recordDailyTask } from "./daily.js";
 
 export const AFFECTION_HERO_IDS = Object.freeze([
   "dongbai", "hetaihou", "diaochan", "zhenji", "daqiao", "xiaoqiao", "huangyueying", "caiwenji", "lvlingqi"
@@ -397,13 +398,13 @@ export function completeDate(data, heroId, choiceIndices, day, storyId = null) {
     previousTier: gained.previousTier,
     tierUp: gained.tierUp,
     breakthrough: breakthrough(heroId, gained.previousTier, gained.tier),
-    next: stamp(data, {
+    next: recordDailyTask(stamp(data, {
       ...affection,
       heroes,
       seenStories,
       dateDay: day,
       datedToday: [...affection.datedToday, heroId]
-    }),
+    }), "date", day, 1),
     message: `${story.closing}（好感 +${gained.gained}）`
   };
 }

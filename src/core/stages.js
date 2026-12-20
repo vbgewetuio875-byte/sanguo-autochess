@@ -1,4 +1,5 @@
 import { loadStamina, spendStamina, finishStamina } from "./stamina.js";
+import { recordDailyTask } from "./daily.js";
 import { HEROES, HERO_MAP } from "./heroes.js";
 import { grantPlayerXP, normalizeXP } from "./player.js";
 import { grantRewards, grantBronze, ITEMS, addGear, bagFull } from "./equipment.js";
@@ -124,7 +125,7 @@ export function beginStage(data, key, day, now = 0) {
   const stamina = spendStamina(data.stamina,staminaCost(key),now);
   if (!stamina) return data;
   const record = { day, attempts: dailyLimit(key) - left + 1, cleared: data.stages[key]?.cleared === true };
-  return { ...data, stamina, stages: { ...data.stages, [key]: record } };
+  return recordDailyTask({ ...data, stamina, stages: { ...data.stages, [key]: record } }, "stage", day, 1);
 }
 
 export function settleBattle(data, winner, key = null, rng = null) {

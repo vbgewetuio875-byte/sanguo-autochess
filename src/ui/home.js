@@ -1,7 +1,9 @@
 import { meter, updateMeter } from "./stamina.js";
 import { checkinState } from "../core/checkin.js";
+import { dailyState } from "../core/daily.js";
 import { dateOpportunity } from "../core/affection.js";
 import { openCheckin } from "./checkin.js";
+import { openDaily } from "./daily.js";
 import { openAffection } from "./affection.js";
 import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
@@ -15,6 +17,7 @@ import { atlasBondText } from "./bonds.js";
 
 const icons = {
   activity: "M3 9H21V13H3ZM5 13V21H19V13M12 9V21M12 9C1 9 4 -3 12 9C20 -3 23 9 12 9Z",
+  daily: "M6 3H18A2 2 0 0 1 20 5V19A2 2 0 0 1 18 21H6A2 2 0 0 1 4 19V5A2 2 0 0 1 6 3ZM8 8H16M8 12H16M8 16H13",
   atlas: "M3 5Q8 3 12 7Q16 3 21 5V19Q16 17 12 21Q8 17 3 19Z M12 7V21M6 9L9 10M15 10L18 9",
   bag: "M8 8L6 3L10 4L12 2L14 4L18 3L16 8Q27 21 15 21H9Q-3 21 8 8ZM7 8H17M12 11L15 15L12 18L9 15Z",
   settings: "M10 2H14L15 5L18 6L21 6L23 10L20 12L22 16L19 19L16 18L14 22H10L8 18L5 19L2 16L4 12L1 10L3 6H6L9 5ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12",
@@ -217,7 +220,7 @@ export function createHome(options) {
   root.hidden = true;
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span>${meter}</div></header>
-    <div class="home-rail">${action("activity","活动")}${action("affection","红颜阁")}</div>
+    <div class="home-rail">${action("activity","活动")}${action("daily","每日任务")}${action("affection","红颜阁")}</div>
     <button type="button" class="home-showcase" data-home-hero aria-label="主页武将立绘，长按更换">
       <img alt="" draggable="false">
     </button>
@@ -236,6 +239,7 @@ export function createHome(options) {
     gold.textContent = data().yuanbao;
     updateMeter(root,data());
     refreshActivity();
+    refreshDaily();
     refreshAffection();
   }
   const showcase = root.querySelector("[data-home-hero]");
@@ -337,6 +341,12 @@ export function createHome(options) {
     activity.classList.toggle("available",ready);
     activity.setAttribute("aria-label",ready ? "活动 · 签到可领取" : "活动");
   }
+  const daily = root.querySelector("[data-go=daily]");
+  function refreshDaily() {
+    const state = dailyState(data(), options.today());
+    daily.classList.toggle("available", state.ready);
+    daily.setAttribute("aria-label", state.ready ? "每日任务 · 活跃宝箱可领取" : "每日任务");
+  }
   const affection = root.querySelector("[data-go=affection]");
   function refreshAffection() {
     const ready = dateOpportunity(data(), options.today()).ready;
@@ -344,9 +354,10 @@ export function createHome(options) {
     affection.setAttribute("aria-label", ready ? "红颜阁 · 今日可约会" : "红颜阁");
   }
   window.addEventListener("focus",refreshActivity);
+  window.addEventListener("focus", refreshDaily);
   window.addEventListener("focus", refreshAffection);
   setInterval(() => { if (!root.hidden) updateMeter(root,data()); },1000);
-  setInterval(() => { if (!root.hidden) { refreshActivity(); refreshAffection(); } },10000);
+  setInterval(() => { if (!root.hidden) { refreshActivity(); refreshDaily(); refreshAffection(); } },10000);
   function hide() {
     root.hidden = true;
     shell.hidden = false;
@@ -362,6 +373,7 @@ export function createHome(options) {
     train: options.train,
     recruit: options.recruit,
     activity: () => openCheckin(options,refresh),
+    daily: () => openDaily({ ...options, jump: key => actions[key]?.() }, refresh),
     affection: () => openAffection({ ...options, playerName: () => name }, refresh),
     atlas: () => collection(options, false),
     bag: () => collection(options, true),

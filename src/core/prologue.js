@@ -76,6 +76,65 @@ export const STRONGMAN = {
   }
 };
 
+export const HAN_GUARD = {
+  id: "han_guard", name: "汉军侍卫", stars: 2, faction: "群", emblem: "侍", color: "#9a3b2c",
+  stats: { might: 62, intellect: 28, command: 48, troops: 340 },
+  skill: {
+    id: "han_halberd", name: "挺戟", type: "attack", kind: "single_strike",
+    timing: "replace_attack", stat: "might", chance: 0.22, multiplier: 1.35,
+    description: "攻击时有 22% 概率改为挺戟突刺，对单个目标造成武力×135%伤害。"
+  }
+};
+
+export const PALACE_GUARD = {
+  id: "palace_guard", name: "皇宫守卫", stars: 2, faction: "群", emblem: "卫", color: "#b38332",
+  stats: { might: 56, intellect: 26, command: 66, troops: 450 },
+  skill: {
+    id: "palace_ward", name: "禁卫", type: "counter", kind: "gang_lie",
+    stat: "command", chance: 0.22, damageMultiplier: 0.3,
+    description: "受到攻击后有 22% 概率列盾反击，对攻击者造成统率×30%伤害。"
+  }
+};
+
+export const EUNUCH_ATTENDANT = {
+  id: "eunuch_attendant", name: "常侍侍从", stars: 2, faction: "群", emblem: "从", color: "#6e4c85",
+  stats: { might: 25, intellect: 68, command: 44, troops: 260 },
+  skill: {
+    id: "sly_whisper", name: "谗言", type: "counter", kind: "nong_quan",
+    stat: "intellect", chance: 0.22, dealPenaltyRatio: 0.3,
+    description: "受到伤害后有 22% 概率暗进谗言，使攻击者下次造成伤害降低智力×30%。"
+  }
+};
+
+export const TWO_STAR_UNITS = Object.freeze([
+  PATROL.yellow_a,
+  MAGE,
+  STRONGMAN,
+  HAN_GUARD,
+  PALACE_GUARD,
+  EUNUCH_ATTENDANT
+]);
+
+export const TWO_STAR_MAP = Object.freeze({
+  yellow_a: PATROL.yellow_a,
+  yellow_b: PATROL.yellow_b,
+  yellow_mage: MAGE,
+  yellow_strong: STRONGMAN,
+  han_guard: HAN_GUARD,
+  palace_guard: PALACE_GUARD,
+  eunuch_attendant: EUNUCH_ATTENDANT
+});
+
+export function resolveTwoStarUnit(id) {
+  if (typeof id !== "string" || !id) return null;
+  if (Object.hasOwn(TWO_STAR_MAP, id)) return TWO_STAR_MAP[id];
+  if (id.endsWith("_b")) {
+    const base = id.slice(0, -2);
+    if (Object.hasOwn(TWO_STAR_MAP, base)) return TWO_STAR_MAP[base];
+  }
+  return null;
+}
+
 function strongman(might, troops, id = STRONGMAN.id) {
   return { ...STRONGMAN, id, stats: { ...STRONGMAN.stats, might, troops } };
 }

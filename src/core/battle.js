@@ -65,7 +65,7 @@ function buildUnit({ side, origin, originIndex, slotIndex, squad, heroMap }) {
     originIndex,
     slotIndex,
     seatOrder: computeSeatOrder(side, slotIndex),
-    male: /^(shuchief|wuchief|weichief|panfeng|hanchief|yellowchief|yellow_a|yellow_b|yellow_mage|yellow_strong)(?:_b)?$/.test(mainHero.id),
+    male: /^(shuchief|wuchief|weichief|panfeng|hanchief|yellowchief|yellow_a|yellow_b|yellow_mage|yellow_strong|han_guard|palace_guard|eunuch_attendant)(?:_b)?$/.test(mainHero.id),
     heroId: mainHero.id,
     stars: mainHero.stars,
     name: mainHero.name,

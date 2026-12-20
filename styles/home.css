@@ -31,9 +31,9 @@
 .purse span+span b { color:var(--gold) }
 #capital header, #capital footer, #capital aside, #capital .home-rail { position:relative; z-index:3 }
 #capital .home-rail {
-  position:absolute; left:var(--pad); top:30%; z-index:3;
+  position:absolute; left:var(--pad); top:26%; z-index:3;
   display:flex; flex-direction:column; align-items:stretch;
-  gap:clamp(8px,1.6dvh,14px); width:max-content;
+  gap:clamp(8px,1.5dvh,14px); width:max-content;
 }
 #capital .home-showcase {
   position:absolute; left:50%; bottom:-2dvh; top:auto; z-index:1;
@@ -56,7 +56,7 @@
 #capital .home-showcase img.bust { height:82%; margin-bottom:6dvh; mask-image:linear-gradient(#000 78%, transparent) }
 #capital .home-rail > button {
   position:relative; inset:auto; flex:none;
-  width:4.8em; min-width:58px; height:4.75em; min-height:52px;
+  width:5.4em; min-width:68px; height:4.65em; min-height:50px;
   padding:4px 6px 6px; gap:2px; white-space:nowrap; line-height:1.05;
   font-size:clamp(13px,1.15vw,18px);
 }
@@ -76,9 +76,9 @@
 }
 @media(max-height:560px) {
   #capital { padding-block:12px }
-  #capital .home-rail { top:max(78px,24%); gap:8px }
+  #capital .home-rail { top:max(70px,20%); gap:6px }
   #capital .home-rail > button {
-    width:4.7em; min-width:60px; height:50px; min-height:48px;
+    width:5.3em; min-width:68px; height:48px; min-height:46px;
     padding:3px 5px 4px; font-size:13px;
   }
   #capital .home-rail > button svg { width:18px; height:18px }

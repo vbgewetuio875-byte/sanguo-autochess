@@ -1,4 +1,5 @@
 import { claimDay } from "./core/checkin.js";
+import { recordDailyTask } from "./core/daily.js";
 import { showFinale } from "./ui/finale.js";
 import { hasChapter1Story, showChapter1Story } from "./ui/chapter1-story.js?v=gz1";
 import { dialogue, guideButton, stageMenu, stageTitle, chapterName } from "./ui/guide.js";
@@ -302,9 +303,12 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     if (!playerMap[selectedId]) selectedId = training.owned[0];
     if (!selectedId) return;
     openTraining(selectedId, () => training, (id, type, itemId) => {
-      const next = type === "equip" ? equip(training, id, itemId)
+      let next = type === "equip" ? equip(training, id, itemId)
         : type === "enhance" ? enhance(training, itemId) : upgrade(training, id, type);
       if (next === training) return "无法升级";
+      if (type === "level") next = recordDailyTask(next, "hero_level", today(), 1);
+      else if (type === "skill") next = recordDailyTask(next, "skill_level", today(), 1);
+      else if (type === "enhance") next = recordDailyTask(next, "gear_level", today(), 1);
       training = next;
       updateWallet();
       Object.assign(playerMap, trainingMap(training));
@@ -507,7 +511,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     const result = method === "guide" ? guideDraw(training) : recruit(training, method, amount,
       Date.now(), createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1));
     if (!result) return null;
-    training = result.state;
+    training = recordDailyTask(result.state, "recruit", today(), 1);
     Object.assign(playerMap, trainingMap(training));
     updateWallet();
     const saved = saveTraining(training, storage);
@@ -640,7 +644,9 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   }
   function finishTraining() {
     const before = training.ranks.luzhi.level;
-    training = trainLuzhi(training);
+    let next = trainLuzhi(training);
+    if (next.ranks.luzhi.level > before) next = recordDailyTask(next, "hero_level", today(), 1);
+    training = next;
     Object.assign(playerMap, trainingMap(training));
     const saved = saveTraining(training, storage);
     updateWallet();
@@ -695,7 +701,14 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     };
     const [hint, label, text, detail] = actions[step];
     const confirm = () => dialogue([["卢植", text, "luzhi"]], () => {
-      training = preview;
+      let next = preview;
+      if (step === "forge" && Object.entries(preview.gear).some(([id, item]) => (item?.level || 0) > (training.gear[id]?.level || 0))) {
+        next = recordDailyTask(next, "gear_level", today(), 1);
+      }
+      if (step === "study" && preview.ranks.luzhi.skill > training.ranks.luzhi.skill) {
+        next = recordDailyTask(next, "skill_level", today(), 1);
+      }
+      training = next;
       Object.assign(playerMap, trainingMap(training));
       updateWallet();
       const saved = saveTraining(training, storage);

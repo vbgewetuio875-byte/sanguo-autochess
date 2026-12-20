@@ -1,0 +1,315 @@
+#capital [data-go=daily] {
+  flex-direction: column;
+  color: #fff0d1;
+  background: linear-gradient(#2c6e69, #133c44);
+  border-radius: 10px 10px 16px 16px;
+  box-shadow: 0 5px 16px #07191d88, inset 0 0 0 3px #184245, inset 0 0 0 4px #d9bf7a;
+}
+#capital [data-go=daily] svg { stroke: #ffe49c; }
+
+dialog.daily-modal {
+  width: min(860px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  overflow: auto;
+  margin: auto;
+  padding: clamp(12px, 2.2vw, 24px);
+  color: #fff2d6;
+  border: 1px solid #ecc684;
+  border-radius: 16px;
+  box-shadow: 0 16px 52px #000a, inset 0 0 0 4px #1d283088;
+  background:
+    radial-gradient(circle at 86% 6%, #4cb5a733, transparent 34%),
+    linear-gradient(145deg, #132c33fa, #0f212ff5 55%, #232732f5);
+  font: 15px/1.4 system-ui, "Microsoft YaHei", sans-serif;
+}
+dialog.daily-modal::backdrop { background: #040912c4; }
+
+.daily-modal header,
+.daily-modal footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.daily-modal header > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.daily-modal header small {
+  background: #1d5753;
+  color: #ffe8b0;
+  border: 1px solid #96c7b7;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.daily-modal h2 {
+  margin: 0;
+  font: bold clamp(22px, 3.6vw, 34px)/1.15 STKaiti, KaiTi, serif;
+  letter-spacing: .1em;
+}
+.daily-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.daily-purse {
+  background: #0a1822cc;
+  border: 1px solid #d9b67299;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: #f3e4c3;
+  white-space: nowrap;
+}
+.daily-purse b { color: #ffd97a; font-variant-numeric: tabular-nums; }
+.daily-modal button {
+  cursor: pointer;
+  border: 1px solid #dfbc83;
+  color: #ffefc9;
+  background: #132936cc;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  transition: filter .15s, transform .15s;
+}
+.daily-modal button:hover:not(:disabled) { filter: brightness(1.16); }
+.daily-modal button:active:not(:disabled) { transform: scale(.97); }
+.daily-modal [data-close] { font-size: 24px; line-height: 1; padding: 0; }
+
+.daily-activity {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #c9af7659;
+  border-radius: 12px;
+  background: #0a1a26a8;
+}
+.daily-score-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+.daily-score-row b {
+  color: #ffd966;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.daily-score-row small { color: #bdd0d6; font-size: 12px; }
+
+.daily-meter {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #08121b;
+  border: 1px solid #809fa855;
+  margin-bottom: 12px;
+}
+.daily-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #32a898, #f2b749, #ffe285);
+  transition: width .25s ease;
+}
+
+.daily-chests {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.daily-modal .daily-chest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 92px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid #7d96a666;
+  background: radial-gradient(circle at 50% 42%, #244052, #0d1a26 82%);
+  font-size: 12px;
+  overflow: hidden;
+}
+.daily-chest .chest-tier { color: #c7d9de; font-size: 11px; white-space: nowrap; }
+.daily-chest .chest-svg { width: clamp(40px, 6vw, 56px); height: clamp(32px, 4.8vw, 46px); flex: none; }
+.daily-chest b { color: #ffe5a2; font-size: 13px; white-space: nowrap; }
+.daily-modal .daily-chest.ready {
+  border-color: #ffe289;
+  background: radial-gradient(circle at 50% 42%, #7f541d, #261b12 84%);
+  box-shadow: 0 0 14px #ffb83880, inset 0 0 0 1px #ffd46a;
+}
+.daily-modal .daily-chest.claimed {
+  opacity: .68;
+  border-color: #8c7b6566;
+  background: #141c24b5;
+}
+.daily-chest em {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe7b3;
+  background: #7c241de6;
+  border: 1px solid #f0be74;
+  pointer-events: none;
+}
+.daily-chest em.is-ready {
+  top: 4px;
+  left: auto;
+  right: 4px;
+  transform: none;
+  padding: 0 5px;
+  font-size: 10px;
+  color: #41210c;
+  background: #ffe07c;
+  border-color: #fff5c4;
+}
+
+.daily-tasks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.daily-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #96b4bc38;
+  background: #0d1d2ab8;
+}
+.daily-task.is-done {
+  border-color: #5bc2a666;
+  background: #112b29b8;
+}
+.daily-task-main { flex: 1; min-width: 0; }
+.daily-task-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.daily-task-title b { font-size: 15px; color: #fff4d8; }
+.daily-task-pts {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #234f4a;
+  color: #a9f0dc;
+  border: 1px solid #63b5a366;
+  white-space: nowrap;
+}
+.daily-task-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.daily-task-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #061018;
+}
+.daily-task-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #3fb8a8, #f2c863);
+}
+.daily-task-progress small {
+  color: #cbd9de;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.daily-modal .daily-task-btn {
+  flex: none;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: linear-gradient(#346f6a, #1d484b);
+  border-color: #9dd4c2;
+  color: #f6fff9;
+  white-space: nowrap;
+}
+.daily-modal .daily-task-btn.done,
+.daily-modal .daily-task-btn:disabled {
+  background: #1a2d33;
+  border-color: #5b7c7d66;
+  color: #9dbab5;
+  cursor: default;
+}
+
+.daily-modal footer {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.daily-status {
+  color: #ffdca0;
+  font-size: 13px;
+  flex: 1;
+  min-width: 160px;
+}
+.daily-modal [data-claim-all] {
+  background: linear-gradient(#ffe08d, #d8953d);
+  border-color: #fff2be;
+  color: #421c0c;
+  padding: 0 18px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.daily-modal [data-claim-all]:disabled {
+  background: #1e2e38;
+  border-color: #5a727f66;
+  color: #a8b7be;
+  cursor: default;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  dialog.daily-modal { padding: 10px 12px; }
+  .daily-activity { margin-top: 8px; padding: 8px; }
+  .daily-meter { margin-bottom: 8px; height: 9px; }
+  .daily-tasks { grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
+  .daily-task { padding: 7px 10px; }
+  .daily-task-title { margin-bottom: 4px; }
+  .daily-chests { gap: 5px; }
+  .daily-modal .daily-chest { min-height: 86px; padding: 16px 2px 4px; }
+  .daily-chest em.is-ready { top: 2px; left: 50%; right: auto; transform: translateX(-50%); font-size: 9px; padding: 0 4px; line-height: 1.2; }
+  .daily-chest .chest-tier { font-size: 10px; }
+  .daily-chest b { font-size: 11px; }
+  .daily-modal footer { margin-top: 8px; gap: 6px; }
+  .daily-modal [data-claim-all] { width: 100%; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  dialog.daily-modal { padding: 10px 14px; width: min(780px, 95vw); }
+  .daily-activity { margin-top: 8px; padding: 8px 10px; }
+  .daily-meter { margin-bottom: 8px; height: 9px; }
+  .daily-modal .daily-chest { min-height: 70px; padding: 4px 2px; }
+  .daily-chest .chest-svg { width: 34px; height: 28px; }
+  .daily-tasks { margin-top: 8px; gap: 6px; }
+  .daily-task { padding: 6px 10px; }
+  .daily-modal footer { margin-top: 8px; }
+}

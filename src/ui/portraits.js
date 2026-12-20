@@ -1,6 +1,6 @@
 import { AFFECTION_HERO_IDS } from "../core/affection.js";
 import { HEROES, HERO_MAP } from "../core/heroes.js";
-import { MAGE, PATROL, STRONGMAN } from "../core/prologue.js";
+import { EUNUCH_ATTENDANT, HAN_GUARD, MAGE, PALACE_GUARD, PATROL, STRONGMAN, resolveTwoStarUnit } from "../core/prologue.js";
 
 export const PORTRAIT_HERO_IDS = Object.freeze(HEROES.map(h => h.id));
 export const PORTRAIT_MAP = Object.freeze(
@@ -64,6 +64,9 @@ export function getFactionTheme(faction) {
 
 const isStrongman = id => id === STRONGMAN.id || id === "yellow_strong_b";
 const isMage = id => id === MAGE.id || id === "yellow_mage_b";
+const isHanGuard = id => id === HAN_GUARD.id || id === "han_guard_b";
+const isPalaceGuard = id => id === PALACE_GUARD.id || id === "palace_guard_b";
+const isAttendant = id => id === EUNUCH_ATTENDANT.id || id === "eunuch_attendant_b";
 const baseHeroId = id => (typeof id === "string" && id.endsWith("_b") && Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, id.slice(0, -2))) ? id.slice(0, -2) : id;
 const activePortraitTiers = Object.create(null);
 
@@ -88,12 +91,15 @@ function resolvedAffectionTier(heroId, resolved, explicitTier) {
 
 export function getPortraitUrl(heroId, basePath = "./", explicitTier = null) {
   if (typeof heroId !== "string" || !heroId) return null;
-  if (isStrongman(heroId)) return basePath + "assets/story/strong.png";
-  if (isMage(heroId)) return basePath + "assets/story/mage.png";
-  if (heroId === "yellow_a" || heroId === "yellow_b") return basePath + "assets/story/yellow.png";
+  const prefix = typeof basePath === "string" ? basePath : "./";
+  if (isStrongman(heroId)) return prefix + "assets/story/strong.png";
+  if (isMage(heroId)) return prefix + "assets/story/mage.png";
+  if (heroId === "yellow_a" || heroId === "yellow_b") return prefix + "assets/story/yellow.png";
+  if (isHanGuard(heroId)) return prefix + "assets/story/hanguard.png";
+  if (isPalaceGuard(heroId)) return prefix + "assets/story/palaceguard.png";
+  if (isAttendant(heroId)) return prefix + "assets/story/attendant.png";
   const resolved = baseHeroId(heroId);
   if (!Object.prototype.hasOwnProperty.call(PORTRAIT_MAP, resolved)) return null;
-  const prefix = typeof basePath === "string" ? basePath : "./";
   const tier = resolvedAffectionTier(heroId, resolved, explicitTier);
   if (tier >= 1) return `${prefix}assets/portraits/${resolved}_affection_${tier}.png`;
   return `${prefix}${PORTRAIT_MAP[resolved]}`;
@@ -139,7 +145,7 @@ export function renderPortraitMarkup({
   explicitTier = null
 }) {
   const resolvedId = baseHeroId(heroId);
-  const stars = (HERO_MAP[resolvedId] || PATROL[heroId] || (isMage(heroId) ? MAGE : isStrongman(heroId) ? STRONGMAN : null))?.stars;
+  const stars = (HERO_MAP[resolvedId] || resolveTwoStarUnit(heroId))?.stars;
   const url = getPortraitUrl(heroId, basePath, explicitTier);
   const mirrorCls = mirror ? "is-mirrored" : "";
   const safeName = escapeHtml(name || heroId || "武将");
