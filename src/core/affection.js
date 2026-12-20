@@ -340,7 +340,22 @@ function remember(seen, storyId) {
   return next;
 }
 
-export function completeDate(data, heroId, choiceIndex, day, storyId = null) {
+export function bestChoicesFor(story) {
+  if (!Array.isArray(story?.segments)) return [];
+  return story.segments.map((segment) => {
+    let bestIndex = 0;
+    let bestXp = -Infinity;
+    segment.choices.forEach((choice, index) => {
+      if (choice.xp > bestXp) {
+        bestXp = choice.xp;
+        bestIndex = index;
+      }
+    });
+    return bestIndex;
+  });
+}
+
+export function completeDate(data, heroId, choiceIndices, day, storyId = null) {
   if (!AFFECTION_HERO_IDS.includes(heroId)) return refuse(data, "这位武将暂未开放好感");
   if (!owned(data, heroId)) return refuse(data, "尚未结识，招募后方可约会");
   const affection = withDay(data?.affection, day);
@@ -353,18 +368,30 @@ export function completeDate(data, heroId, choiceIndex, day, storyId = null) {
   const story = storyId
     ? DATE_STORIES.find((item) => item.id === storyId && item.heroId === heroId) || null
     : pickDateStory(affection, heroId);
-  const choice = story?.choices?.[choiceIndex];
-  if (!story || !choice) return refuse(data, "请选择一句回应");
+  if (!story || !Array.isArray(story.segments) || !story.segments.length) return refuse(data, "请选择一句回应");
+  if (!Array.isArray(choiceIndices) || choiceIndices.length !== story.segments.length) {
+    return refuse(data, "请完成全部回应选择");
+  }
+  const choices = [];
+  let totalXp = 0;
+  for (let i = 0; i < story.segments.length; i += 1) {
+    const idx = choiceIndices[i];
+    const choice = Number.isInteger(idx) ? story.segments[i].choices?.[idx] : null;
+    if (!choice) return refuse(data, "请选择一句回应");
+    choices.push(choice);
+    totalXp += choice.xp;
+  }
   const hero = affection.heroes[heroId];
   if (hero.xp >= MAX_AFFECTION_XP) return refuse(data, "好感已满（至死不渝）");
-  const gained = applyXp(hero, choice.xp);
+  const gained = applyXp(hero, totalXp);
   const heroes = copyHeroes(affection.heroes);
   heroes[heroId] = { xp: gained.xp, selectedTier: gained.selectedTier };
   const seenStories = { ...affection.seenStories, [heroId]: remember(affection.seenStories[heroId], story.id) };
   return {
     ok: true,
     story,
-    choice,
+    choices,
+    totalXp,
     gained: gained.gained,
     tier: gained.tier,
     previousTier: gained.previousTier,
@@ -377,7 +404,7 @@ export function completeDate(data, heroId, choiceIndex, day, storyId = null) {
       dateDay: day,
       datedToday: [...affection.datedToday, heroId]
     }),
-    message: `${choice.reply}（好感 +${gained.gained}）`
+    message: `${story.closing}（好感 +${gained.gained}）`
   };
 }
 

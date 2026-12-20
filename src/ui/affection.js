@@ -28,7 +28,7 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
-export function openAffection({ data, today, commit, rng }, refresh = () => {}) {
+export function openAffection({ data, today, commit, rng, name, playerName }, refresh = () => {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "affection-hall";
   dialog.setAttribute("aria-label", "红颜阁");
@@ -37,6 +37,22 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
   let toast = "";
   let banner = "";
   let story = null;
+
+  function currentPlayerName() {
+    const raw = typeof playerName === "function" ? playerName() : (playerName ?? name);
+    const text = typeof raw === "string" ? raw.trim() : "";
+    return text || "主角";
+  }
+
+  function formatLine(text) {
+    return String(text ?? "").replaceAll("{name}", currentPlayerName());
+  }
+
+  function speakerLabel(speaker) {
+    if (speaker === "player") return currentPlayerName();
+    if (speaker === "heroine") return HEROINE_NAMES[heroId] || HERO_MAP[heroId]?.name || "红颜";
+    return "旁白";
+  }
 
   function purse() {
     return data();
@@ -179,29 +195,106 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
       </article></div>`;
     }
     const item = session.story;
-    if (session.result) {
-      return `<div class="date-veil" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title)}">
-        <article>
-          <small>${escapeHtml(item.place)}</small>
-          <h3>${escapeHtml(item.title)}</h3>
-          <p class="date-reply">${escapeHtml(session.result.choice.reply)}</p>
-          <p>好感 +${session.result.gained}${session.result.tierUp ? " · 情谊更进一步" : ""}</p>
-          <button type="button" data-story-close>回到红颜阁</button>
-        </article>
-      </div>`;
+    const totalSegs = item.segments.length;
+    const seg = item.segments[Math.min(session.segIndex, totalSegs - 1)];
+    const pName = currentPlayerName();
+    const hName = HEROINE_NAMES[heroId] || HERO_MAP[heroId]?.name || "";
+    const heroineFallback = getPortraitUrl(heroId, "./", 0) || `./assets/portraits/${heroId}.png`;
+    let activeSpeaker = "narrator";
+    let bodyHtml = "";
+    const isDone = session.phase === "done" && session.result;
+
+    if (isDone) {
+      const totalXp = session.result.totalXp ?? session.result.gained;
+      const resonance = totalXp === 60 ? "心意相通" : totalXp >= 45 ? "情意绵绵" : "温情相伴";
+      bodyHtml = `
+        <div class="date-speaker"><b>${escapeHtml(hName)} · 心意结算</b><span class="date-progress">${resonance}</span></div>
+        <p class="date-reply">${escapeHtml(formatLine(item.closing))}</p>
+        <p class="date-summary">本次约会累计好感 <b>+${session.result.gained}</b>${session.result.tierUp ? ` · 突破至「${escapeHtml(TIER_NAMES[session.result.tier])}」` : ""}</p>
+        <footer class="date-actions"><button type="button" class="date-primary" data-story-close>回到红颜阁</button></footer>`;
+    } else if (session.phase === "choice") {
+      bodyHtml = `
+        <div class="date-speaker"><b>心意抉择 · ${session.segIndex + 1} / ${totalSegs}</b><span class="date-progress">请凭心意回应</span></div>
+        <p class="date-prompt">${escapeHtml(formatLine(seg.prompt))}</p>
+        <div class="date-choices">${seg.choices.map((choice, index) =>
+          `<button type="button" data-choice="${index}"><em class="choice-tag">${"甲乙丙"[index] || index + 1}</em><span>${escapeHtml(formatLine(choice.label))}</span></button>`
+        ).join("")}</div>`;
+    } else {
+      const isReply = session.phase === "reply";
+      const chosen = isReply ? seg.choices[session.picks[session.segIndex]] : null;
+      const lines = isReply ? (chosen?.reply || []) : seg.lines;
+      const idx = Math.max(0, Math.min(session.lineIndex, Math.max(0, lines.length - 1)));
+      const [speaker, text] = lines[idx] || ["narrator", ""];
+      activeSpeaker = speaker;
+      const isLastSeg = session.segIndex + 1 >= totalSegs;
+      const isLastLine = idx + 1 >= lines.length;
+      const skipLabel = isReply ? (isLastSeg ? "直接结算" : "下一幕") : "跳至选项";
+      const nextLabel = isReply && isLastSeg && isLastLine ? "完成约会　›" : "继续　›";
+      bodyHtml = `
+        <div class="date-speaker"><b>${escapeHtml(speakerLabel(speaker))}</b><span class="date-progress">${idx + 1} / ${lines.length}</span></div>
+        <p class="date-line">${escapeHtml(formatLine(text))}</p>
+        <footer class="date-actions">
+          <button type="button" data-date-prev ${idx === 0 ? "disabled" : ""}>上一步</button>
+          <button type="button" data-date-skip>${skipLabel}</button>
+          <button type="button" class="date-primary" data-date-next>${nextLabel}</button>
+        </footer>`;
     }
+
+    const leftState = activeSpeaker === "heroine" ? "listening" : "speaking";
+    const rightState = activeSpeaker === "player" ? "listening" : "speaking";
+    const stepText = isDone ? "约会圆满" : `第 ${session.segIndex + 1} / ${totalSegs} 幕`;
+
     return `<div class="date-veil" role="dialog" aria-modal="true" aria-label="${escapeHtml(item.title)}">
-      <article>
-        <small>${escapeHtml(item.place)}</small>
-        <h3>${escapeHtml(item.title)}</h3>
-        <p>${escapeHtml(item.opening)}</p>
-        <div class="date-choices">${item.choices.map((choice, index) =>
-          `<button type="button" data-choice="${index}"><span>${escapeHtml(choice.label)}</span><small>好感 +${choice.xp}</small></button>`
-        ).join("")}</div>
-        <button type="button" class="date-leave" data-story-close>改日再约</button>
+      <article class="date-theater">
+        <header class="date-header">
+          <div><small>${escapeHtml(item.place)}</small><h3>${escapeHtml(item.title)}</h3></div>
+          <div class="date-header-side">
+            <span class="date-step">${stepText}</span>
+            ${isDone ? "" : `<button type="button" class="date-leave" data-story-close>改日再约</button>`}
+          </div>
+        </header>
+        <div class="date-actors" aria-hidden="true">
+          <figure class="date-actor left ${leftState}">
+            <img src="./assets/story/lin.png" alt="${escapeHtml(pName)}" draggable="false">
+          </figure>
+          <figure class="date-actor right ${rightState}">
+            <img src="./assets/story/${escapeHtml(heroId)}-full.png" data-fallback="${escapeHtml(heroineFallback)}" alt="${escapeHtml(hName)}" draggable="false">
+          </figure>
+        </div>
+        <section class="date-speech" aria-live="polite">${bodyHtml}</section>
       </article>
     </div>`;
   }
+
+  function settleDateSession() {
+    if (!story?.story) return;
+    const result = completeDate(purse(), heroId, story.picks, today(), story.story.id);
+    if (!result.ok) {
+      story = null;
+      flash(result.message);
+      draw();
+      return;
+    }
+    if (!commit(result.next)) {
+      flash("存档失败，这次约会没有记下");
+      draw();
+      return;
+    }
+    story = { ...story, phase: "done", result };
+    banner = result.breakthrough?.text || "";
+    toast = result.message;
+    refresh();
+    draw();
+    dialog.querySelector(".date-theater [data-story-close]")?.focus();
+  }
+
+  dialog.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement) || !img.dataset.fallback || img.dataset.fallbackApplied === "1") return;
+    img.dataset.fallbackApplied = "1";
+    img.src = img.dataset.fallback;
+    img.closest(".date-actor")?.classList.add("is-bust");
+  }, true);
 
   dialog.addEventListener("click", (event) => {
     const button = event.target.closest("button");
@@ -279,30 +372,80 @@ export function openAffection({ data, today, commit, rng }, refresh = () => {}) 
         return;
       }
       const picked = pickDateStory(record.affection, heroId, rng());
-      story = { story: picked, result: null };
+      story = { story: picked, segIndex: 0, phase: "lines", lineIndex: 0, picks: [], result: null };
       toast = "";
       draw();
-      dialog.querySelector("[data-choice]")?.focus();
+      dialog.querySelector("[data-date-next]")?.focus();
       return;
     }
-    if (button.dataset.choice != null && story?.story && !story.result) {
-      const result = completeDate(purse(), heroId, Number(button.dataset.choice), today(), story.story.id);
-      if (!result.ok) {
-        story = null;
-        flash(result.message);
+    if (button.dataset.datePrev != null && story?.story && (story.phase === "lines" || story.phase === "reply")) {
+      if (story.lineIndex > 0) {
+        story.lineIndex -= 1;
         draw();
-        return;
+        dialog.querySelector("[data-date-next]")?.focus();
       }
-      if (!commit(result.next)) {
-        flash("存档失败，这次约会没有记下");
+      return;
+    }
+    if (button.dataset.dateSkip != null && story?.story) {
+      if (story.phase === "lines") {
+        story.phase = "choice";
+        story.lineIndex = 0;
         draw();
-        return;
+        dialog.querySelector("[data-choice]")?.focus();
+      } else if (story.phase === "reply") {
+        if (story.segIndex + 1 < story.story.segments.length) {
+          story.segIndex += 1;
+          story.phase = "lines";
+          story.lineIndex = 0;
+          draw();
+          dialog.querySelector("[data-date-next]")?.focus();
+        } else {
+          settleDateSession();
+        }
       }
-      story = { story: result.story, result };
-      banner = result.breakthrough?.text || "";
-      toast = result.message;
-      refresh();
+      return;
+    }
+    if (button.dataset.dateNext != null && story?.story) {
+      const seg = story.story.segments[story.segIndex];
+      if (story.phase === "lines") {
+        if (story.lineIndex + 1 < seg.lines.length) {
+          story.lineIndex += 1;
+          draw();
+          dialog.querySelector("[data-date-next]")?.focus();
+        } else {
+          story.phase = "choice";
+          story.lineIndex = 0;
+          draw();
+          dialog.querySelector("[data-choice]")?.focus();
+        }
+      } else if (story.phase === "reply") {
+        const chosen = seg.choices[story.picks[story.segIndex]];
+        const replyLines = chosen?.reply || [];
+        if (story.lineIndex + 1 < replyLines.length) {
+          story.lineIndex += 1;
+          draw();
+          dialog.querySelector("[data-date-next]")?.focus();
+        } else if (story.segIndex + 1 < story.story.segments.length) {
+          story.segIndex += 1;
+          story.phase = "lines";
+          story.lineIndex = 0;
+          draw();
+          dialog.querySelector("[data-date-next]")?.focus();
+        } else {
+          settleDateSession();
+        }
+      }
+      return;
+    }
+    if (button.dataset.choice != null && story?.story && story.phase === "choice") {
+      const idx = Number(button.dataset.choice);
+      const seg = story.story.segments[story.segIndex];
+      if (!Number.isInteger(idx) || !seg?.choices?.[idx]) return;
+      story.picks[story.segIndex] = idx;
+      story.phase = "reply";
+      story.lineIndex = 0;
       draw();
+      dialog.querySelector("[data-date-next]")?.focus();
       return;
     }
     if (button.dataset.storyClose != null) {

@@ -362,7 +362,7 @@ export function createHome(options) {
     train: options.train,
     recruit: options.recruit,
     activity: () => openCheckin(options,refresh),
-    affection: () => openAffection(options, refresh),
+    affection: () => openAffection({ ...options, playerName: () => name }, refresh),
     atlas: () => collection(options, false),
     bag: () => collection(options, true),
     settings: () => settings(options)

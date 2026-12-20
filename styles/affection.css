@@ -182,7 +182,7 @@ dialog.affection-hall::backdrop { background: #070910cc; }
   display: grid;
   place-items: center;
 }
-.date-veil article {
+.date-veil article:not(.date-theater) {
   box-sizing: border-box;
   width: min(640px, 100%);
   padding: 16px;
@@ -194,20 +194,202 @@ dialog.affection-hall::backdrop { background: #070910cc; }
 .date-veil small { color: #f0c2d4; letter-spacing: .12em; }
 .date-veil h3 { margin: 4px 0 8px; font-size: 26px; }
 .date-veil p { line-height: 1.6; }
-.date-reply { font-size: 18px; color: #ffe4f0; }
-.date-choices { display: flex; flex-direction: column; gap: 8px; }
-.date-choices button {
+.date-theater {
+  box-sizing: border-box;
+  position: relative;
+  width: min(940px, 96vw);
+  height: min(650px, 92dvh);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1.5px solid #f0c98a;
+  background:
+    linear-gradient(180deg, #1b0f26cc, #2a132880 42%, #120c1ef2),
+    url("../assets/story/capital.png") center/cover;
+  box-shadow: 0 18px 56px #000b;
+  isolation: isolate;
+}
+.date-header {
+  position: relative;
+  z-index: 4;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 10px;
-  text-align: left;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid #e7c48a;
-  background: #2a1a28;
+  padding: 12px 18px 8px;
+  background: linear-gradient(180deg, #140b1de6, transparent);
+  text-shadow: 0 2px 6px #000c;
+}
+.date-header h3 { margin: 2px 0 0; font-size: clamp(19px, 3vw, 28px); letter-spacing: .1em; }
+.date-header small { color: #ffd4e3; font-size: 13px; letter-spacing: .14em; }
+.date-header-side { display: flex; align-items: center; gap: 8px; flex: none; }
+.date-step {
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid #f0c98a88;
+  background: #1a1026cc;
+  color: #ffe2ad;
+  font: 13px system-ui;
+  white-space: nowrap;
+}
+.date-theater .date-leave {
+  margin: 0;
+  padding: 6px 12px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid #f0c98a99;
+  background: #1c1026d8;
+  color: #ffefd6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.date-actors {
+  position: absolute;
+  inset: 44px 0 0 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.date-actor {
+  margin: 0;
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  transition: filter .22s ease, transform .22s ease, opacity .22s ease;
+}
+.date-actor img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.date-actor.left {
+  left: 3%;
+  bottom: 24%;
+  height: 74%;
+  max-width: 44%;
+  justify-content: flex-start;
+}
+.date-actor.right {
+  right: 2%;
+  top: 2%;
+  height: 118%;
+  max-width: 48%;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+.date-actor.right.is-bust {
+  top: auto;
+  bottom: 24%;
+  height: 74%;
+  max-width: 44%;
+  align-items: flex-end;
+}
+.date-actor.speaking {
+  z-index: 2;
+  filter: drop-shadow(0 12px 24px #06030dcc);
+  transform: scale(1.02);
+}
+.date-actor.listening {
+  z-index: 1;
+  filter: brightness(.62) saturate(.82);
+  transform: translateY(5px) scale(.96);
+}
+.date-speech {
+  position: relative;
+  z-index: 3;
+  max-height: 62%;
+  overflow-y: auto;
+  padding: 13px 20px 15px;
+  background: linear-gradient(165deg, #1e122bf5, #121a2df7);
+  border-top: 2px solid #eab978;
+}
+.date-speaker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.date-speaker b { color: #ffd48c; font-size: 18px; letter-spacing: .08em; }
+.date-progress { color: #f2cde0; font: 12px system-ui; }
+.date-line, .date-prompt, .date-reply {
+  margin: 8px 0 10px;
+  font-size: clamp(16px, 2.3vh, 19px);
+  line-height: 1.58;
   color: #fff6ea;
 }
-.date-choices small { color: #ffd0e2; flex: none; }
+.date-line { min-height: 3.15em; }
+.date-prompt { color: #ffe4ee; }
+.date-reply { font-size: clamp(16px, 2.4vh, 19px); color: #ffe4f0; }
+.date-summary {
+  margin: 4px 0 12px;
+  color: #ffd89a;
+  font-size: 16px;
+}
+.date-summary b { color: #fff1b8; font-size: 20px; }
+.date-choices { display: flex; flex-direction: column; gap: 7px; }
+.date-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1px solid #e7c48a;
+  background: #2b1a2ee8;
+  color: #fff6ea;
+  line-height: 1.38;
+  transition: filter .15s, border-color .15s, background .15s;
+}
+.date-choices button:hover, .date-choices button:focus-visible {
+  border-color: #fff1bd;
+  background: #3d2240f5;
+  outline: none;
+}
+.choice-tag {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a1f16;
+  background: linear-gradient(#ffe3a8, #dda25c);
+}
+.date-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.date-actions button {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid #e7c48a;
+  background: #1d1428eb;
+  color: #fff0d8;
+  font: inherit;
+  cursor: pointer;
+}
+.date-actions button:disabled { opacity: .42; cursor: default; }
+.date-actions .date-primary, .date-actions [data-story-close] {
+  margin-left: auto;
+  min-width: 118px;
+  font-weight: 700;
+  color: #3a2014;
+  background: linear-gradient(#ffe3a8, #e4a65c);
+}
 .date-leave { margin-top: 8px; background: transparent; }
 @media (max-width: 860px), (max-height: 620px) {
   .affection-layout { grid-template-columns: 1fr; }
@@ -215,8 +397,38 @@ dialog.affection-hall::backdrop { background: #070910cc; }
   .heroine-rail button { min-width: 148px; }
   .affection-portrait { width: min(240px, 72vw); }
 }
+@media (max-height: 560px) {
+  .date-theater { height: 94dvh; }
+  .date-header { padding: 6px 12px 4px; }
+  .date-header h3 { font-size: 18px; }
+  .date-step { font-size: 12px; padding: 3px 8px; }
+  .date-theater .date-leave { padding: 4px 10px; font-size: 13px; }
+  .date-actors { inset: 34px 0 0 0; }
+  .date-actor.left { left: 4%; bottom: 38%; height: 64%; max-width: 34%; }
+  .date-actor.right { right: 4%; top: 0; height: 112%; max-width: 36%; }
+  .date-speech { max-height: 60%; padding: 7px 14px 8px; }
+  .date-line, .date-prompt, .date-reply { margin: 3px 0 5px; font-size: 14px; line-height: 1.32; }
+  .date-line { min-height: 2.5em; }
+  .date-choices { gap: 4px; }
+  .date-choices button { padding: 4px 10px; font-size: 13px; min-height: 44px; }
+  .date-actions button { padding: 4px 12px; font-size: 13px; }
+}
+@media (max-width: 620px) {
+  .date-theater { width: 100%; max-width: 100%; height: min(760px, 94dvh); }
+  .date-header { padding: 10px 12px 6px; }
+  .date-header-side { gap: 6px; }
+  .date-step { display: none; }
+  .date-actor.left { left: -6%; bottom: 35%; height: 50%; max-width: 60%; }
+  .date-actor.right { right: -8%; top: 6%; height: 84%; max-width: 62%; }
+  .date-actor.right.is-bust { bottom: 35%; height: 50%; max-width: 60%; }
+  .date-speech { max-height: 58%; padding: 11px 12px 13px; }
+  .date-actions { gap: 6px; }
+  .date-actions button { padding: 6px 10px; font-size: 14px; }
+  .date-actions .date-primary, .date-actions [data-story-close] { min-width: 96px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .affection-banner.bridal { animation: none; }
+  .date-actor { transition: none; }
 }
 
 .bond-memories { display:grid; gap:10px; }

@@ -5,6 +5,7 @@ import { profiles } from "../src/storage/profiles.js";
 import { TRAINING_KEY, loadTraining, saveTraining } from "../src/storage/training.js";
 import { getPortraitUrl, renderPortraitMarkup, setAffectionPortraitTiers } from "../src/ui/portraits.js";
 import { BOND_CHAPTERS, DATE_STORIES } from "../src/core/affection-stories.js";
+import { openAffection } from "../src/ui/affection.js";
 import {
   AFFECTION_HERO_IDS,
   AFFECTION_TIERS,
@@ -15,6 +16,7 @@ import {
   TIER_NAMES,
   affectionProgress,
   affectionTier,
+  bestChoicesFor,
   buyGift,
   completeDate,
   dateOpportunity,
@@ -155,13 +157,29 @@ test("好感礼物", "购买扣对应货币，心仪礼物加五成，满级不�
   assertEqual(GIFTS.length, 6);
 });
 
-test("好感约会", "每日三次、每人一次，跨日重置，三选一按 60 / 40 / 25 加好感", () => {
+test("好感约会", "每日三次、每人一次，跨日重置，三幕多选项打乱分值并按 20 / 15 / 10 累加结算", () => {
   assertEqual(DATE_STORIES.length, 27);
+  const bestPositions = new Set();
   for (const id of AFFECTION_HERO_IDS) {
     const stories = DATE_STORIES.filter(item => item.heroId === id);
     assertEqual(stories.length, 3, id);
-    for (const item of stories) assertDeepEqual(item.choices.map(choice => choice.xp), [60, 40, 25]);
+    for (const item of stories) {
+      assertEqual(item.segments.length, 3, item.id + " 幕数");
+      let totalBestLines = 0;
+      for (const segment of item.segments) {
+        assert(segment.lines.length >= 2, item.id + " 对白过短");
+        assertDeepEqual([...segment.choices.map(choice => choice.xp)].sort((a, b) => a - b), [10, 15, 20]);
+        const bestIdx = segment.choices.findIndex(choice => choice.xp === 20);
+        bestPositions.add(bestIdx);
+        totalBestLines += segment.lines.length + segment.choices[bestIdx].reply.length;
+        for (const choice of segment.choices) assert(choice.reply.length >= 2, item.id + " 回应过短");
+      }
+      assert(totalBestLines >= 12, item.id + " 总句数不足: " + totalBestLines);
+      assert(item.segments.some(seg => seg.lines.some(([sp]) => sp === "player")), item.id + " 缺少主角台词");
+      assert(item.segments.some(seg => seg.lines.some(([sp]) => sp === "heroine")), item.id + " 缺少女武将台词");
+    }
   }
+  assertDeepEqual([...bestPositions].sort((a, b) => a - b), [0, 1, 2]);
   const data = save();
   assertEqual(pickDateStory(data.affection, "xiaoqiao").id, "xiaoqiao_1");
   const second = pickDateStory({ ...data.affection, seenStories: { xiaoqiao: ["xiaoqiao_1"] } }, "xiaoqiao");
@@ -178,20 +196,40 @@ test("好感约会", "每日三次、每人一次，跨日重置，三选一按 
 
   let next = data;
   const day = "2026-12-18";
-  const first = completeDate(next, "diaochan", 0, day, "diaochan_1");
+  const diao1 = DATE_STORIES.find(item => item.id === "diaochan_1");
+  const best1 = bestChoicesFor(diao1);
+  assert(!completeDate(next, "diaochan", [0, 0], day, "diaochan_1").ok);
+  assert(!completeDate(next, "diaochan", 0, day, "diaochan_1").ok);
+  assert(!completeDate(next, "diaochan", [0, 9, 0], day, "diaochan_1").ok);
+  assertEqual(next.affection.datedToday.length, 0);
+
+  const first = completeDate(next, "diaochan", best1, day, "diaochan_1");
   assert(first.ok);
+  assertEqual(first.totalXp, 60);
   assertEqual(first.gained, 60);
+  assertEqual(first.choices.length, 3);
   assertEqual(first.next.affection.heroes.diaochan.xp, 60);
   assertEqual(first.next.affection.heroes.diaochan.selectedTier, 0);
   assertDeepEqual(first.next.affection.datedToday, ["diaochan"]);
-  assertEqual(first.choice.reply.includes("月神"), true);
+  assert(first.story.closing.includes("月神"));
   next = first.next;
-  assert(!completeDate(next, "diaochan", 1, day, "diaochan_2").ok);
-  next = completeDate(next, "zhenji", 1, day, "zhenji_2").next;
-  next = completeDate(next, "daqiao", 2, day, "daqiao_1").next;
+  assert(!completeDate(next, "diaochan", best1, day, "diaochan_2").ok);
+
+  const zhen2 = DATE_STORIES.find(item => item.id === "zhenji_2");
+  const mixPicks = zhen2.segments.map((seg, idx) => seg.choices.findIndex(c => c.xp === [20, 15, 10][idx]));
+  const secondVisit = completeDate(next, "zhenji", mixPicks, day, "zhenji_2");
+  assertEqual(secondVisit.gained, 45);
+  next = secondVisit.next;
+
+  const daqiao1 = DATE_STORIES.find(item => item.id === "daqiao_1");
+  const lowPicks = daqiao1.segments.map(seg => seg.choices.findIndex(c => c.xp === 10));
+  const thirdVisit = completeDate(next, "daqiao", lowPicks, day, "daqiao_1");
+  assertEqual(thirdVisit.gained, 30);
+  next = thirdVisit.next;
+
   assertEqual(next.affection.datedToday.length, DAILY_DATE_LIMIT);
   assertEqual(dateState(next.affection, day).remaining, 0);
-  assert(!completeDate(next, "xiaoqiao", 0, day, "xiaoqiao_1").ok);
+  assert(!completeDate(next, "xiaoqiao", [0, 0, 0], day, "xiaoqiao_1").ok);
   assertEqual(dateState(next.affection, "2026-12-17", "xiaoqiao").available, false);
   const tomorrow = dateState(next.affection, "2026-12-19", "diaochan");
   assert(tomorrow.available);
@@ -201,24 +239,27 @@ test("好感约会", "每日三次、每人一次，跨日重置，三选一按 
   assert(rolledDay.changed);
   assertEqual(rolledDay.next.affection.dateDay, "2026-12-19");
   assertEqual(rolledDay.next.affection.datedToday.length, 0);
-  const again = completeDate(rolledDay.next, "diaochan", 0, "2026-12-19", "diaochan_2");
+  const diao2 = DATE_STORIES.find(item => item.id === "diaochan_2");
+  const again = completeDate(rolledDay.next, "diaochan", bestChoicesFor(diao2), "2026-12-19", "diaochan_2");
   assertEqual(again.next.affection.heroes.diaochan.xp, 120);
   assertEqual(again.next.affection.heroes.diaochan.selectedTier, 1);
   assert(again.tierUp);
   assert(!dateOpportunity({ ...again.next, owned: [] }, "2026-12-19").ready);
   assert(dateOpportunity(again.next, "2026-12-19").ready);
+  const xiao1 = DATE_STORIES.find(item => item.id === "xiaoqiao_1");
   const capped = completeDate({
     ...data,
     affection: {
       ...data.affection,
       heroes: { ...data.affection.heroes, xiaoqiao: { xp: 980, selectedTier: 3 } }
     }
-  }, "xiaoqiao", 0, day, "xiaoqiao_1");
+  }, "xiaoqiao", bestChoicesFor(xiao1), day, "xiaoqiao_1");
   assertEqual(capped.gained, 20);
   assertEqual(capped.next.affection.heroes.xiaoqiao.xp, 1000);
   assertEqual(capped.next.affection.heroes.xiaoqiao.selectedTier, 4);
   assert(capped.breakthrough.bridal);
-  assertEqual(completeDate(capped.next, "xiaoqiao", 0, "2026-12-20", "xiaoqiao_2").message, "好感已满（至死不渝）");
+  const xiao2 = DATE_STORIES.find(item => item.id === "xiaoqiao_2");
+  assertEqual(completeDate(capped.next, "xiaoqiao", bestChoicesFor(xiao2), "2026-12-20", "xiaoqiao_2").message, "好感已满（至死不渝）");
 });
 
 test("好感立绘", "可选已解锁档位，36 张路径独立，敌方镜像保持原画", () => {
@@ -307,12 +348,60 @@ test("红颜阁","三位新增红颜各有三次独立约会和四段阶级剧�
     const day="2026-12-19";
     let data=save();
     for(let n=1;n<=3;n++){
-      const visit=completeDate(data,id,0,day.slice(0,8)+(18+n),id+"_"+n);
+      const item=DATE_STORIES.find(s=>s.id===id+"_"+n);
+      const visit=completeDate(data,id,bestChoicesFor(item),day.slice(0,8)+(18+n),id+"_"+n);
       assert(visit.ok && visit.gained===60);
       data=visit.next;
     }
     assertEqual(data.affection.heroes[id].xp,180);
     assertEqual(data.affection.heroes[id].selectedTier,1);
     assert(!selectPortraitTier(data,id,2).ok);
+  }
+});
+
+test("红颜阁", "约会剧场显示双方立绘，隐藏选项好感分值并按三幕累加结算", () => {
+  let state = save({ owned: ["diaochan"] });
+  openAffection({
+    data: () => state,
+    today: () => "2026-12-20",
+    playerName: () => "云舒",
+    rng: () => ({ next: () => 0 }),
+    commit(next) { state = next; return true; }
+  });
+  const dialog = document.querySelector("dialog.affection-hall[open]");
+  assert(dialog, "应打开红颜阁");
+  try {
+    dialog.querySelector("[data-date]").click();
+    const leftImg = dialog.querySelector(".date-actor.left img");
+    const rightImg = dialog.querySelector(".date-actor.right img");
+    assert(leftImg && leftImg.getAttribute("src").includes("lin.png"), "缺少主角立绘");
+    assert(rightImg && rightImg.getAttribute("src").includes("diaochan-full.png"), "缺少女武将立绘");
+
+    const story = DATE_STORIES.find(item => item.id === "diaochan_1");
+    let expectedXp = 0;
+    let sawPlayerName = false;
+    for (let s = 0; s < story.segments.length; s += 1) {
+      for (let guard = 0; guard < 10 && !dialog.querySelector("[data-choice]"); guard += 1) {
+        if (dialog.querySelector(".date-speaker b")?.textContent === "云舒") sawPlayerName = true;
+        dialog.querySelector("[data-date-next]").click();
+      }
+      const choices = [...dialog.querySelectorAll("[data-choice]")];
+      assertEqual(choices.length, 3);
+      for (const button of choices) {
+        assert(!/好感|\+\s*\d+/.test(button.textContent), "选项不应暴露好感分值: " + button.textContent);
+      }
+      const pick = s;
+      expectedXp += story.segments[s].choices[pick].xp;
+      choices[pick].click();
+      assert(dialog.querySelector(".date-actor.left img") && dialog.querySelector(".date-actor.right img"));
+      dialog.querySelector("[data-date-skip]").click();
+    }
+    assert(sawPlayerName, "对话应显示当前存档主角姓名");
+    assertEqual(state.affection.heroes.diaochan.xp, expectedXp);
+    const summary = dialog.querySelector(".date-summary");
+    assert(summary && summary.textContent.includes("+" + expectedXp), "结算页应展示累计总好感");
+    assert(dialog.querySelector(".date-actor.left img") && dialog.querySelector(".date-actor.right img"));
+  } finally {
+    dialog.close();
   }
 });
