@@ -18,6 +18,7 @@ import { showPrologue, showResult } from "./ui/prologue.js?v=results1";
 import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
+import { api, serverNow, serverToday } from "./api/client.js";
 // 应用主协调入口（MVP-1.5：12 武将 Q 版立绘、华丽国别边框、Canvas 12 技能专属特效、Web Audio 合成音效与 3v3 后备替补）
 
 import {
@@ -45,7 +46,8 @@ import { createVfxEngine } from "./ui/vfx.js?v=fx12";
 import { createSfxEngine } from "./ui/sfx.js";
 import { createPresentationCoordinator } from "./ui/presentation.js";
 
-function bootstrapApp(name, storage, avatar, _fresh, profileId) {
+function bootstrapApp(name, storage, avatar, _fresh, profileId, onlineCtx = null) {
+  const isOnline = Boolean(onlineCtx?.online);
   const profilesButton = document.getElementById("profiles-entry");
   let home;
   profilesButton.onclick = () => home.show();
@@ -59,11 +61,12 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   // 后台预加载 12 张透明 Q 版立绘，绝不阻塞游戏启动
   preloadPortraits();
 
-  let training = loadTraining(storage);
+  let training = isOnline ? onlineCtx.save.training : loadTraining(storage);
   const recruitButton = document.getElementById("recruit-entry");
   const wallet = document.getElementById("wallet");
   const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" });
-  const today = () => calendar.format(new Date());
+  const now = () => isOnline ? serverNow() : Date.now();
+  const today = () => isOnline ? serverToday() : calendar.format(new Date());
   let portraitKey = "";
   function syncPortraits() {
     const map = portraitTierMap(training.affection);
@@ -80,6 +83,12 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   }
   updateWallet();
   const playerMap = trainingMap(training);
+  function syncTraining(next) {
+    training = next;
+    for (const key of Object.keys(playerMap)) delete playerMap[key];
+    Object.assign(playerMap, trainingMap(training));
+    updateWallet();
+  }
   function availableFormation(source) {
     const result = cloneFormation(source);
     const limits = playerProgress(training);
@@ -92,7 +101,19 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     return result;
   }
   const settled = new WeakMap();
-  const loaded = loadFormation({ storage, heroMap: HERO_MAP });
+  const battleIds = new WeakMap();
+  let battlePending = false;
+  const loaded = isOnline
+    ? {
+        restored: true,
+        migratedFromV1: false,
+        fallbackReason: null,
+        saveStatus: SAVE_STATUS.SAVED,
+        formation: onlineCtx.save.formation,
+        assist: onlineCtx.save.assist,
+        seed: onlineCtx.save.seed
+      }
+    : loadFormation({ storage, heroMap: HERO_MAP });
   let currentFormation = loaded.restored ? availableFormation(loaded.formation) : createEmptyFormation();
   let currentAssist = normalizeAssist(loaded.assist, {
     formation: currentFormation,
@@ -105,7 +126,10 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
 
   let initialNotice = "";
   let initialNoticeType = "info";
-  if (loaded.migratedFromV1) {
+  if (isOnline) {
+    initialNotice = "已连接云端存档（服务端权威结算）。";
+    initialNoticeType = "success";
+  } else if (loaded.migratedFromV1) {
     if (loaded.saveStatus === SAVE_STATUS.SAVED) {
       initialNotice = "旧版编队已迁移并保存为 v2，您可继续补充第 3 席与后备武将。";
       initialNoticeType = "success";
@@ -170,8 +194,51 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     onForfeit: result => finish(result, "enemy", true) // 按失败结算，不使用预演胜者
   });
 
-  function startFreeBattle() {
+  let formationSyncSeq = 0;
+  let formationSyncPromise = Promise.resolve();
+  function persistCurrentFormation() {
+    if (isOnline) {
+      const seq = ++formationSyncSeq;
+      const snapFormation = cloneFormation(currentFormation);
+      const snapAssist = [...currentAssist];
+      const snapSeed = currentSeed;
+      currentSaveStatus = SAVE_STATUS.SAVED;
+      currentSaveDetail = "";
+      formationSyncPromise = api.saveFormation(profileId, snapFormation, snapAssist, snapSeed).then(
+        res => {
+          if (seq !== formationSyncSeq) return;
+          if (res.training) syncTraining(res.training);
+          currentSaveStatus = SAVE_STATUS.SAVED;
+          currentSaveDetail = "";
+        },
+        err => {
+          if (seq !== formationSyncSeq) return;
+          currentSaveStatus = SAVE_STATUS.FAILED;
+          currentSaveDetail = err?.message || "云端保存失败";
+          formationView.setState({
+            saveStatus: currentSaveStatus,
+            saveDetail: currentSaveDetail,
+            notice: currentSaveDetail,
+            noticeType: "error"
+          });
+        }
+      );
+      return { ok: true, status: SAVE_STATUS.SAVED, seed: snapSeed, error: null };
+    }
+    const res = saveFormation(currentFormation, {
+      storage,
+      seed: currentSeed,
+      heroMap: HERO_MAP,
+      assist: currentAssist
+    });
+    currentSaveStatus = res.status;
+    currentSaveDetail = res.ok ? "" : res.error || "保存未生效";
+    return res;
+  }
+
+  async function startFreeBattle() {
     sfx.unlock();
+    if (battlePending) return;
     if (!formationUnlocked(currentFormation, training)) {
       formationView.setState({ notice: "阵容中含未解锁席位" });
       return;
@@ -189,6 +256,23 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       saveDetail: currentSaveDetail
     });
 
+    if (isOnline) {
+      battlePending = true;
+      try {
+        await formationSyncPromise;
+        const res = await api.startFreeBattle(profileId, currentSeed);
+        if (res.training) syncTraining(res.training);
+        battleIds.set(res.result, res.battleId);
+        showMode("battle");
+        playback.loadBattle(res.result, true);
+      } catch (err) {
+        formationView.setState({ notice: err?.message || "无法发起战斗", noticeType: "error" });
+      } finally {
+        battlePending = false;
+      }
+      return;
+    }
+
     const result = runBattle({
       playerFormation: currentFormation,
       enemyFormation: PRESET_ENEMY_FORMATION,
@@ -201,20 +285,37 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     playback.loadBattle(result, true);
   }
 
-  function finish(result, winner, forfeited = false) {
+  async function finish(result, winner, forfeited = false) {
     const story = result === storyResult;
     const replay = settled.has(result);
+    let effectiveWinner = winner;
     if (!replay) {
-      const loot = story && hasLoot(storyKey) && winner === "player"
-        ? createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) : null;
-      const grant = settleBattle(training, winner, story ? storyKey : null, loot);
-      training = grant.next;
-      const saved = saveTraining(training, storage);
-      updateWallet();
-      const notice = grant.summary + (saved ? "" : "（仅本次会话）");
-      settled.set(result, notice);
-      formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
-      if (story && winner === "player") entry.textContent = "序章 · 初临三国";
+      if (isOnline) {
+        try {
+          const res = await api.finishBattle(profileId, battleIds.get(result), forfeited);
+          syncTraining(res.training);
+          if (res.winner) effectiveWinner = res.winner;
+          const notice = res.summary || (forfeited ? "已退出战斗 · 本场失败，无奖励" : "战斗已结算");
+          settled.set(result, notice);
+          formationView.setState({ notice, noticeType: "success" });
+          if (story && effectiveWinner === "player") entry.textContent = "序章 · 初临三国";
+        } catch (err) {
+          const notice = err?.message || "结算同步失败，请刷新重试";
+          settled.set(result, notice);
+          formationView.setState({ notice, noticeType: "warn" });
+        }
+      } else {
+        const loot = story && hasLoot(storyKey) && winner === "player"
+          ? createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1) : null;
+        const grant = settleBattle(training, winner, story ? storyKey : null, loot);
+        training = grant.next;
+        const saved = saveTraining(training, storage);
+        updateWallet();
+        const notice = grant.summary + (saved ? "" : "（仅本次会话）");
+        settled.set(result, notice);
+        formationView.setState({ notice, noticeType: saved ? "success" : "warn" });
+        if (story && winner === "player") entry.textContent = "序章 · 初临三国";
+      }
     }
     const back = () => { playback.stop(); showMode("formation"); };
     if (forfeited && training.guide === "first") { back(); return firstStage(); }
@@ -229,12 +330,12 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       back();
       return guideTraining(settled.get(result));
     }
-    const next = story && winner === "player" ? nextStage(training,storyKey) : null;
+    const next = story && effectiveWinner === "player" ? nextStage(training,storyKey) : null;
     function blocked(key) {
       if (!story) return "";
       if (bagFull(training)) return "装备已满，请返回主页清理背包";
       if (!remaining(training,key,today())) return "该关今日挑战次数已用完";
-      if (staminaAt(training.stamina,Date.now()).value < staminaCost(key)) return "体力不足，挑战需要 " + staminaCost(key) + " 点体力";
+      if (staminaAt(training.stamina,now()).value < staminaCost(key)) return "体力不足，挑战需要 " + staminaCost(key) + " 点体力";
       if (key !== PROLOGUE && !validateFormation(currentFormation,playerMap,{requireAtLeastOneStarter:true}).ok)
         return "请返回主页编队，上阵至少一名主将";
       return "";
@@ -242,7 +343,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     const report = () => showResult({
       chapterTitle: story ? chapterName(storyKey) : "初临三国",
       stageTitle: story && storyKey !== PROLOGUE ? stageTitle(storyKey) : "",
-      story, winner, log: battleLogEl,
+      story, winner: effectiveWinner, log: battleLogEl,
       notice: settled.get(result),
       back: () => { back(); home.show(); },
       blocked: advance => blocked(advance ? next : storyKey),
@@ -254,9 +355,9 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       },
       next: next ? () => { back(); launchStage(next); } : null
     });
-    if (story && storyKey === BOSS && winner === "player" && !replay) {
+    if (story && storyKey === BOSS && effectiveWinner === "player" && !replay) {
       showFinale(name, true, report);
-    } else if (story && storyKey === CH1_BOSS && winner === "player" && !replay) {
+    } else if (story && storyKey === CH1_BOSS && effectiveWinner === "player" && !replay) {
       showChapter1Story("yellow-9-end", name, report);
     } else report();
   }
@@ -287,22 +388,20 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     });
   }
 
-  function persistCurrentFormation() {
-    const res = saveFormation(currentFormation, {
-      storage,
-      seed: currentSeed,
-      heroMap: HERO_MAP,
-      assist: currentAssist
-    });
-    currentSaveStatus = res.status;
-    currentSaveDetail = res.ok ? "" : res.error || "保存未生效";
-    return res;
-  }
-
   function trainHero(selectedId, slot = null) {
     if (!playerMap[selectedId]) selectedId = training.owned[0];
     if (!selectedId) return;
     openTraining(selectedId, () => training, (id, type, itemId) => {
+      if (isOnline) {
+        return api.trainingAction(profileId, id, type, itemId).then(
+          res => {
+            syncTraining(res.training);
+            formationView.setState({ selectedHeroId: id, activeFilter: "all", notice: res.notice, noticeType: res.changed ? "success" : "warn" });
+            return res.notice;
+          },
+          err => err?.message || "操作失败，请重试"
+        );
+      }
       let next = type === "equip" ? equip(training, id, itemId)
         : type === "enhance" ? enhance(training, itemId) : upgrade(training, id, type);
       if (next === training) return "无法升级";
@@ -363,7 +462,8 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
         noticeType: saveRes.ok ? "success" : "warn"
       });
       if (training.guide === "formation" && heroId === "luzhi") {
-        progress("story");
+        if (!isOnline) progress("story");
+        else training = { ...training, guide: "story" };
         guideButton(formationRoot, "[data-cmd=home]", "卢植已上阵，点击「主页」");
       }
     },
@@ -508,6 +608,18 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
 
   showMode("formation");
   recruitButton.onclick = () => openRecruit(() => training, (method, amount) => {
+    if (isOnline) {
+      return api.recruit(profileId, method, amount).then(
+        res => {
+          syncTraining(res.training);
+          const id = res.draws.find(draw => !draw.duplicate)?.id;
+          if (id) formationView.setState({ selectedHeroId: id, activeFilter: "all",
+            notice: playerMap[id].name + "已加入武将池", noticeType: "success" });
+          return { draws: res.draws, saved: true };
+        },
+        () => null
+      );
+    }
     const result = method === "guide" ? guideDraw(training) : recruit(training, method, amount,
       Date.now(), createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1));
     if (!result) return null;
@@ -521,9 +633,29 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     return { draws: result.draws, saved };
   }, training.guide === "draw" ? (close, saved) => {
     arrival(close, saved);
-  } : null);
-  function fightFirst() {
+  } : null, now);
+
+  async function fightFirst() {
     sfx.unlock();
+    if (battlePending) return;
+    if (isOnline) {
+      battlePending = true;
+      try {
+        const res = await api.startStageBattle(profileId, PROLOGUE);
+        storyKey = PROLOGUE;
+        storyResult = res.result;
+        battleIds.set(res.result, res.battleId);
+        syncTraining(res.training);
+        heading.textContent = "序章 · 陌路初逢　1 对 2";
+        showMode("battle", storyKey);
+        playback.loadBattle(storyResult, true);
+      } catch {
+        home.show();
+      } finally {
+        battlePending = false;
+      }
+      return;
+    }
     const next = beginStage(training, PROLOGUE, today(), Date.now());
     if (next === training) return home.show();
     storyKey = PROLOGUE;
@@ -537,10 +669,60 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   const firstStage = () => showPrologue(fightFirst, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
     () => training.guide === "first" ? location.reload() : home.show(), training.guide === "first");
   if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
+
+  const onlineHomeExtras = isOnline ? {
+    onlineUser: onlineCtx.user,
+    onLogout: async () => {
+      try { await api.logout(); } catch { /* ignore */ }
+      location.reload();
+    },
+    setHomeHero: heroId => api.setHomeHero(profileId, heroId).then(
+      res => { syncTraining(res.training); return true; },
+      () => false
+    ),
+    claimChest: threshold => api.claimDailyChest(profileId, threshold).then(
+      res => { syncTraining(res.training); return res.message; },
+      err => err?.message || "领取失败，请重试"
+    ),
+    claimAllChests: () => api.claimAllDailyChests(profileId).then(
+      res => { syncTraining(res.training); return res.message; },
+      err => err?.message || "领取失败，请重试"
+    ),
+    affectionActions: {
+      buyGift: giftId => api.buyGift(profileId, giftId).then(
+        res => { syncTraining(res.training); return res.result; },
+        err => ({ ok: false, message: err?.message || "购买失败，请重试" })
+      ),
+      giveGift: (heroId, giftId) => api.giveGift(profileId, heroId, giftId).then(
+        res => { syncTraining(res.training); return res.result; },
+        err => ({ ok: false, message: err?.message || "赠送失败，请重试" })
+      ),
+      selectPortrait: (heroId, tier) => api.selectPortrait(profileId, heroId, tier).then(
+        res => { syncTraining(res.training); return res.result; },
+        err => ({ ok: false, message: err?.message || "切换立绘失败" })
+      ),
+      startDate: heroId => api.startDate(profileId, heroId).then(
+        res => { if (res.training) syncTraining(res.training); return res; },
+        err => ({ ok: false, message: err?.message || "发起约会失败" })
+      ),
+      completeDate: (dateId, heroId, picks) => api.completeDate(profileId, dateId, heroId, picks).then(
+        res => { syncTraining(res.training); return res.result; },
+        err => ({ ok: false, message: err?.message || "约会结算失败" })
+      )
+    }
+  } : {};
+
   home = createHome({
     name, avatar, profileId, data: () => training, sfx,
-    today,
+    today, now,
+    ...onlineHomeExtras,
     claim() {
+      if (isOnline) {
+        return api.claimCheckin(profileId).then(
+          res => { syncTraining(res.training); return res.message; },
+          err => err?.message || "签到失败，请重试"
+        );
+      }
       const { next, message } = claimDay(training, today());
       if (next === training) return message;
       const latest = loadTraining(storage);
@@ -552,6 +734,12 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return message;
     },
     craft(kind) {
+      if (isOnline) {
+        return api.craftGear(profileId, kind).then(
+          res => { syncTraining(res.training); return res.message; },
+          err => err?.message || "合成失败，请重试"
+        );
+      }
       const result = synthesize(training,kind,createRng(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1));
       if (!result) return bagFull(training) ? "装备已满，请先清理背包" : "碎片不足";
       if (!saveTraining(result.next,storage)) return "存档失败，碎片已保留";
@@ -559,6 +747,12 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return "合成成功 · " + result.item.quality + "装 · " + result.item.name;
     },
     salvage(id) {
+      if (isOnline) {
+        return api.salvageGear(profileId, id).then(
+          res => { syncTraining(res.training); return res.ok; },
+          () => false
+        );
+      }
       const next = salvage(training, id);
       if (next === training || !saveTraining(next, storage)) return false;
       training = next;
@@ -566,12 +760,20 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       return true;
     },
     save(input, portrait) {
+      if (isOnline) {
+        return api.editProfile(profileId, input, portrait).then(res => {
+          name = res.name;
+          heading.textContent = originalTitle = "三国红颜录 · " + name;
+          return name;
+        });
+      }
       name = storage.editProfile(input, portrait);
       heading.textContent = originalTitle = "三国红颜录 · " + name;
       return name;
     },
     soundChanged: () => playback.syncAudioUi(),
     commit(next) {
+      if (isOnline) return true;
       if (!saveTraining(next, storage)) return false;
       training = next;
       Object.assign(playerMap, trainingMap(training));
@@ -597,6 +799,14 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
   const capital = document.getElementById("capital");
   function progress(guide) {
     training = { ...training, guide };
+    if (isOnline) {
+      if (guide) {
+        api.advanceGuide(profileId, guide).then(res => {
+          if (res.training) syncTraining(res.training);
+        }).catch(() => {});
+      }
+      return;
+    }
     saveTraining(training, storage);
   }
   function afterVictory(reward) {
@@ -642,7 +852,19 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       guideButton(capital, "[data-go=train]", "点击「武将养成」升级卢植");
     }, reward);
   }
-  function finishTraining() {
+  async function finishTraining() {
+    if (isOnline) {
+      try {
+        const res = await api.guideTrainLuzhi(profileId);
+        syncTraining(res.training);
+        formationView.setState({ formation: currentFormation });
+        const info = res.level === res.before ? "卢植已准备就绪" : `卢植　等级 ${res.before} → ${res.level}`;
+        dialogue([["卢植", "走吧，随我去会一会那黄巾术士！", "luzhi"]], guideThird, info);
+      } catch (err) {
+        dialogue([["提示", err?.message || "升级同步失败，请稍后重试。"]], guideTraining);
+      }
+      return;
+    }
     const before = training.ranks.luzhi.level;
     let next = trainLuzhi(training);
     if (next.ranks.luzhi.level > before) next = recordDailyTask(next, "hero_level", today(), 1);
@@ -700,7 +922,23 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
         "兵书 ×" + (training.books - preview.books)]
     };
     const [hint, label, text, detail] = actions[step];
-    const confirm = () => dialogue([["卢植", text, "luzhi"]], () => {
+    const confirm = () => dialogue([["卢植", text, "luzhi"]], async () => {
+      const advance = () => {
+        if (training.guide !== "fourth") return equipmentStep();
+        dialogue([["卢植", "准备妥当了。这一战，你只管站在我身后！", "luzhi"]], guideFourth,
+          "经略 " + training.ranks.luzhi.skill + " 级");
+      };
+      if (isOnline) {
+        try {
+          const res = await api.guidePrepareElite(profileId);
+          syncTraining(res.training);
+          formationView.setState({ formation: currentFormation });
+          advance();
+        } catch (err) {
+          dialogue([["提示", err?.message || "整备同步失败，请稍后重试。"]], equipmentStep);
+        }
+        return;
+      }
       let next = preview;
       if (step === "forge" && Object.entries(preview.gear).some(([id, item]) => (item?.level || 0) > (training.gear[id]?.level || 0))) {
         next = recordDailyTask(next, "gear_level", today(), 1);
@@ -713,11 +951,6 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
       updateWallet();
       const saved = saveTraining(training, storage);
       formationView.setState({ formation:currentFormation });
-      const advance = () => {
-        if (training.guide !== "fourth") return equipmentStep();
-        dialogue([["卢植", "准备妥当了。这一战，你只管站在我身后！", "luzhi"]], guideFourth,
-          "经略 " + training.ranks.luzhi.skill + " 级");
-      };
       if (saved) advance();
       else dialogue([["提示", "存档失败，本次整备仅在当前会话有效。"]], advance);
     }, cost ? detail + "　银两 ×" + cost : "", cost || step === "wear" ? label : "继续");
@@ -737,8 +970,29 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId) {
     if (hasChapter1Story(key)) return showChapter1Story(key, name, () => startEncounter(key), () => home.show());
     startEncounter(key);
   }
-  function startEncounter(key) {
+  async function startEncounter(key) {
     sfx.unlock();
+    if (battlePending) return;
+    if (isOnline) {
+      battlePending = true;
+      try {
+        await formationSyncPromise;
+        const res = await api.startStageBattle(profileId, key);
+        storyResult = res.result;
+        storyKey = key;
+        battleIds.set(res.result, res.battleId);
+        syncTraining(res.training);
+        heading.textContent = chapterName(key) + " · " + stageTitle(key);
+        showMode("battle", storyKey);
+        playback.loadBattle(storyResult, true);
+      } catch (err) {
+        home.show();
+        formationView.setState({ notice: err?.message || "无法开启关卡", noticeType: "error" });
+      } finally {
+        battlePending = false;
+      }
+      return;
+    }
     const next = beginStage(training, key, today(), Date.now());
     if (next === training) return home.show();
     storyResult = chapterEncounter(key, playerMap, currentFormation, currentAssist);

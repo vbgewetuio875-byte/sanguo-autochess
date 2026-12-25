@@ -1,5 +1,6 @@
 import { claimAllDailyChests, claimDailyChest, dailyState, rollDailyDay } from "../core/daily.js";
 import { HEROES } from "../core/heroes.js";
+import { after } from "../api/client.js";
 
 function chestSvg(status) {
   if (status === "claimed") {
@@ -27,7 +28,7 @@ function chestSvg(status) {
   </svg>`;
 }
 
-export function openDaily({ data, today, commit, jump }, refresh) {
+export function openDaily({ data, today, commit, jump, claimChest, claimAllChests }, refresh) {
   const dialog = document.createElement("dialog");
   dialog.className = "daily-modal";
   dialog.setAttribute("aria-label", "每日任务");
@@ -149,6 +150,13 @@ export function openDaily({ data, today, commit, jump }, refresh) {
         draw(`活跃值达到 ${chest.threshold} 后可领取（含 ${chest.yuanbao} 元宝）`);
         return;
       }
+      if (claimChest) {
+        button.disabled = true;
+        after(claimChest(threshold), msg => {
+          if (dialog.isConnected) draw(msg);
+        });
+        return;
+      }
       const result = claimDailyChest(data(), threshold, day);
       if (!result.ok) {
         draw(result.message);
@@ -163,6 +171,13 @@ export function openDaily({ data, today, commit, jump }, refresh) {
     }
     if (button.dataset.claimAll != null && !button.disabled) {
       const day = syncDay();
+      if (claimAllChests) {
+        button.disabled = true;
+        after(claimAllChests(), msg => {
+          if (dialog.isConnected) draw(msg);
+        });
+        return;
+      }
       const result = claimAllDailyChests(data(), day);
       if (!result.ok) {
         draw(result.message);

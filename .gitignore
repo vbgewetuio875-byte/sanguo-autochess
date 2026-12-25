@@ -45,3 +45,10 @@ build/
 coverage/
 android/
 ios/
+
+# 服务端运行期数据库文件
+data/
+*.db
+*.db-wal
+*.db-shm
+

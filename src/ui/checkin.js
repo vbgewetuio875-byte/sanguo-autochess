@@ -1,6 +1,7 @@
 import { DAYS, checkinState } from "../core/checkin.js";
 import { GEAR } from "../core/equipment.js";
 import { icon } from "./icons.js";
+import { after } from "../api/client.js";
 
 function art(reward) {
   if (reward.gold) return `<svg viewBox="0 0 88 66" aria-hidden="true">
@@ -42,7 +43,12 @@ export function openCheckin({data,today,claim}, refresh) {
     refresh();
   }
   dialog.querySelector("header button").onclick = () => dialog.close();
-  button.onclick = () => draw(claim());
+  button.onclick = () => {
+    button.disabled = true;
+    after(claim(), msg => {
+      if (dialog.isConnected) draw(msg);
+    });
+  };
   draw();
   dialog.showModal();
   const timer = setInterval(() => { if (date !== today()) draw(); },1000);

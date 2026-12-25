@@ -19,6 +19,7 @@ import {
   selectPortraitTier,
   storiesFor
 } from "../core/affection.js";
+import { after } from "../api/client.js";
 
 function escapeHtml(text) {
   return String(text ?? "")
@@ -28,7 +29,7 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
-export function openAffection({ data, today, commit, rng, name, playerName }, refresh = () => {}) {
+export function openAffection({ data, today, commit, rng, name, playerName, affectionActions }, refresh = () => {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "affection-hall";
   dialog.setAttribute("aria-label", "红颜阁");
@@ -59,6 +60,7 @@ export function openAffection({ data, today, commit, rng, name, playerName }, re
   }
 
   function syncDay() {
+    if (affectionActions) return;
     const rolled = rollAffectionDay(purse(), today());
     if (!rolled.changed) return;
     if (commit(rolled.next)) refresh();
@@ -75,7 +77,7 @@ export function openAffection({ data, today, commit, rng, name, playerName }, re
       draw();
       return;
     }
-    if (!commit(result.next)) {
+    if (!affectionActions && !commit(result.next)) {
       flash("存档失败，请重试");
       draw();
       return;
@@ -268,24 +270,31 @@ export function openAffection({ data, today, commit, rng, name, playerName }, re
 
   function settleDateSession() {
     if (!story?.story) return;
-    const result = completeDate(purse(), heroId, story.picks, today(), story.story.id);
-    if (!result.ok) {
-      story = null;
-      flash(result.message);
+    const finish = result => {
+      if (!dialog.isConnected) return;
+      if (!result.ok) {
+        story = null;
+        flash(result.message);
+        draw();
+        return;
+      }
+      if (!affectionActions && !commit(result.next)) {
+        flash("存档失败，这次约会没有记下");
+        draw();
+        return;
+      }
+      story = { ...story, phase: "done", result };
+      banner = result.breakthrough?.text || "";
+      toast = result.message;
+      refresh();
       draw();
-      return;
+      dialog.querySelector(".date-theater [data-story-close]")?.focus();
+    };
+    if (affectionActions) {
+      after(affectionActions.completeDate(story.dateId, heroId, story.picks), finish);
+    } else {
+      finish(completeDate(purse(), heroId, story.picks, today(), story.story.id));
     }
-    if (!commit(result.next)) {
-      flash("存档失败，这次约会没有记下");
-      draw();
-      return;
-    }
-    story = { ...story, phase: "done", result };
-    banner = result.breakthrough?.text || "";
-    toast = result.message;
-    refresh();
-    draw();
-    dialog.querySelector(".date-theater [data-story-close]")?.focus();
   }
 
   dialog.addEventListener("error", (event) => {
@@ -347,15 +356,30 @@ export function openAffection({ data, today, commit, rng, name, playerName }, re
         draw();
         return;
       }
-      apply(selectPortraitTier(purse(), heroId, tier));
+      if (affectionActions) {
+        button.disabled = true;
+        after(affectionActions.selectPortrait(heroId, tier), res => dialog.isConnected && apply(res));
+      } else {
+        apply(selectPortraitTier(purse(), heroId, tier));
+      }
       return;
     }
     if (button.dataset.buy) {
-      apply(buyGift(purse(), button.dataset.buy));
+      if (affectionActions) {
+        button.disabled = true;
+        after(affectionActions.buyGift(button.dataset.buy), res => dialog.isConnected && apply(res));
+      } else {
+        apply(buyGift(purse(), button.dataset.buy));
+      }
       return;
     }
     if (button.dataset.give) {
-      apply(giveGift(purse(), heroId, button.dataset.give));
+      if (affectionActions) {
+        button.disabled = true;
+        after(affectionActions.giveGift(heroId, button.dataset.give), res => dialog.isConnected && apply(res));
+      } else {
+        apply(giveGift(purse(), heroId, button.dataset.give));
+      }
       return;
     }
     if (button.dataset.date != null) {
@@ -369,6 +393,22 @@ export function openAffection({ data, today, commit, rng, name, playerName }, re
       if (!visit.available) {
         flash(visit.dated ? "今日已与她赴约" : "今日约会次数已用完");
         draw();
+        return;
+      }
+      if (affectionActions) {
+        button.disabled = true;
+        after(affectionActions.startDate(heroId), res => {
+          if (!dialog.isConnected) return;
+          if (!res.ok) {
+            flash(res.message);
+            draw();
+            return;
+          }
+          story = { dateId: res.dateId, story: res.story, segIndex: 0, phase: "lines", lineIndex: 0, picks: [], result: null };
+          toast = "";
+          draw();
+          dialog.querySelector("[data-date-next]")?.focus();
+        });
         return;
       }
       const picked = pickDateStory(record.affection, heroId, rng());

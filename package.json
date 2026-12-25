@@ -1,0 +1,14 @@
+{
+  "name": "sanguo-autochess",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "三国红颜录 · 2D 回合制自动战斗联网 Web 游戏",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test:server": "node --test server/tests/*.test.js"
+  }
+}

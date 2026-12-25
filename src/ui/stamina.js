@@ -1,9 +1,9 @@
 import { MAX_STAMINA, RECOVERY_MS, staminaAt } from "../core/stamina.js";
+import { serverNow } from "../api/client.js";
 
 export const meter = '<span class="stamina-meter" title="每两分钟恢复 1 点体力">体力 <strong></strong><time></time></span>';
 
-export function updateMeter(root, data) {
-  const now = Date.now();
+export function updateMeter(root, data, now = serverNow()) {
   const {value,at} = staminaAt(data.stamina,now);
   const seconds = Math.ceil((at + RECOVERY_MS - now) / 1000);
   const clock = value === MAX_STAMINA ? "" :

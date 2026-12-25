@@ -2757,3 +2757,12 @@ input {
   .profiles .slots b { grid-column:2/-1; text-align:right }
   .profiles .slots .import-save { grid-column:2/-1; min-width:94px }
 }
+
+.profiles .auth-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0 4px }
+.profiles .auth-tabs button { min-height:44px; background:#14233b; color:#c8d4e6; border:1px solid #495d7a; border-radius:8px; font-weight:600 }
+.profiles .auth-tabs button[aria-pressed=true] { background:#ffd283; color:#322111; border-color:#ffd283 }
+.profiles .auth-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; margin-top:10px; background:#111f36; border:1px solid #425a7a; border-radius:10px; font-size:13px; color:#c8d9ee }
+.profiles .auth-bar button { min-height:38px; padding:6px 12px; font-size:13px; background:#2b2338; color:#ffd6cc; border-color:#8a5560 }
+.profiles .slot-meta { display:block; font-size:12px; font-weight:400; color:#9db4cf; margin-top:2px }
+.profiles .online-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#143f3b; color:#94f0d8; border:1px solid #3f988b }
+

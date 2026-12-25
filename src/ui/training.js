@@ -5,6 +5,7 @@ import { equipmentView } from "./equipment.js";
 import { getPortraitUrl, renderQualityFrameSvg } from "./portraits.js";
 import { HEROES } from "../core/heroes.js";
 import { awakening, ULTIMATE, AWAKEN_COSTS, STATS, LIMIT, trainedHero, trainingMap, quote, trainLuzhi } from "../core/training.js";
+import { after } from "../api/client.js";
 
 export function openTraining(id, getData, change, initialSlot = null, onGuide = null, formation = null, assist = []) {
   let showingBonds = initialSlot === "bonds";
@@ -124,9 +125,13 @@ export function openTraining(id, getData, change, initialSlot = null, onGuide = 
     const { up: type, item } = button.dataset;
     if (!type) return;
     const scroll = panel.scrollTop;
-    render(change(id, type, item));
-    panel.scrollTop = scroll;
-    panel.querySelector('[data-up="' + type + '"]' + (item ? '[data-item="' + item + '"]' : '')).focus({ preventScroll: true });
+    button.disabled = true;
+    after(change(id, type, item), msg => {
+      if (!panel.isConnected) return;
+      render(msg);
+      panel.scrollTop = scroll;
+      panel.querySelector('[data-up="' + type + '"]' + (item ? '[data-item="' + item + '"]' : ''))?.focus({ preventScroll: true });
+    });
   };
   render();
   panel.showModal();

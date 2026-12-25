@@ -1,8 +1,9 @@
 import { HEROES, HERO_MAP } from "../core/heroes.js";
 import { POOLS, SHARDS } from "../core/recruit.js";
 import { renderQualityFrameSvg } from "./portraits.js";
+import { after } from "../api/client.js";
 
-export function openRecruit(getData, choose, afterGuide) {
+export function openRecruit(getData, choose, afterGuide, getNow = () => Date.now()) {
   const d = document.createElement("dialog");
   d.className = "recruits";
   d.setAttribute("aria-label", "武将招募");
@@ -12,7 +13,7 @@ export function openRecruit(getData, choose, afterGuide) {
   function tick() {
     const button = d.querySelector("[data-method=free]");
     if (!button) return;
-    const left = Math.max(0, Math.ceil((getData().freeAt - Date.now()) / 1000));
+    const left = Math.max(0, Math.ceil((getData().freeAt - getNow()) / 1000));
     const clock = [Math.floor(left / 3600), Math.floor(left / 60) % 60, left % 60]
       .map(n => String(n).padStart(2, "0")).join(":");
     button.disabled = left > 0;
@@ -91,9 +92,12 @@ export function openRecruit(getData, choose, afterGuide) {
       d.querySelector("[aria-pressed=true]").focus();
     }
     if (b.dataset.method) {
-      const result = choose(b.dataset.method, b.hasAttribute("data-ten") ? 10 : 1);
-      render();
-      if (result) showDetails(result, d.querySelector("[aria-pressed=true]"));
+      b.disabled = true;
+      after(choose(b.dataset.method, b.hasAttribute("data-ten") ? 10 : 1), result => {
+        if (!d.isConnected) return;
+        render();
+        if (result) showDetails(result, d.querySelector("[aria-pressed=true]"));
+      });
     }
   };
   render();
@@ -107,11 +111,12 @@ export function openRecruit(getData, choose, afterGuide) {
       const button = e.target.closest("[data-guide-draw]");
       if (!button || button.disabled) return;
       button.disabled = true;
-      const result = choose("guide", 1);
-      if (!result) return;
-      d.querySelector(".hire-scene").innerHTML = '<img src="./assets/story/luzhi-full.png" alt="卢植">';
-      d.querySelector("footer").innerHTML = '<div class="hire-pity">获得四星武将 · 卢植</div>';
-      afterGuide(() => d.close(), result.saved);
+      after(choose("guide", 1), result => {
+        if (!d.isConnected || !result) { button.disabled = false; return; }
+        d.querySelector(".hire-scene").innerHTML = '<img src="./assets/story/luzhi-full.png" alt="卢植">';
+        d.querySelector("footer").innerHTML = '<div class="hire-pity">获得四星武将 · 卢植</div>';
+        afterGuide(() => d.close(), result.saved);
+      });
     };
     d.onclose = () => d.remove();
     d.showModal();

@@ -4,6 +4,13 @@
 
 ---
 
+## [2026-12-24] Antigravity 联网化阶段一+二（账号云存档 + 服务端权威结算）部署至 GCE
+
+- **新增零依赖后端（`server/`）**：采用 Node.js 22 原生 `http` + `crypto` + 内置 `node:sqlite`（WAL 模式），直接同构复用 `src/core/*` 纯逻辑模块（`src/core/*` 零改动）。实现 `scrypt` 密码哈希与 `HttpOnly` 会话 Cookie、账号限流、每账号 3 格云端存档与跨用户隔离，以及全量服务端权威结算接口（战斗开始/结束/认输/重连退体力、招募保底与 24h 冷却、武将养成/觉醒/装备穿戴强化合成与分解、七日签到、每日任务宝箱、红颜阁赠礼/换图/约会与序章引导状态机），全量采用服务端北京时间与 `crypto` 随机数。
+- **前端联网接入与离线兼容（`src/api/client.js`, `src/ui/*`, `src/main.js`, `styles/main.css`, `index.html`）**：启动自动探测 `/api/health`，在线时展示「联网服」注册/登录与云端三档存档，并通过服务端时间偏移同步体力与免费抽倒计时；离线/静态打开时完整回退原本地存档模式，零破坏。
+- **部署配置（`deploy/sanguo.service`, `deploy/nginx-sanguo.conf`）**：部署至 Google Cloud `gen-lang-client-0751484743` / `game-server-hk`（`asia-east2-a`，Debian 12，公网 `http://34.92.129.67`），SQLite 数据持久化在 `/var/lib/sanguo-autochess/sanguo.db`，Nginx 屏蔽 `server/`、`data/`、`.git/` 等敏感路径。
+- **验证结果**：Node 后端测试 `4/4` 全通（含防重放/防伪造结算/跨用户隔离/冷却与跨日校验）；无头 Chrome 跑完 `tests/test-runner.html` **403/403 全通**、透明立绘 **52/52** 通过；端到端实测联网注册、新建云端存档、序章加载与刷新保持登录状态，零控制台报错。
+
 ## [2026-12-19] Codex 九将、卖血与红颜阁
 
 - 加入关平、吕玲绮、诸葛瞻、刘禅、蜀吴魏军统领、曹丕及蔡文姬。多段卖血按施放和受击者限一次，新增放逐和断肠。固定种子 20261212 默认战斗复核为敌方胜，15 回合、461 个事件，已更新补位及兵力基准。

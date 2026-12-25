@@ -14,6 +14,7 @@ import { ITEMS, TYPES, RECIPES, bonus, inventory, gearItem, CAPACITY, bagFull, s
 import { STATS, homeHeroChoices, resolveHomeHero, setHomeHero } from "../core/training.js";
 import { BONDS } from "../core/bonds.js";
 import { atlasBondText } from "./bonds.js";
+import { after } from "../api/client.js";
 
 const icons = {
   activity: "M3 9H21V13H3ZM5 13V21H19V13M12 9V21M12 9C1 9 4 -3 12 9C20 -3 23 9 12 9Z",
@@ -124,8 +125,10 @@ function collection(options, bag, cleanup = false) {
       confirm.querySelector("[data-cancel]").onclick = () => confirm.close();
       confirm.querySelector("[data-confirm]").onclick = event => {
         event.currentTarget.disabled = true;
-        confirm.close();
-        draw(0,options.craft(kind));
+        after(options.craft(kind), msg => {
+          confirm.close();
+          if (d.isConnected) draw(0, msg);
+        });
       };
       return;
     }
@@ -145,10 +148,12 @@ function collection(options, bag, cleanup = false) {
     confirm.querySelector("[data-cancel]").onclick = () => confirm.close();
     confirm.querySelector("[data-confirm]").onclick = event => {
       event.currentTarget.disabled = true;
-      const ok = options.salvage(id);
-      confirm.close();
-      draw(1, ok ? "已分解" + item.name + " · " + returns : "存档写入失败，装备已保留。");
-      status.scrollIntoView({ block:"nearest" });
+      after(options.salvage(id), ok => {
+        confirm.close();
+        if (!d.isConnected) return;
+        draw(1, ok ? "已分解" + item.name + " · " + returns : "存档写入失败，装备已保留。");
+        status.scrollIntoView({ block:"nearest" });
+      });
     };
   };
   draw(cleanup ? 1 : 0);
@@ -175,21 +180,35 @@ function edit(name, avatar, heroes, save) {
   }
   main.querySelector("form").onsubmit = e => {
     e.preventDefault();
-    try { save(input.value, avatar); d.close(); }
-    catch (error) { main.querySelector("p").textContent = error.message; }
+    const btn = main.querySelector("form > button");
+    try {
+      const res = save(input.value, avatar);
+      if (res && typeof res.then === "function") {
+        btn.disabled = true;
+        res.then(
+          () => d.close(),
+          error => { btn.disabled = false; main.querySelector("p").textContent = error.message; }
+        );
+      } else {
+        d.close();
+      }
+    } catch (error) { main.querySelector("p").textContent = error.message; }
   };
 }
 
-function settings({sfx, soundChanged, profileId}) {
+function settings({sfx, soundChanged, profileId, onlineUser, onLogout}) {
   const d = modal("设置");
   const main = d.querySelector("main");
   const state = sfx.getState();
-  main.innerHTML = `<p>屏幕方向</p><nav><button value="landscape">横屏</button><button value="portrait">竖屏</button><button value="auto">自动</button></nav>
+  main.innerHTML = `${onlineUser ? `<p>当前云端账号：<b></b></p>` : ""}
+    <p>屏幕方向</p><nav><button value="landscape">横屏</button><button value="portrait">竖屏</button><button value="auto">自动</button></nav>
     <small role="status"></small><label>音量 <b></b><input type="range" min="0" max="100"></label>
-    <button data-slots>返回存档界面</button>`;
+    <button data-slots>返回存档界面</button>
+    ${onlineUser && onLogout ? `<button data-logout>退出账号登录</button>` : ""}`;
+  if (onlineUser) main.querySelector("p b").textContent = onlineUser.username;
   const slider = main.querySelector("input");
   slider.value = state.muted ? 0 : Math.round(state.volume * 100);
-  const showVolume = () => main.querySelector("b").textContent = slider.value + "%";
+  const showVolume = () => main.querySelector("label b").textContent = slider.value + "%";
   showVolume();
   slider.oninput = () => {
     sfx.setMuted(false);
@@ -198,6 +217,8 @@ function settings({sfx, soundChanged, profileId}) {
     showVolume();
   };
   main.querySelector("[data-slots]").onclick = () => location.reload();
+  const logoutBtn = main.querySelector("[data-logout]");
+  if (logoutBtn) logoutBtn.onclick = () => { logoutBtn.disabled = true; onLogout(); };
   const buttons = main.querySelectorAll("nav button");
   const sync = () => buttons.forEach(b => b.setAttribute("aria-pressed", layout() === b.value));
   sync();
@@ -237,7 +258,7 @@ export function createHome(options) {
     const [silver, gold] = root.querySelectorAll(".purse b");
     silver.textContent = data().silver;
     gold.textContent = data().yuanbao;
-    updateMeter(root,data());
+    updateMeter(root, data(), options.now?.() ?? Date.now());
     refreshActivity();
     refreshDaily();
     refreshAffection();
@@ -277,8 +298,23 @@ export function createHome(options) {
       <p role="alert"></p>`;
     main.onclick = event => {
       const button = event.target.closest("[data-pick]");
-      if (!button) return;
-      const next = setHomeHero(data(), button.dataset.pick);
+      if (!button || button.disabled) return;
+      const heroId = button.dataset.pick;
+      if (options.setHomeHero) {
+        button.disabled = true;
+        after(options.setHomeHero(heroId), ok => {
+          if (!d.isConnected) return;
+          if (!ok) {
+            button.disabled = false;
+            main.querySelector("[role=alert]").textContent = "存档失败，主页武将未更换。";
+            return;
+          }
+          d.close();
+          refresh();
+        });
+        return;
+      }
+      const next = setHomeHero(data(), heroId);
       if (next === data()) {
         d.close();
         return;
@@ -356,18 +392,18 @@ export function createHome(options) {
   window.addEventListener("focus",refreshActivity);
   window.addEventListener("focus", refreshDaily);
   window.addEventListener("focus", refreshAffection);
-  setInterval(() => { if (!root.hidden) updateMeter(root,data()); },1000);
+  setInterval(() => { if (!root.hidden) updateMeter(root, data(), options.now?.() ?? Date.now()); },1000);
   setInterval(() => { if (!root.hidden) { refreshActivity(); refreshDaily(); refreshAffection(); } },10000);
   function hide() {
     root.hidden = true;
     shell.hidden = false;
   }
   const actions = {
-    profile: () => edit(name, avatar, ownedHeroes(data()), (input,id) => {
-      name = options.save(input, id);
+    profile: () => edit(name, avatar, ownedHeroes(data()), (input,id) => after(options.save(input, id), savedName => {
+      name = savedName;
       avatar = id;
       refresh();
-    }),
+    })),
     story: () => { hide(); options.story(); },
     formation: () => { hide(); options.formation(); },
     train: options.train,
