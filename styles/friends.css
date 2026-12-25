@@ -1,0 +1,459 @@
+#capital [data-go=friends] {
+  flex-direction: column;
+  color: #f3f7ff;
+  background: linear-gradient(#2d5885, #172e4c);
+  border-radius: 10px 10px 16px 16px;
+  box-shadow: 0 5px 16px #07122288, inset 0 0 0 3px #18304d, inset 0 0 0 4px #d7be83;
+}
+#capital [data-go=friends] svg { stroke: #ffe4a4; }
+
+dialog.friends-modal {
+  width: min(900px, 96vw);
+  max-width: none;
+  height: min(620px, 92dvh);
+  max-height: 94dvh;
+  margin: auto;
+  padding: clamp(10px, 1.8vw, 18px);
+  color: #fff2d6;
+  border: 1px solid #ecc684;
+  border-radius: 16px;
+  box-shadow: 0 18px 56px #000b, inset 0 0 0 4px #1d283088;
+  background:
+    radial-gradient(circle at 86% 6%, #4a8ad130, transparent 36%),
+    linear-gradient(145deg, #13233afa, #0e1a2cf5 55%, #1f2233f5);
+  font: 15px/1.4 system-ui, "Microsoft YaHei", sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+dialog.friends-modal:not([open]) { display: none; }
+dialog.friends-modal::backdrop { background: #040912c8; }
+
+.friends-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.friends-header > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+.friends-header small {
+  background: #22466e;
+  color: #ffe9b8;
+  border: 1px solid #8ab0d8;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.friends-header h2 {
+  margin: 0;
+  font: bold clamp(20px, 2.8vw, 28px)/1.2 STKaiti, KaiTi, serif;
+  letter-spacing: .12em;
+}
+.friends-tabs {
+  display: flex;
+  gap: 8px;
+}
+.friends-tabs button {
+  position: relative;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #6b88ab;
+  background: #13233b;
+  color: #d6e4f5;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.friends-tabs button[aria-pressed="true"] {
+  background: #f3c978;
+  color: #2f1d0f;
+  border-color: #fff2c6;
+}
+.friends-close {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid #e0be83;
+  background: #132032;
+  color: #ffeac2;
+  font-size: 24px;
+  cursor: pointer;
+}
+.friends-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e13b2f;
+  color: #fff;
+  font: 700 12px/1 system-ui;
+  font-style: normal;
+  flex: none;
+}
+.friends-badge[hidden] { display: none; }
+
+.friends-status {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 13px;
+  color: #ffde9c;
+  flex: none;
+}
+.friends-status:empty { display: none; }
+.friends-status.is-error { color: #ffad99; }
+
+.friends-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #6f88a8;
+  background: #182b45;
+  color: #e9f2ff;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.friends-btn:disabled { opacity: .55; cursor: default; }
+.friends-btn.primary {
+  background: linear-gradient(#f9d889, #d79c46);
+  color: #351d0e;
+  border-color: #fff0be;
+}
+.friends-btn.spar {
+  background: linear-gradient(#c04d34, #7e251c);
+  color: #fff0cb;
+  border-color: #f0b572;
+}
+.friends-btn.danger {
+  background: #8f2d2a;
+  color: #ffe8e3;
+  border-color: #e38c84;
+}
+.friends-btn.danger-ghost {
+  background: #2b1d28;
+  color: #ffb8b0;
+  border-color: #8f535b;
+}
+
+.friends-offline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 18px;
+}
+.friends-offline p { margin: 0; }
+.friends-offline-sub { color: #b9cadf; font-size: 13px; }
+
+.friends-panel {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
+  gap: 10px;
+}
+.friends-panel[hidden] { display: none; }
+
+.friends-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  padding-right: 4px;
+  border-right: 1px solid #d4b88030;
+}
+.friends-empty-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #b7c8dd;
+  padding: 20px 8px;
+  text-align: center;
+}
+.friends-empty-list p { margin: 0; }
+
+.friend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid #48607e;
+  background: #101f34;
+  color: #eef5ff;
+  cursor: pointer;
+  text-align: left;
+  flex: none;
+}
+.friend-row.is-active {
+  background: #234264;
+  border-color: #f0cb82;
+}
+.friend-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 12%;
+  border: 2px solid #e2bc76;
+  background: #24374f;
+  flex: none;
+}
+.friend-row-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.friend-row-info b {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.friend-row-info small {
+  font-size: 12px;
+  color: #a9c0db;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.friends-chat-area {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.friend-detail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #101e33cc;
+  border: 1px solid #53719588;
+  border-radius: 10px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.friend-detail-empty { color: #b5c6dc; font-size: 14px; padding: 6px 0; }
+.friend-detail-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.friend-detail-meta { min-width: 0; flex: 1; }
+.friend-detail-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.friend-detail-name strong { font-size: 16px; }
+.friend-detail-name small { color: #9db7d4; font-size: 12px; }
+.friend-detail-sub { font-size: 12px; color: #c4d4e6; }
+.friend-detail-lineup { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.friend-hero-chip {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #1c3a57;
+  border: 1px solid #6fa1cf77;
+  color: #e2efff;
+}
+.friend-hero-chip.muted { color: #a7b8cc; border-color: #67778c77; background: #1a2433; }
+.friend-detail-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.friend-remove-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #3d1d24;
+  border: 1px solid #c96868;
+  color: #ffe2dc;
+  font-size: 13px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.friend-remove-confirm[hidden] { display: none; }
+.friend-remove-actions { display: flex; gap: 6px; }
+
+.friend-chat-log {
+  flex: 1;
+  min-height: 80px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #445e7e66;
+  background: #091322bb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-empty-hint { margin: auto; color: #8ea5c2; font-size: 13px; text-align: center; }
+.chat-bubble {
+  max-width: 78%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #1c324e;
+  border: 1px solid #4d6f96;
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+}
+.chat-bubble.is-mine {
+  align-self: flex-end;
+  background: #3d311d;
+  border-color: #d6ac65;
+}
+.chat-bubble p { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.chat-bubble time {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #a9bed6;
+  text-align: right;
+}
+.chat-spar-notice {
+  align-self: center;
+  max-width: 94%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #4b3117, #351f18);
+  border: 1px solid #e5b869;
+  color: #ffe7b0;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+}
+.chat-spar-notice time { color: #d6c096; font-size: 11px; }
+
+.friend-chat-form {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.friend-chat-form input,
+.friends-search-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #6b88ab;
+  background: #0b1628;
+  color: #fff;
+  font-size: 15px;
+}
+
+.friends-add-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.friends-search-form {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.friends-add-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+.friends-block[hidden] { display: none; }
+.friends-block h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #ffde9c;
+}
+.friends-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 8px;
+}
+.friend-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #4d6787;
+  background: #102036;
+}
+.friend-card-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.friend-card-info b {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.friend-card-info small { color: #9db7d4; font-weight: 400; font-size: 12px; }
+.friend-card-info span { font-size: 12px; color: #bfd0e3; }
+.friend-card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.friends-empty-inline { margin: 4px 0; color: #9eb4ce; font-size: 13px; }
+
+@media (max-width: 660px) and (orientation: portrait) {
+  dialog.friends-modal { height: 92dvh; }
+  .friends-panel[data-panel="friends"] {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .friends-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid #d4b88030;
+    padding: 0 0 6px;
+  }
+  .friend-row { min-width: 152px; }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  dialog.friends-modal {
+    height: 94dvh;
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .friends-header small { display: none; }
+  .friend-detail-bar { padding: 6px 8px; }
+  .friend-detail-lineup { display: none; }
+}

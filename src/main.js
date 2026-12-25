@@ -14,7 +14,7 @@ import { staminaAt } from "./core/stamina.js";
 import { nextStage, staminaCost, PROLOGUE, BOSS, CH1_BOSS, CH1_ROUTE, CH1_HARD_ROUTE, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, gearItem, bagFull, synthesize, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
-import { showPrologue, showResult } from "./ui/prologue.js?v=online2";
+import { showPrologue, showResult } from "./ui/prologue.js?v=friends1";
 import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -102,6 +102,7 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId, onlineCtx = null
   }
   const settled = new WeakMap();
   const battleIds = new WeakMap();
+  const sparBattles = new WeakMap();
   let battlePending = false;
   const loaded = isOnline
     ? {
@@ -285,7 +286,72 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId, onlineCtx = null
     playback.loadBattle(result, true);
   }
 
+  async function startFriendSpar(friendUserId, friendName, closeDialog) {
+    sfx.unlock();
+    if (!isOnline) throw new Error("好友切磋仅在联网服可用");
+    if (battlePending) throw new Error("正在开启战斗，请稍候");
+    if (!formationUnlocked(currentFormation, training)) {
+      throw new Error("阵容中含未解锁席位，请先在「武将编队」调整");
+    }
+    const check = validateFormation(currentFormation, playerMap, {
+      requireAtLeastOneStarter: true
+    });
+    if (!check.ok) {
+      throw new Error("请先在「武将编队」中上阵至少一名首发主将后再发起切磋");
+    }
+    battlePending = true;
+    try {
+      await formationSyncPromise;
+      const res = await api.sparFriend(friendUserId);
+      sparBattles.set(res.result, { friendUserId, friendName: res.friend?.heroName || friendName });
+      closeDialog?.();
+      heading.textContent = "好友切磋 · 对战 " + (res.friend?.heroName || friendName);
+      showMode("battle");
+      playback.loadBattle(res.result, true);
+    } finally {
+      battlePending = false;
+    }
+  }
+
   async function finish(result, winner, forfeited = false) {
+    const spar = sparBattles.get(result);
+    if (spar) {
+      const backToFriend = () => {
+        playback.stop();
+        showMode("formation");
+        home.show();
+        home.openFriends(spar.friendUserId);
+      };
+      if (forfeited) {
+        backToFriend();
+        return;
+      }
+      const outcome = result.winner === "player"
+        ? "切磋获胜"
+        : result.winner === "enemy"
+          ? "切磋惜败"
+          : "双方战平";
+      showResult({
+        story: false,
+        titleLabel: `好友切磋 · 对战 ${spar.friendName}`,
+        winner: result.winner,
+        log: battleLogEl,
+        notice: `${outcome}（${result.rounds} 回合）· 切磋不消耗体力，不发放奖励`,
+        back: backToFriend,
+        backLabel: "返回好友",
+        showNext: false,
+        blocked: () => "",
+        retry: () => {
+          playback.stop();
+          showMode("formation");
+          home.show();
+          startFriendSpar(spar.friendUserId, spar.friendName, null).catch((err) => {
+            home.openFriends(spar.friendUserId, err?.message || "切磋发起失败");
+          });
+        }
+      });
+      return;
+    }
     const story = result === storyResult;
     const replay = settled.has(result);
     let effectiveWinner = winner;
@@ -682,7 +748,9 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId, onlineCtx = null
   if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
 
   const onlineHomeExtras = isOnline ? {
+    isOnline: true,
     onlineUser: onlineCtx.user,
+    onSpar: startFriendSpar,
     onLogout: onlineLogout,
     onExport: async () => {
       try {

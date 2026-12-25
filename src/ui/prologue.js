@@ -68,19 +68,19 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
   d.showModal();
 }
 
-export function showResult({ story, chapterTitle = "初临三国", stageTitle, retry, winner, notice, back, next, blocked, log }) {
+export function showResult({ story, chapterTitle = "初临三国", stageTitle, titleLabel = null, retry, winner, notice, back, backLabel = "返回主页", showNext = true, next, blocked, log }) {
   const d = document.createElement("dialog");
   const victory = winner === "player";
   const guide = story && victory && !stageTitle;
   d.className = "lesson-win battle-result";
-  d.innerHTML = `<small>${stageTitle ? chapterTitle + " · " + stageTitle : story ? "序章 · 陌路初逢" : "自由战斗"}</small>
+  d.innerHTML = `<small>${titleLabel || (stageTitle ? chapterTitle + " · " + stageTitle : story ? "序章 · 陌路初逢" : "自由战斗")}</small>
     <h2>${guide ? "第一关通关" : victory ? "战斗胜利" : winner === "enemy" ? "战斗失败" : "平局"}</h2>
     <strong></strong>
 
     <details><summary>查看战报</summary></details>
     <p role="alert" hidden></p>
-    <footer><button data-close>返回主页</button><button data-retry>再战一次</button>
-      <button data-next ${next ? "" : "disabled"}>下一关</button></footer>`;
+    <footer><button data-close>${backLabel}</button><button data-retry>再战一次</button>
+      ${showNext ? `<button data-next ${next ? "" : "disabled"}>下一关</button>` : ""}</footer>`;
   d.querySelector("strong").textContent = notice;
   const report = log.cloneNode(true);
   report.removeAttribute("id");
@@ -102,6 +102,7 @@ export function showResult({ story, chapterTitle = "初临三国", stageTitle, r
     alert.hidden = false;
   }
   d.querySelector("[data-retry]").onclick = () => challenge(false);
-  d.querySelector("[data-next]").onclick = () => challenge(true);
+  const nextBtn = d.querySelector("[data-next]");
+  if (nextBtn) nextBtn.onclick = () => challenge(true);
   d.showModal();
 }

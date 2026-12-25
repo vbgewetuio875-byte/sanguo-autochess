@@ -138,5 +138,25 @@ export const api = {
       dateId,
       heroId,
       picks
-    })
+    }),
+
+  friendsSummary: () => request("GET", "./api/friends/summary"),
+  listFriends: () => request("GET", "./api/friends"),
+  searchFriends: (query = "") =>
+    request("GET", `./api/friends/search${query ? `?q=${encodeURIComponent(query)}` : ""}`),
+  sendFriendRequest: (payload) => request("POST", "./api/friends/request", payload),
+  respondFriendRequest: (requestId, action) =>
+    request("POST", "./api/friends/respond", { requestId, action }),
+  removeFriend: (friendUserId) =>
+    request("DELETE", `./api/friends/${encodeURIComponent(friendUserId)}`),
+  getFriendMessages: (friendUserId, afterId = 0, limit = 60) => {
+    const qs = new URLSearchParams();
+    if (afterId > 0) qs.set("afterId", String(afterId));
+    if (limit > 0) qs.set("limit", String(limit));
+    return request("GET", `./api/friends/${encodeURIComponent(friendUserId)}/messages?${qs.toString()}`);
+  },
+  sendFriendMessage: (friendUserId, content) =>
+    request("POST", `./api/friends/${encodeURIComponent(friendUserId)}/messages`, { content }),
+  sparFriend: (friendUserId) =>
+    request("POST", `./api/friends/${encodeURIComponent(friendUserId)}/spar`, {})
 };

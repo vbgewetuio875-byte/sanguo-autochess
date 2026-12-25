@@ -5,6 +5,7 @@ import { dateOpportunity } from "../core/affection.js";
 import { openCheckin } from "./checkin.js";
 import { openDaily } from "./daily.js";
 import { openAffection } from "./affection.js";
+import { openFriends } from "./friends.js";
 import { getPortraitUrl } from "./portraits.js";
 import { icon } from "./icons.js";
 import { playerProgress } from "../core/player.js";
@@ -14,7 +15,7 @@ import { ITEMS, TYPES, RECIPES, bonus, inventory, gearItem, CAPACITY, bagFull, s
 import { STATS, homeHeroChoices, resolveHomeHero, setHomeHero } from "../core/training.js";
 import { BONDS } from "../core/bonds.js";
 import { atlasBondText } from "./bonds.js";
-import { after } from "../api/client.js";
+import { after, api } from "../api/client.js";
 
 const icons = {
   activity: "M3 9H21V13H3ZM5 13V21H19V13M12 9V21M12 9C1 9 4 -3 12 9C20 -3 23 9 12 9Z",
@@ -26,7 +27,8 @@ const icons = {
   train: "M12 22V8M6 10L12 2L18 10M12 19Q2 20 2 10Q10 11 12 19Q22 20 22 10Q14 11 12 19",
   recruit: "M4 17L17 4L21 8L8 21ZM15 5L18 2L23 7L20 10M2 17L5 14L11 20L8 23ZM3 4H9M6 1V7M16 17H22M19 14V20",
   story: "M5 22V2M5 4C10 0 14 9 21 4V15C15 19 11 10 5 15M2 22H8",
-  affection: "M12 20L4.5 12.5C2 10 3 6 6.5 6C8.5 6 10 7.5 12 9.5C14 7.5 15.5 6 17.5 6C21 6 22 10 19.5 12.5Z"
+  affection: "M12 20L4.5 12.5C2 10 3 6 6.5 6C8.5 6 10 7.5 12 9.5C14 7.5 15.5 6 17.5 6C21 6 22 10 19.5 12.5Z",
+  friends: "M8.5 11A3.5 3.5 0 1 1 8.5 4A3.5 3.5 0 1 1 8.5 11M2.5 19.5C2.5 15.8 5.2 13.5 8.5 13.5C11.8 13.5 14.5 15.8 14.5 19.5M16 10.5A2.8 2.8 0 1 1 16 5A2.8 2.8 0 1 1 16 10.5M15 13.8C18.2 13.8 21 15.6 21 19"
 };
 const action = (key, title) => `<button data-go="${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${title}</button>`;
 const image = id => id ? (getPortraitUrl(id) || "./assets/portraits/" + id + ".png") : "./assets/story/lin.png";
@@ -254,7 +256,7 @@ export function createHome(options) {
   root.hidden = true;
   root.innerHTML = `<header><button data-go="profile" aria-label="编辑主角资料"><img alt=""><div><strong></strong><small></small></div><span>✎</span></button>
     <div class="purse"><span>银两 <b></b></span><span>元宝 <b></b></span>${meter}</div></header>
-    <div class="home-rail">${action("activity","活动")}${action("daily","每日任务")}${action("affection","红颜阁")}</div>
+    <div class="home-rail">${action("activity","活动")}${action("daily","每日任务")}${action("affection","红颜阁")}${action("friends","好友")}</div>
     <button type="button" class="home-showcase" data-home-hero aria-label="主页武将立绘，长按更换">
       <img alt="" draggable="false">
     </button>
@@ -402,11 +404,53 @@ export function createHome(options) {
     affection.classList.toggle("available", ready);
     affection.setAttribute("aria-label", ready ? "红颜阁 · 今日可约会" : "红颜阁");
   }
+  const friendsBtn = root.querySelector("[data-go=friends]");
+  const friendsApi = options.friendsApi || api;
+  function applyFriendsBadge(summary) {
+    const badge = Number(summary?.totalBadge || 0);
+    friendsBtn.classList.toggle("available", badge > 0);
+    friendsBtn.setAttribute(
+      "aria-label",
+      badge > 0 ? `好友 · 有 ${badge} 条新消息或申请` : "好友"
+    );
+  }
+  let friendsPollBusy = false;
+  async function pollFriendsSummary() {
+    if (!options.isOnline || friendsPollBusy) return;
+    friendsPollBusy = true;
+    try {
+      const summary = await friendsApi.friendsSummary();
+      applyFriendsBadge(summary);
+    } catch {
+      // ignore transient poll error
+    } finally {
+      friendsPollBusy = false;
+    }
+  }
+  function showFriends(friendUserId = null, flashMessage = "") {
+    openFriends({
+      isOnline: Boolean(options.isOnline),
+      currentUserId: options.onlineUser?.id || "",
+      initialFriendId: friendUserId,
+      initialMessage: flashMessage,
+      friendsApi,
+      onSpar: options.onSpar,
+      onBadgeChange: applyFriendsBadge
+    });
+  }
   window.addEventListener("focus",refreshActivity);
   window.addEventListener("focus", refreshDaily);
   window.addEventListener("focus", refreshAffection);
+  window.addEventListener("focus", pollFriendsSummary);
   setInterval(() => { if (!root.hidden) updateMeter(root, data(), options.now?.() ?? Date.now()); },1000);
-  setInterval(() => { if (!root.hidden) { refreshActivity(); refreshDaily(); refreshAffection(); } },10000);
+  setInterval(() => {
+    if (!root.hidden) {
+      refreshActivity();
+      refreshDaily();
+      refreshAffection();
+      pollFriendsSummary();
+    }
+  }, 10000);
   function hide() {
     root.hidden = true;
     shell.hidden = false;
@@ -424,6 +468,7 @@ export function createHome(options) {
     activity: () => openCheckin(options,refresh),
     daily: () => openDaily({ ...options, jump: key => actions[key]?.() }, refresh),
     affection: () => openAffection({ ...options, playerName: () => name }, refresh),
+    friends: () => showFriends(),
     atlas: () => collection(options, false),
     bag: () => collection(options, true),
     settings: () => settings(options)
@@ -433,8 +478,9 @@ export function createHome(options) {
     if (button) actions[button.dataset.go]();
   };
   refreshShowcase();
-  return { refresh, hide, cleanup: () => collection(options, true, true), show() {
+  return { refresh, hide, openFriends: showFriends, applyFriendsBadge, cleanup: () => collection(options, true, true), show() {
     refresh();
+    pollFriendsSummary();
     shell.hidden = true;
     root.hidden = false;
     window.scrollTo(0,0);

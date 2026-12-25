@@ -76,12 +76,12 @@
 }
 @media(max-height:560px) {
   #capital { padding-block:12px }
-  #capital .home-rail { top:max(70px,20%); gap:6px }
+  #capital .home-rail { top:64px; gap:5px }
   #capital .home-rail > button {
-    width:5.3em; min-width:68px; height:48px; min-height:46px;
-    padding:3px 5px 4px; font-size:13px;
+    width:5.3em; min-width:68px; height:45px; min-height:44px;
+    padding:2px 5px 3px; font-size:12px; gap:1px;
   }
-  #capital .home-rail > button svg { width:18px; height:18px }
+  #capital .home-rail > button svg { width:16px; height:16px }
   #capital aside { margin:4px 0; gap:4px }
   #capital aside button { width:clamp(44px,13dvh,52px); height:clamp(44px,13dvh,52px); font-size:12px; gap:1px }
   #capital nav button { height:70px; width:92px; font-size:14px; gap:4px }

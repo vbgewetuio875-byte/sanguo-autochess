@@ -13,6 +13,7 @@ import {
   registerUser
 } from "./auth.js";
 import { createGameService, serverToday } from "./game-service.js";
+import { createFriendService } from "./friend-service.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -171,7 +172,9 @@ export function createApp({
 } = {}) {
   const db = openDatabase(dbPath);
   const game = createGameService(db, { nowFn, rngFn });
+  const friends = createFriendService(db, { nowFn, rngFn });
   const checkAuthRate = createRateLimiter(authRateLimit);
+  const checkSocialRate = createRateLimiter({ windowMs: 60_000, max: 30 });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -280,6 +283,65 @@ export function createApp({
         const body = await readJsonBody(req);
         sendJson(res, 201, game.createSave(user.id, 0, body.name));
         return;
+      }
+
+      // Friend system routes (static sub-paths before :friendUserId)
+      if (pathname === "/api/friends/summary" && method === "GET") {
+        const ts = nowFn();
+        sendJson(res, 200, { ...friends.getSummary(user.id), serverNow: ts, serverToday: serverToday(ts) });
+        return;
+      }
+      if (pathname === "/api/friends/search" && method === "GET") {
+        const q = url.searchParams.get("q") || "";
+        sendJson(res, 200, friends.searchUsers(user.id, q));
+        return;
+      }
+      if (pathname === "/api/friends/request" && method === "POST") {
+        if (!checkSocialRate(`req:${user.id}`, nowFn())) {
+          throw new AuthError("操作过于频繁，请稍后再试", 429);
+        }
+        const body = await readJsonBody(req);
+        sendJson(res, 200, friends.sendRequest(user.id, body));
+        return;
+      }
+      if (pathname === "/api/friends/respond" && method === "POST") {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, friends.respondRequest(user.id, body.requestId, body.action));
+        return;
+      }
+      if (pathname === "/api/friends" && method === "GET") {
+        sendJson(res, 200, friends.listFriends(user.id));
+        return;
+      }
+      const friendMatch = /^\/api\/friends\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
+      if (friendMatch) {
+        const friendUserId = decodeURIComponent(friendMatch[1]);
+        const sub = friendMatch[2] || "";
+        if (!sub && method === "DELETE") {
+          sendJson(res, 200, friends.removeFriend(user.id, friendUserId));
+          return;
+        }
+        if (sub === "messages" && method === "GET") {
+          const afterId = Number(url.searchParams.get("afterId") || 0);
+          const limit = Number(url.searchParams.get("limit") || 60);
+          sendJson(res, 200, friends.getMessages(user.id, friendUserId, { afterId, limit }));
+          return;
+        }
+        if (sub === "messages" && method === "POST") {
+          if (!checkSocialRate(`msg:${user.id}`, nowFn())) {
+            throw new AuthError("发送过于频繁，请稍后再试", 429);
+          }
+          const body = await readJsonBody(req);
+          sendJson(res, 201, friends.sendMessage(user.id, friendUserId, body.content));
+          return;
+        }
+        if (sub === "spar" && method === "POST") {
+          if (!checkSocialRate(`spar:${user.id}`, nowFn())) {
+            throw new AuthError("切磋过于频繁，请稍后再试", 429);
+          }
+          sendJson(res, 200, friends.sparFriend(user.id, friendUserId));
+          return;
+        }
       }
 
       // Legacy save routes (single save enforced)

@@ -325,3 +325,217 @@ test("server-authoritative free draw cooldown, daily chests, and affection dates
     await srv.close();
   }
 });
+
+test("friends system: search, requests, reciprocal auto-accept, chat, spar, and remove cleanup", async () => {
+  const srv = await startTestServer();
+  try {
+    const a = srv.createClient();
+    const b = srv.createClient();
+    const c = srv.createClient();
+
+    const regA = await a.request("POST", "/api/auth/register", { username: "liubei_01", password: "password123", heroName: "刘玄德" });
+    const regB = await b.request("POST", "/api/auth/register", { username: "caocao_02", password: "password123", heroName: "曹孟德" });
+    const regC = await c.request("POST", "/api/auth/register", { username: "sunquan_03", password: "password123", heroName: "孙仲谋" });
+
+    const uidA = regA.json.user.id;
+    const uidB = regB.json.user.id;
+    const uidC = regC.json.user.id;
+    const saveA = regA.json.save.id;
+    const saveB = regB.json.save.id;
+
+    // 1) Recommended list & search (including LIKE wildcard escaping)
+    const rec = await a.request("GET", "/api/friends/search");
+    assert.equal(rec.status, 200);
+    assert.equal(rec.json.recommended, true);
+    assert.equal(rec.json.results.length, 2);
+
+    const byHero = await a.request("GET", `/api/friends/search?q=${encodeURIComponent("孟德")}`);
+    assert.equal(byHero.status, 200);
+    assert.equal(byHero.json.recommended, false);
+    assert.equal(byHero.json.results.length, 1);
+    assert.equal(byHero.json.results[0].userId, uidB);
+
+    const wild = await a.request("GET", `/api/friends/search?q=${encodeURIComponent("%")}`);
+    assert.equal(wild.status, 200);
+    assert.equal(wild.json.results.length, 0);
+
+    // 2) Cannot add self, non-friends cannot chat or spar
+    assert.equal((await a.request("POST", "/api/friends/request", { targetUserId: uidA })).status, 400);
+    assert.equal((await a.request("GET", `/api/friends/${uidB}/messages`)).status, 403);
+    assert.equal((await a.request("POST", `/api/friends/${uidB}/messages`, { content: "hi" })).status, 403);
+    assert.equal((await a.request("POST", `/api/friends/${uidB}/spar`, {})).status, 403);
+
+    // 3) Request, duplicate check, reject
+    const reqAB = await a.request("POST", "/api/friends/request", { targetUserId: uidB });
+    assert.equal(reqAB.status, 200);
+    assert.equal(reqAB.json.status, "pending");
+    assert.equal((await a.request("POST", "/api/friends/request", { targetUserId: uidB })).status, 409);
+
+    const sumB = await b.request("GET", "/api/friends/summary");
+    assert.equal(sumB.json.incomingCount, 1);
+    assert.equal(sumB.json.totalBadge, 1);
+
+    // A cannot respond to their own outgoing request
+    assert.equal(
+      (await a.request("POST", "/api/friends/respond", { requestId: reqAB.json.requestId, action: "accept" })).status,
+      404
+    );
+
+    // B rejects, then A sends again and B accepts
+    const rej = await b.request("POST", "/api/friends/respond", {
+      requestId: reqAB.json.requestId,
+      action: "reject"
+    });
+    assert.equal(rej.status, 200);
+    assert.equal(rej.json.status, "rejected");
+
+    const reqAB2 = await a.request("POST", "/api/friends/request", { targetUserId: uidB });
+    assert.equal(reqAB2.json.status, "pending");
+    const acc = await b.request("POST", "/api/friends/respond", {
+      requestId: reqAB2.json.requestId,
+      action: "accept"
+    });
+    assert.equal(acc.status, 200);
+    assert.equal(acc.json.status, "accepted");
+    assert.equal((await a.request("POST", "/api/friends/request", { targetUserId: uidB })).status, 409);
+
+    // 4) Reciprocal request auto-accepts (A->C, then C->A)
+    const reqAC = await a.request("POST", "/api/friends/request", { targetUserId: uidC });
+    assert.equal(reqAC.json.status, "pending");
+    const reqCA = await c.request("POST", "/api/friends/request", { targetUserId: uidA });
+    assert.equal(reqCA.status, 200);
+    assert.equal(reqCA.json.status, "accepted");
+    assert.equal((await a.request("GET", "/api/friends")).json.friends.length, 2);
+
+    // 5) Chat send/receive, validation, unread badge, mark-read, afterId incremental fetch
+    assert.equal((await a.request("POST", `/api/friends/${uidB}/messages`, { content: "   " })).status, 400);
+    assert.equal((await a.request("POST", `/api/friends/${uidB}/messages`, { content: "x".repeat(301) })).status, 400);
+
+    const m1 = await a.request("POST", `/api/friends/${uidB}/messages`, { content: "孟德兄近来可好？" });
+    assert.equal(m1.status, 201);
+    srv.advanceMs(1000);
+    const m2 = await a.request("POST", `/api/friends/${uidB}/messages`, { content: "要不要切磋一局？" });
+    assert.equal(m2.status, 201);
+
+    const sumB2 = await b.request("GET", "/api/friends/summary");
+    assert.equal(sumB2.json.unreadCount, 2);
+    assert.equal(sumB2.json.totalBadge, 2);
+
+    // B fetches messages -> unread clears
+    const msgsB = await b.request("GET", `/api/friends/${uidA}/messages`);
+    assert.equal(msgsB.status, 200);
+    assert.equal(msgsB.json.messages.length, 2);
+    assert.equal(msgsB.json.summary.unreadCount, 0);
+
+    // Incremental fetch afterId
+    const incOnly = await b.request("GET", `/api/friends/${uidA}/messages?afterId=${m1.json.message.id}`);
+    assert.equal(incOnly.status, 200);
+    assert.equal(incOnly.json.messages.length, 1);
+    assert.equal(incOnly.json.messages[0].content, "要不要切磋一局？");
+
+    // 6) Spar validation when formations are empty
+    assert.equal((await a.request("POST", `/api/friends/${uidB}/spar`, {})).status, 400);
+
+    // Seed owned heroes & gear into DB for A and B to test full battle + bonds + zero stamina cost
+    const trainingA = {
+      owned: ["guanyu", "liubei", "zhangfei"],
+      gear: { weapon3: { level: 5, owner: "guanyu", serial: 1 } },
+      discovered: ["weapon3"],
+      ranks: {
+        guanyu: { level: 10, skill: 3, tier: 1 },
+        liubei: { level: 8, skill: 2, tier: 0 },
+        zhangfei: { level: 8, skill: 2, tier: 0 }
+      },
+      stamina: { value: 120, at: Date.parse("2026-12-24T04:00:00Z") },
+      yuanbao: 500,
+      silver: 1000
+    };
+    const formationA = {
+      version: 2,
+      seed: 2026,
+      formation: {
+        starters: [
+          { mainId: "guanyu", deputyIds: [] },
+          { mainId: "liubei", deputyIds: [] },
+          { mainId: "zhangfei", deputyIds: [] }
+        ],
+        reserves: []
+      },
+      assist: Array(8).fill(null)
+    };
+    srv.app.db.prepare("UPDATE saves SET training_json = ?, formation_json = ? WHERE id = ?").run(
+      JSON.stringify(trainingA),
+      JSON.stringify(formationA),
+      saveA
+    );
+
+    // Friend B still empty -> blocked
+    const sparNoEnemy = await a.request("POST", `/api/friends/${uidB}/spar`, {});
+    assert.equal(sparNoEnemy.status, 400);
+
+    const trainingB = {
+      owned: ["caocao", "dianwei"],
+      gear: {},
+      discovered: [],
+      ranks: {
+        caocao: { level: 10, skill: 3, tier: 0 },
+        dianwei: { level: 9, skill: 2, tier: 0 }
+      },
+      stamina: { value: 90, at: Date.parse("2026-12-24T04:00:00Z") },
+      yuanbao: 300,
+      silver: 800
+    };
+    const formationB = {
+      version: 2,
+      seed: 2026,
+      formation: {
+        starters: [
+          { mainId: "caocao", deputyIds: [] },
+          { mainId: "dianwei", deputyIds: [] },
+          { mainId: null, deputyIds: [] }
+        ],
+        reserves: []
+      },
+      assist: Array(8).fill(null)
+    };
+    srv.app.db.prepare("UPDATE saves SET training_json = ?, formation_json = ? WHERE id = ?").run(
+      JSON.stringify(trainingB),
+      JSON.stringify(formationB),
+      saveB
+    );
+
+    const spar = await a.request("POST", `/api/friends/${uidB}/spar`, {});
+    assert.equal(spar.status, 200);
+    assert.ok(["player", "enemy", "draw"].includes(spar.json.result.winner));
+    assert.ok(spar.json.result.events.length > 0);
+
+    // Verify bond bonus applied for BOTH player (guanyu Taoyuan +15% HP) and enemy (caocao)
+    const startEvent = spar.json.result.events.find((e) => e.type === "battle_start");
+    const guanyuUnit = startEvent.units.find((u) => u.heroId === "guanyu");
+    assert.ok(guanyuUnit.maxHp > 1400, `Expected Taoyuan bond +15% HP on guanyu, got ${guanyuUnit.maxHp}`);
+    assert.ok(guanyuUnit.gearNames.includes("青龙偃月刀"));
+
+    // Verify zero stamina/currency mutation on both sides
+    const afterA = await a.request("GET", "/api/save");
+    const afterB = await b.request("GET", "/api/save");
+    assert.equal(afterA.json.save.training.stamina.value, 120);
+    assert.equal(afterA.json.save.training.yuanbao, 500);
+    assert.equal(afterB.json.save.training.stamina.value, 90);
+    assert.equal(afterB.json.save.training.yuanbao, 300);
+
+    // Verify spar record message inserted into chat
+    const msgsAfterSpar = await b.request("GET", `/api/friends/${uidA}/messages`);
+    const sparMsg = msgsAfterSpar.json.messages.find((m) => m.kind === "spar");
+    assert.ok(sparMsg, "Expected spar result message in friend chat");
+    assert.match(sparMsg.content, /刘玄德 向 曹孟德 发起切磋/);
+
+    // 7) Remove friend clears friendship and messages
+    const del = await a.request("DELETE", `/api/friends/${uidB}`);
+    assert.equal(del.status, 200);
+    assert.equal((await a.request("DELETE", `/api/friends/${uidB}`)).status, 404);
+    assert.equal((await a.request("GET", `/api/friends/${uidB}/messages`)).status, 403);
+    assert.equal((await a.request("GET", "/api/friends")).json.friends.length, 1);
+  } finally {
+    await srv.close();
+  }
+});

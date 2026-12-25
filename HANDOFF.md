@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-25] Antigravity 联网好友系统（加好友、聊天、切磋）与自动推送 GitHub
+
+- **数据库与后端（`server/db.js`, `server/friend-service.js`, `server/game-service.js`, `server/app.js`）**：无损新增 `friend_requests`、`friendships`（规范化 `user_a < user_b`）、`friend_messages` 表与索引。新增 `/api/friends/*` 接口：活跃玩家推荐与防通配符搜索、申请/同意/拒绝/双向互发自动成为好友、解除好友并清空消息、一对一聊天（1～300 字、已读清零、`afterId` 增量拉取、限流）、好友切磋（复用 `trainingMap` + `battleRoster` + `runBattle`，双方等级/装备特效/缘分全生效，零体力/零次数/零奖励改动，并自动写入 `kind='spar'` 战果记录）。`src/core/*` 保持零改动。
+- **前端界面与串联（`src/api/client.js`, `src/ui/friends.js`, `styles/friends.css`, `src/ui/home.js`, `styles/home.css`, `src/ui/prologue.js`, `src/main.js`, `index.html`）**：主页左侧 `.home-rail` 新增「好友」入口与未读/申请红点提醒；固定 DOM 骨架配合 3 秒增量轮询保持聊天输入框焦点与输入法稳定；好友切磋结束后支持「返回好友」与「再战一次」并隐藏「下一关」；离线模式弹出友好联网提示。短横屏调整 `.home-rail` 四钮尺寸与间距。
+- **规范与自动化**：按用户要求在 `AGENTS.md` 固化「每次更新开发、测试与 GCE 部署完成后自动提交并推送 GitHub `main`」规则，同步更新 `GAME_DESIGN.md`、`TASKS.md` 与 `HANDOFF.md`。
+- **验证结果**：`git diff --exit-code -- src/core/` 零差异；后端 `npm run test:server` **5/5** 全通；无头 Chrome `tests/test-runner.html` **405/405** 全通、透明 PNG **52/52** 通过；`1280×800`、`844×390`、`390×844` 三视口四钮均 `>= 44×44px`、零重叠、零横向溢出；双账号联网 E2E（注册→布阵→搜人加好友→同意→双向聊天→切磋结算→战果入聊天记录）零控制台报错。
+- **基础设施与 GitHub 推送**：已将 `game-server-hk`（`asia-east2`）公网 IP `34.92.129.67` 原地升级为固定静态外部 IP（`game-server-hk-ip`，`PREMIUM`，`IN_USE`，零停机保持原地址），创建项目绑定 `vbgewetuio875-byte/sanguo-autochess` 并自动推送至 GitHub `origin/main`。
+
 ## [2026-12-24] Antigravity 联网化阶段一+二（账号云存档 + 服务端权威结算）部署至 GCE
 
 - **新增零依赖后端（`server/`）**：采用 Node.js 22 原生 `http` + `crypto` + 内置 `node:sqlite`（WAL 模式），直接同构复用 `src/core/*` 纯逻辑模块（`src/core/*` 零改动）。实现 `scrypt` 密码哈希与 `HttpOnly` 会话 Cookie、账号限流、每账号单云端存档（`GET/POST /api/save`，注册时支持直接带主角姓名建档）与跨用户隔离，以及全量服务端权威结算接口（战斗开始/结束/认输/重连退体力、招募保底与 24h 冷却、武将养成/觉醒/装备穿戴强化合成与分解、七日签到、每日任务宝箱、红颜阁赠礼/换图/约会与序章引导状态机），全量采用服务端北京时间与 `crypto` 随机数。

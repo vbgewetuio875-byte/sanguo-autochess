@@ -85,7 +85,7 @@ function checksum(payload) {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-function defaultFormationBlob() {
+export function defaultFormationBlob() {
   return {
     version: 2,
     seed: DEFAULT_SEED,
@@ -94,7 +94,7 @@ function defaultFormationBlob() {
   };
 }
 
-function parseJsonSafe(raw, fallback) {
+export function parseJsonSafe(raw, fallback) {
   if (!raw) return fallback;
   try {
     return JSON.parse(raw);
@@ -103,7 +103,7 @@ function parseJsonSafe(raw, fallback) {
   }
 }
 
-function sanitizeFormationForTraining(rawFormationBlob, training) {
+export function sanitizeFormationForTraining(rawFormationBlob, training) {
   const blob = rawFormationBlob && typeof rawFormationBlob === "object"
     ? rawFormationBlob
     : defaultFormationBlob();
