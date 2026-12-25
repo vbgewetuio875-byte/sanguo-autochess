@@ -6,10 +6,10 @@
 
 ## [2026-12-24] Antigravity 联网化阶段一+二（账号云存档 + 服务端权威结算）部署至 GCE
 
-- **新增零依赖后端（`server/`）**：采用 Node.js 22 原生 `http` + `crypto` + 内置 `node:sqlite`（WAL 模式），直接同构复用 `src/core/*` 纯逻辑模块（`src/core/*` 零改动）。实现 `scrypt` 密码哈希与 `HttpOnly` 会话 Cookie、账号限流、每账号 3 格云端存档与跨用户隔离，以及全量服务端权威结算接口（战斗开始/结束/认输/重连退体力、招募保底与 24h 冷却、武将养成/觉醒/装备穿戴强化合成与分解、七日签到、每日任务宝箱、红颜阁赠礼/换图/约会与序章引导状态机），全量采用服务端北京时间与 `crypto` 随机数。
-- **前端联网接入与离线兼容（`src/api/client.js`, `src/ui/*`, `src/main.js`, `styles/main.css`, `index.html`）**：启动自动探测 `/api/health`，在线时展示「联网服」注册/登录与云端三档存档，并通过服务端时间偏移同步体力与免费抽倒计时；离线/静态打开时完整回退原本地存档模式，零破坏。
+- **新增零依赖后端（`server/`）**：采用 Node.js 22 原生 `http` + `crypto` + 内置 `node:sqlite`（WAL 模式），直接同构复用 `src/core/*` 纯逻辑模块（`src/core/*` 零改动）。实现 `scrypt` 密码哈希与 `HttpOnly` 会话 Cookie、账号限流、每账号单云端存档（`GET/POST /api/save`，注册时支持直接带主角姓名建档）与跨用户隔离，以及全量服务端权威结算接口（战斗开始/结束/认输/重连退体力、招募保底与 24h 冷却、武将养成/觉醒/装备穿戴强化合成与分解、七日签到、每日任务宝箱、红颜阁赠礼/换图/约会与序章引导状态机），全量采用服务端北京时间与 `crypto` 随机数。
+- **前端联网接入与离线兼容（`src/api/client.js`, `src/ui/*`, `src/main.js`, `styles/main.css`, `index.html`）**：启动自动探测 `/api/health`，在线时跳过选档界面，登录或注册后直接进入游戏，并通过服务端时间偏移同步体力与免费抽倒计时；设置页移除返回存档位按钮，提供导出备份与退出账号登录；离线/静态打开时完整回退原本地三存档模式，零破坏。
 - **部署配置（`deploy/sanguo.service`, `deploy/nginx-sanguo.conf`）**：部署至 Google Cloud `gen-lang-client-0751484743` / `game-server-hk`（`asia-east2-a`，Debian 12，公网 `http://34.92.129.67`），SQLite 数据持久化在 `/var/lib/sanguo-autochess/sanguo.db`，Nginx 屏蔽 `server/`、`data/`、`.git/` 等敏感路径。
-- **验证结果**：Node 后端测试 `4/4` 全通（含防重放/防伪造结算/跨用户隔离/冷却与跨日校验）；无头 Chrome 跑完 `tests/test-runner.html` **403/403 全通**、透明立绘 **52/52** 通过；端到端实测联网注册、新建云端存档、序章加载与刷新保持登录状态，零控制台报错。
+- **验证结果**：Node 后端测试 `4/4` 全通（含每账号单存档限制/防重放/防伪造结算/跨用户隔离/冷却与跨日校验）；无头 Chrome 跑完 `tests/test-runner.html` **403/403 全通**、透明立绘 **52/52** 通过；端到端实测注册直进序章、刷新免选档直进游戏，零控制台报错。
 
 ## [2026-12-19] Codex 九将、卖血与红颜阁
 

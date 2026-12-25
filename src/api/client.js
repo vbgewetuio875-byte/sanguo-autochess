@@ -76,10 +76,13 @@ export async function detectOnlineMode() {
 
 export const api = {
   me: () => request("GET", "./api/auth/me"),
-  register: (username, password) => request("POST", "./api/auth/register", { username, password }),
+  register: (username, password, heroName = "") =>
+    request("POST", "./api/auth/register", { username, password, heroName }),
   login: (username, password) => request("POST", "./api/auth/login", { username, password }),
   logout: () => request("POST", "./api/auth/logout", {}),
 
+  getSave: () => request("GET", "./api/save"),
+  createPrimarySave: (name) => request("POST", "./api/save", { name }),
   listSaves: () => request("GET", "./api/saves"),
   createSave: (slotIndex, name) => request("POST", "./api/saves", { slotIndex, name }),
   openSave: (saveId) => request("GET", `./api/saves/${encodeURIComponent(saveId)}`),

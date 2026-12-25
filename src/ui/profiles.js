@@ -152,11 +152,70 @@ export function selectProfile(start, resume) {
     listLocal();
   }
 
-  // ===== 联网云存档与服务端权威模式 =====
+  // ===== 联网云存档与服务端权威模式（每账号单存档，直进游戏） =====
   function startOnlineMode() {
-    d.setAttribute("aria-label", "云端账号与存档");
+    d.setAttribute("aria-label", "云端账号登录");
     let currentUser = null;
     let authMode = "login";
+
+    function enterCloud(save, fresh = false) {
+      d.close();
+      d.remove();
+      start(save.name, null, save.avatar || "", fresh, save.id, {
+        online: true,
+        user: currentUser,
+        save
+      });
+    }
+
+    function showCreateHero() {
+      currentBack = () => {};
+      d.innerHTML = `<header><h2>创建主角</h2><span class="online-badge">联网服</span></header>
+        <div class="auth-bar"><span>当前账号：<strong></strong></span><button type="button" data-logout>退出登录</button></div>
+        <form style="margin-top:12px">
+          <label>主角姓名<input name="hero" required autocomplete="off" maxlength="12" placeholder="请输入 1 至 12 个字符"></label>
+          <p role="alert"></p>
+          <div><button type="submit" class="begin">进入序章</button></div>
+        </form>
+        <footer>每个账号拥有独立云端进度，换设备登录同一账号即可继续游戏。</footer>`;
+      d.querySelector(".auth-bar strong").textContent = currentUser?.username || "";
+      d.querySelector("[data-logout]").onclick = async () => {
+        try { await api.logout(); } catch { /* ignore */ }
+        currentUser = null;
+        showAuth("已退出登录，请重新登录账号。");
+      };
+      d.querySelector("input[name=hero]")?.focus();
+      d.querySelector("form").onsubmit = async e => {
+        e.preventDefault();
+        const btn = d.querySelector("[type=submit]");
+        btn.disabled = true;
+        report({ message: "" });
+        try {
+          const res = await api.createPrimarySave(d.querySelector("input[name=hero]").value);
+          enterCloud(res.save, true);
+        } catch (error) {
+          btn.disabled = false;
+          report(error);
+        }
+      };
+    }
+
+    async function loadAndEnter() {
+      d.innerHTML = `<header><h2>三国红颜录</h2><span class="online-badge">联网服</span></header>
+        <p style="margin:18px 0">正在读取云端进度…</p><p role="alert"></p>`;
+      try {
+        const res = await api.getSave();
+        if (res.save) return enterCloud(res.save, false);
+        showCreateHero();
+      } catch (error) {
+        if (error?.status === 401) {
+          currentUser = null;
+          showAuth("登录状态已过期，请重新登录。");
+          return;
+        }
+        showAuth(error?.message || "读取云端进度失败，请重试。");
+      }
+    }
 
     function showAuth(notice = "") {
       currentBack = () => {};
@@ -170,10 +229,11 @@ export function selectProfile(start, resume) {
           <label>账号<input name="username" required autocomplete="username" minlength="3" maxlength="20" placeholder="3 至 20 位中英文、数字或下划线"></label>
           <label>密码<input name="password" type="password" required autocomplete="${isReg ? "new-password" : "current-password"}" minlength="6" maxlength="72" placeholder="至少 6 位密码"></label>
           ${isReg ? '<label>确认密码<input name="confirm" type="password" required autocomplete="new-password" minlength="6" maxlength="72" placeholder="再次输入密码"></label>' : ""}
+          ${isReg ? '<label>主角姓名<input name="hero" required autocomplete="off" maxlength="12" placeholder="请输入 1 至 12 个字符"></label>' : ""}
           <p role="alert"></p>
-          <div><button type="submit" class="begin">${isReg ? "注册并进入" : "登录游戏"}</button></div>
+          <div><button type="submit" class="begin">${isReg ? "注册并进入游戏" : "登录并进入游戏"}</button></div>
         </form>
-        <footer>${notice || "云端权威存档模式：支持手机与电脑跨设备同步进度，所有战斗、招募与奖励由服务器实时结算。"}</footer>`;
+        <footer>${notice || "每账号独立云端进度，登录后直接进入游戏；所有战斗、招募与奖励由服务器实时结算。"}</footer>`;
 
       d.querySelectorAll("[data-auth-tab]").forEach(btn => {
         btn.onclick = () => {
@@ -188,146 +248,33 @@ export function selectProfile(start, resume) {
         const submitBtn = form.querySelector("[type=submit]");
         const username = form.elements.username.value;
         const password = form.elements.password.value;
+        const heroName = isReg ? form.elements.hero.value.trim() : "";
         if (isReg && password !== form.elements.confirm.value) {
           report(new Error("两次输入的密码不一致"));
+          return;
+        }
+        if (isReg && (!heroName || [...heroName].length > 12)) {
+          report(new Error("请输入 1 至 12 个字符的主角姓名"));
           return;
         }
         submitBtn.disabled = true;
         report({ message: "" });
         try {
-          const res = isReg
-            ? await api.register(username, password)
-            : await api.login(username, password);
-          currentUser = res.user;
-          await listCloud();
+          if (isReg) {
+            const res = await api.register(username, password, heroName);
+            currentUser = res.user;
+            if (res.save) return enterCloud(res.save, true);
+            await loadAndEnter();
+          } else {
+            const res = await api.login(username, password);
+            currentUser = res.user;
+            await loadAndEnter();
+          }
         } catch (error) {
           submitBtn.disabled = false;
           report(error);
         }
       };
-    }
-
-    function enterCloud(save, fresh = false) {
-      d.close();
-      d.remove();
-      start(save.name, null, save.avatar || "", fresh, save.id, {
-        online: true,
-        user: currentUser,
-        save
-      });
-    }
-
-    function editCloud(index, slot) {
-      currentBack = listCloud;
-      d.innerHTML = `<form>
-        <h2>${slot ? "删除云端存档" : "新建云端存档"} · 其${"一二三"[index]}</h2>
-        ${slot ? '<p>确认删除云端存档「<b></b>」的全部进度？删除后无法恢复。</p>' :
-          '<label>主角姓名<input name="hero" required autocomplete="off" maxlength="12" placeholder="请输入 1 至 12 个字符"></label>'}
-        <p role="alert"></p>
-        <div><button type="button">取消</button>
-        <button type="submit" class="${slot ? "erase" : "begin"}">${slot ? "确认删除" : "进入序章"}</button></div>
-      </form>`;
-      if (slot) d.querySelector("b").textContent = slot.name;
-      d.querySelector("[type=button]").onclick = listCloud;
-      d.querySelector("input, button").focus();
-      d.querySelector("form").onsubmit = async e => {
-        e.preventDefault();
-        const btn = d.querySelector("[type=submit]");
-        btn.disabled = true;
-        try {
-          if (slot) {
-            await api.deleteSave(slot.id);
-            await listCloud();
-          } else {
-            const res = await api.createSave(index, d.querySelector("input").value);
-            enterCloud(res.save, true);
-          }
-        } catch (error) {
-          btn.disabled = false;
-          report(error);
-        }
-      };
-    }
-
-    async function downloadCloud(slot) {
-      try {
-        const data = await api.exportSave(slot.id);
-        const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
-        const filename = "三国红颜录-" + slot.name.replace(/[^\p{L}\p{N}_-]/gu, "_") + "-" + stamp + ".json";
-        triggerDownload(d, filename, JSON.stringify(data));
-        const footer = d.querySelector("footer");
-        if (footer) footer.textContent = "已导出云端备份 JSON 文件。";
-      } catch (error) {
-        report(error);
-      }
-    }
-
-    async function listCloud() {
-      currentBack = listCloud;
-      d.innerHTML = `<header><h2>三国红颜录</h2><span class="online-badge">云端存档</span></header>
-        <div class="auth-bar"><span>当前账号：<strong></strong></span><button type="button" data-logout>退出登录</button></div>
-        <div class="slots"><p>正在读取云端存档…</p></div>
-        <footer></footer><p role="alert"></p>`;
-      d.querySelector(".auth-bar strong").textContent = currentUser?.username || "";
-      d.querySelector("[data-logout]").onclick = async () => {
-        try { await api.logout(); } catch { /* ignore */ }
-        currentUser = null;
-        showAuth("已退出登录，请重新登录账号。");
-      };
-      try {
-        const { slots } = await api.listSaves();
-        const resumeSlot = resume ? slots.find(s => s && s.id === resume) : null;
-        resume = null;
-        if (resumeSlot) {
-          const opened = await api.openSave(resumeSlot.id);
-          return enterCloud(opened.save, false);
-        }
-        const slotsEl = d.querySelector(".slots");
-        slotsEl.innerHTML = "";
-        slots.forEach((slot, i) => {
-          const row = document.createElement("div");
-          row.innerHTML = `<small>其${"一二三"[i]}</small><b></b>
-            <button class="begin">${slot ? "继续游戏" : "新建存档"}</button>
-            ${slot ? '<button class="export-save">导出</button><button class="erase">删除</button>' : ""}`;
-          const b = row.querySelector("b");
-          if (slot) {
-            b.textContent = slot.name;
-            const meta = document.createElement("span");
-            meta.className = "slot-meta";
-            meta.textContent = `${slot.playerLabel} · 通关 ${slot.clearedCount} · 武将 ${slot.ownedCount}`;
-            b.append(meta);
-          } else {
-            b.textContent = "空存档";
-          }
-          row.querySelector(".begin").onclick = async e => {
-            if (!slot) return editCloud(i, null);
-            const btn = e.currentTarget;
-            btn.disabled = true;
-            try {
-              const opened = await api.openSave(slot.id);
-              enterCloud(opened.save, false);
-            } catch (error) {
-              btn.disabled = false;
-              report(error);
-            }
-          };
-          if (slot) {
-            row.querySelector(".export-save").onclick = () => downloadCloud(slot);
-            row.querySelector(".erase").onclick = () => editCloud(i, slot);
-          }
-          slotsEl.append(row);
-        });
-        d.querySelector("footer").textContent =
-          "联网权威模式：所有进度实时保存在云端服务器，换设备登录同一账号即可继续游戏。";
-        d.querySelector(".begin")?.focus();
-      } catch (error) {
-        if (error?.status === 401) {
-          currentUser = null;
-          showAuth("登录状态已过期，请重新登录。");
-          return;
-        }
-        report(error);
-      }
     }
 
     (async () => {
@@ -336,7 +283,7 @@ export function selectProfile(start, resume) {
       try {
         const res = await api.me();
         currentUser = res.user;
-        await listCloud();
+        await loadAndEnter();
       } catch {
         showAuth();
       }

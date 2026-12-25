@@ -16,7 +16,7 @@ const lines = [
   ["诸葛亮", "来不及细说了！退到我身后，我用火计逼退他们！", "sage"]
 ];
 
-export function showPrologue(start, cleared, attemptsLeft, playerName = "林川", exit, required = false) {
+export function showPrologue(start, cleared, attemptsLeft, playerName = "林川", exit, required = false, exitLabel = null) {
   const d = document.createElement("dialog");
   d.className = "story";
   d.setAttribute("aria-label", "序章第一关 · 陌路初逢");
@@ -33,7 +33,7 @@ export function showPrologue(start, cleared, attemptsLeft, playerName = "林川"
     const button = last ? (left ? "开始战斗" : "今日已达上限") : "继续　›";
     d.innerHTML = `
       <header><div><small>序章　·　第一关 ${cleared ? "　已通关" : ""}</small><h2>陌路初逢</h2></div>
-        <button data-exit>${required ? "返回存档" : "返回首页"}</button></header>
+        <button data-exit>${exitLabel || (required ? "返回存档" : "返回首页")}</button></header>
       <img class="actor left ${name === "林川" ? "" : "quiet"}" src="./assets/story/lin.png" alt="林川">
         ${scene === "road" ? "" : `<img class="actor right ${name === "林川" ? "quiet" : ""}" src="${scene === "yellow" ? "./assets/story/yellow.png" : "./assets/portraits/zhugeliang.png"}" alt="${scene === "yellow" ? "黄巾兵" : "诸葛亮"}">`}
       <section class="speech" aria-live="polite">

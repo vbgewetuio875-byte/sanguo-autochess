@@ -196,14 +196,15 @@ function edit(name, avatar, heroes, save) {
   };
 }
 
-function settings({sfx, soundChanged, profileId, onlineUser, onLogout}) {
+function settings({sfx, soundChanged, profileId, onlineUser, onLogout, onExport}) {
   const d = modal("设置");
   const main = d.querySelector("main");
   const state = sfx.getState();
   main.innerHTML = `${onlineUser ? `<p>当前云端账号：<b></b></p>` : ""}
     <p>屏幕方向</p><nav><button value="landscape">横屏</button><button value="portrait">竖屏</button><button value="auto">自动</button></nav>
     <small role="status"></small><label>音量 <b></b><input type="range" min="0" max="100"></label>
-    <button data-slots>返回存档界面</button>
+    ${onlineUser ? "" : `<button data-slots>返回存档界面</button>`}
+    ${onlineUser && onExport ? `<button data-export>导出存档备份</button>` : ""}
     ${onlineUser && onLogout ? `<button data-logout>退出账号登录</button>` : ""}`;
   if (onlineUser) main.querySelector("p b").textContent = onlineUser.username;
   const slider = main.querySelector("input");
@@ -216,7 +217,19 @@ function settings({sfx, soundChanged, profileId, onlineUser, onLogout}) {
     soundChanged();
     showVolume();
   };
-  main.querySelector("[data-slots]").onclick = () => location.reload();
+  const slotsBtn = main.querySelector("[data-slots]");
+  if (slotsBtn) slotsBtn.onclick = () => location.reload();
+  const exportBtn = main.querySelector("[data-export]");
+  if (exportBtn) {
+    exportBtn.onclick = () => {
+      exportBtn.disabled = true;
+      after(onExport(), msg => {
+        if (!d.isConnected) return;
+        exportBtn.disabled = false;
+        main.querySelector("[role=status]").textContent = msg || "已导出存档备份。";
+      });
+    };
+  }
   const logoutBtn = main.querySelector("[data-logout]");
   if (logoutBtn) logoutBtn.onclick = () => { logoutBtn.disabled = true; onLogout(); };
   const buttons = main.querySelectorAll("nav button");

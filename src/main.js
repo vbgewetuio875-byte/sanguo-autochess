@@ -14,7 +14,7 @@ import { staminaAt } from "./core/stamina.js";
 import { nextStage, staminaCost, PROLOGUE, BOSS, CH1_BOSS, CH1_ROUTE, CH1_HARD_ROUTE, hasLoot, beginStage, remaining, settleBattle } from "./core/stages.js";
 import { equip, enhance, gearItem, bagFull, synthesize, salvage, BRONZE, TYPES } from "./core/equipment.js";
 import { firstEncounter, chapterEncounter } from "./core/prologue.js";
-import { showPrologue, showResult } from "./ui/prologue.js?v=results1";
+import { showPrologue, showResult } from "./ui/prologue.js?v=online2";
 import { trainingMap, upgrade, trainLuzhi, prepareElite } from "./core/training.js";
 import { loadTraining, saveTraining } from "./storage/training.js";
 import { openTraining } from "./ui/training.js";
@@ -666,15 +666,40 @@ function bootstrapApp(name, storage, avatar, _fresh, profileId, onlineCtx = null
     showMode("battle", storyKey);
     playback.loadBattle(storyResult, true);
   }
-  const firstStage = () => showPrologue(fightFirst, training.prologueCleared, () => remaining(training, PROLOGUE, today()), name,
-    () => training.guide === "first" ? location.reload() : home.show(), training.guide === "first");
+  const onlineLogout = async () => {
+    try { await api.logout(); } catch { /* ignore */ }
+    location.reload();
+  };
+  const firstStage = () => showPrologue(
+    fightFirst,
+    training.prologueCleared,
+    () => remaining(training, PROLOGUE, today()),
+    name,
+    () => training.guide === "first" ? (isOnline ? onlineLogout() : location.reload()) : home.show(),
+    training.guide === "first",
+    isOnline && training.guide === "first" ? "退出登录" : null
+  );
   if (training.prologueCleared) entry.textContent = "序章 · 初临三国";
 
   const onlineHomeExtras = isOnline ? {
     onlineUser: onlineCtx.user,
-    onLogout: async () => {
-      try { await api.logout(); } catch { /* ignore */ }
-      location.reload();
+    onLogout: onlineLogout,
+    onExport: async () => {
+      try {
+        const data = await api.exportSave(profileId);
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+        const link = document.createElement("a");
+        const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+        link.href = url;
+        link.download = "三国红颜录-" + name.replace(/[^\p{L}\p{N}_-]/gu, "_") + "-" + stamp + ".json";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return "已请求下载云端存档备份 JSON。";
+      } catch (err) {
+        return err?.message || "导出失败，请稍后重试。";
+      }
     },
     setHomeHero: heroId => api.setHomeHero(profileId, heroId).then(
       res => { syncTraining(res.training); return true; },

@@ -211,12 +211,20 @@ export function createApp({
           throw new AuthError("请求过于频繁，请稍后再试", 429);
         }
         const body = await readJsonBody(req);
+        const heroName = typeof body.heroName === "string" ? body.heroName.trim() : "";
+        if (heroName && [...heroName].length > 12) {
+          throw new AuthError("请输入 1 至 12 个字符的主角姓名", 400);
+        }
         const result = registerUser(db, body.username, body.password, nowFn());
+        let save = null;
+        if (heroName) {
+          save = game.createSave(result.user.id, 0, heroName).save;
+        }
         const ts = nowFn();
         sendJson(
           res,
           201,
-          { user: result.user, serverNow: ts, serverToday: serverToday(ts) },
+          { user: result.user, save, serverNow: ts, serverToday: serverToday(ts) },
           { "Set-Cookie": buildSessionCookie(result.token, req) }
         );
         return;
@@ -262,7 +270,19 @@ export function createApp({
         return;
       }
 
-      // Cloud save slot management
+      // Single cloud save per account
+      if (pathname === "/api/save" && method === "GET") {
+        sendJson(res, 200, game.getPrimarySave(user.id));
+        return;
+      }
+
+      if (pathname === "/api/save" && method === "POST") {
+        const body = await readJsonBody(req);
+        sendJson(res, 201, game.createSave(user.id, 0, body.name));
+        return;
+      }
+
+      // Legacy save routes (single save enforced)
       if (pathname === "/api/saves" && method === "GET") {
         sendJson(res, 200, game.listSaves(user.id));
         return;
@@ -270,7 +290,7 @@ export function createApp({
 
       if (pathname === "/api/saves" && method === "POST") {
         const body = await readJsonBody(req);
-        sendJson(res, 201, game.createSave(user.id, body.slotIndex, body.name));
+        sendJson(res, 201, game.createSave(user.id, body.slotIndex ?? 0, body.name));
         return;
       }
 

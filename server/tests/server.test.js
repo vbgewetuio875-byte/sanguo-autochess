@@ -93,13 +93,20 @@ test("auth lifecycle, session cookies, and cross-user isolation", async () => {
     // Unauthenticated rejected
     assert.equal((await alice.request("GET", "/api/saves")).status, 401);
 
-    // Register Alice
+    // Register Alice with heroName -> creates sole save in one step
     const reg = await alice.request("POST", "/api/auth/register", {
       username: "alice_sg",
-      password: "password123"
+      password: "password123",
+      heroName: "林川"
     });
     assert.equal(reg.status, 201);
     assert.equal(reg.json.user.username, "alice_sg");
+    assert.equal(reg.json.save.name, "林川");
+    const saveId = reg.json.save.id;
+
+    // Second save creation rejected (single save per account)
+    assert.equal((await alice.request("POST", "/api/save", { name: "副号" })).status, 409);
+    assert.equal((await alice.request("POST", "/api/saves", { slotIndex: 1, name: "副号" })).status, 400);
 
     // Duplicate registration rejected
     const dup = await bob.request("POST", "/api/auth/register", {
@@ -113,16 +120,18 @@ test("auth lifecycle, session cookies, and cross-user isolation", async () => {
     assert.equal(me.status, 200);
     assert.equal(me.json.user.username, "alice_sg");
 
-    // Create save for Alice
-    const created = await alice.request("POST", "/api/saves", { slotIndex: 0, name: "林川" });
-    assert.equal(created.status, 201);
-    const saveId = created.json.save.id;
+    // GET /api/save returns Alice's sole save directly
+    const primary = await alice.request("GET", "/api/save");
+    assert.equal(primary.status, 200);
+    assert.equal(primary.json.save.id, saveId);
+    assert.equal(primary.json.save.name, "林川");
 
     // Register Bob and verify Bob cannot access or delete Alice's save
     await bob.request("POST", "/api/auth/register", {
       username: "bob_sg",
       password: "password123"
     });
+    assert.equal((await bob.request("GET", "/api/save")).json.save, null);
     assert.equal((await bob.request("GET", `/api/saves/${saveId}`)).status, 404);
     assert.equal((await bob.request("DELETE", `/api/saves/${saveId}`)).status, 404);
 
@@ -140,8 +149,8 @@ test("auth lifecycle, session cookies, and cross-user isolation", async () => {
       password: "password123"
     });
     assert.equal(login.status, 200);
-    const list = await alice.request("GET", "/api/saves");
-    assert.equal(list.json.slots[0].name, "林川");
+    const afterLogin = await alice.request("GET", "/api/save");
+    assert.equal(afterLogin.json.save.name, "林川");
   } finally {
     await srv.close();
   }

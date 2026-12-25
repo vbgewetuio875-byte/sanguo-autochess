@@ -207,17 +207,17 @@ export function createGameService(db, { nowFn = () => Date.now(), rngFn = crypto
   }
 
   function createSave(userId, slotIndex, nameInput) {
-    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex > 2) {
-      throw new AuthError("无效存档位", 400);
+    if (slotIndex !== 0) {
+      throw new AuthError("每个账号仅支持一个云端存档", 400);
     }
     const name = validateSaveName(nameInput);
     const ts = now();
     const day = today(ts);
     return withTransaction(db, () => {
       const existing = db
-        .prepare("SELECT id FROM saves WHERE user_id = ? AND slot_index = ?")
-        .get(userId, slotIndex);
-      if (existing) throw new AuthError("该位置已有存档，请先删除旧档", 409);
+        .prepare("SELECT id FROM saves WHERE user_id = ? LIMIT 1")
+        .get(userId);
+      if (existing) throw new AuthError("该账号已有存档", 409);
 
       const id = crypto.randomUUID();
       const training = rollDays(
@@ -236,11 +236,10 @@ export function createGameService(db, { nowFn = () => Date.now(), rngFn = crypto
           id, user_id, slot_index, name, avatar,
           training_json, formation_json, pending_battle_json, pending_date_json,
           created_at, updated_at
-        ) VALUES (?, ?, ?, ?, '', ?, ?, NULL, NULL, ?, ?)`
+        ) VALUES (?, ?, 0, ?, '', ?, ?, NULL, NULL, ?, ?)`
       ).run(
         id,
         userId,
-        slotIndex,
         name,
         JSON.stringify(training),
         JSON.stringify(formationBlob),
@@ -250,7 +249,7 @@ export function createGameService(db, { nowFn = () => Date.now(), rngFn = crypto
       return {
         save: {
           id,
-          slotIndex,
+          slotIndex: 0,
           name,
           avatar: "",
           training,
@@ -260,6 +259,17 @@ export function createGameService(db, { nowFn = () => Date.now(), rngFn = crypto
         serverToday: day
       };
     });
+  }
+
+  function getPrimarySave(userId) {
+    const row = db
+      .prepare("SELECT id FROM saves WHERE user_id = ? ORDER BY slot_index ASC LIMIT 1")
+      .get(userId);
+    if (!row) {
+      const ts = now();
+      return { save: null, serverNow: ts, serverToday: today(ts) };
+    }
+    return openSave(userId, row.id);
   }
 
   function deleteSave(userId, saveId) {
@@ -1032,6 +1042,7 @@ export function createGameService(db, { nowFn = () => Date.now(), rngFn = crypto
 
   return {
     listSaves,
+    getPrimarySave,
     createSave,
     deleteSave,
     openSave,
